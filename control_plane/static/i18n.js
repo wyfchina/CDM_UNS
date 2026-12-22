@@ -4,7 +4,7 @@
 const I18N_ZH = {
   connStatus: { RECEIVING: '接收中', STALE: '断流', NO_DATA: '无数据' },
   connStatusTone: { RECEIVING: 'ok', STALE: 'warn', NO_DATA: 'muted' },
-  dataOrigin: { synthetic_demo: '模拟演示数据', simulation: '仿真数据', production: '生产数据' },
+  dataOrigin: { synthetic_demo: '模拟演示数据', simulation: '仿真数据', production: '生产数据', integration_dataset: '接入数据集' },
   authority: { candidate_not_approved: '候选·未确权', field_verified: '现场已核验', approved: '已批准' },
   protocol: { 'opc.tcp': 'OPC UA TCP', mqtt: 'MQTT', 'modbus.tcp': 'Modbus TCP', 'rest.client': 'REST 客户端' },
   draftState: { ADDED: '新增', MODIFIED: '修改', REMOVED: '移除' },
@@ -137,6 +137,53 @@ const I18N_ZH = {
     IMPORT_POINT_BINDINGS_CSV: '批量导入绑定',
     DELETE_UNREFERENCED_NODE: '清理无引用配置节点',
     SWAP_PHYSICAL_ASSET: '切换主备设备',
+    ADOPT_WORK_ORDER: '接收并锁定工单',
+    CONFIRM_PRODUCT: '确认单件身份',
+    START_OPERATION: '开始工序执行',
+    REQUEST_INSPECTION: '提交检验申请',
+    CONSUME_MATERIAL: '登记物料消耗',
+    REVOKE_QUALITY_RELEASE: '撤回质量放行',
+    REVOKE_QUALITY_RELEASE_HOLD_PRODUCT: '撤回放行并暂扣单件',
+    ATTACH_WORK_ORDER_PROCESS: '挂接工单工艺上下文',
+    EXECUTE_BUSINESS_ACTION: '执行制造业务动作',
+    CLOSED_LOOP_RUN: '执行单件制造闭环',
+    CLOSED_LOOP_RESUME: '续跑恢复制造闭环',
+    CLOSED_LOOP_ASYNC_EVENT: '接收异步业务事件',
+    APPLY_SOURCE_REVISION: '应用来源修订',
+    ACTIVATE_SITE_CONFIG: '激活现场配置',
+    CREATE_CHANGE_REQUEST: '新建治理变更单',
+    APPROVE_CHANGE_REQUEST: '审批治理变更单',
+    SCHEDULE_CHANGE_REQUEST: '排期治理变更',
+    APPLY_CHANGE_REQUEST: '应用治理变更',
+    ACTIVATE_CHANGE_REQUEST: '激活治理变更',
+    ROLLBACK_CHANGE_REQUEST: '回滚治理变更',
+    CHANGE_REQUEST_STALE: '变更单失效待重审',
+    STORE_CREDENTIAL: '保存连接器凭据',
+    ROTATE_CREDENTIAL: '轮换连接器凭据',
+    REVOKE_CREDENTIAL: '吊销连接器凭据',
+    BACKUP_LEDGER: '备份账本',
+    INTEGRATION_CALL: '调用外部系统',
+    RESUME: '续跑恢复',
+    INTEGRATION_CALL_RESUME: '续跑恢复外部调用',
+    MANUAL_RECONCILE: '人工核对外部调用',
+    INTEGRATION_CALL_RECONCILE: '人工核对外部调用',
+    INTEGRATION_SYNC_BATCH: '执行增量同步批次',
+    SAVE_INTEGRATION_MAPPING: '保存映射规则',
+    CONFIRM_INTEGRATION_MAPPING: '确认映射规则',
+    EXECUTE_INTEGRATION_MAPPING: '执行映射转换',
+    PROMOTE_INTEGRATION_CANDIDATE: '外部候选转正式记录',
+    PROMOTE_INTEGRATION_CANDIDATE_REJECTED: '候选提升被拒绝',
+    LOT_STATUS_INITIALIZED: '初始化批次状态',
+    LOT_IMPACT_ASSESSMENT_OPENED: '打开批次影响评估',
+    SYNC_LOT_IMPACT_FACT: '同步批次影响事实',
+    LOT_IMPACT_SYNC: '同步物料批次影响',
+    LOT_IMPACT_ASSESSED: '完成批次影响评估',
+    LOT_STATUS_CHANGED: '变更批次状态',
+    LOT_IMPACT_CONTAINED: '围堵受影响产品',
+    LOT_IMPACT_CLOSED: '关闭批次影响处置',
+    LOT_IMPACT_EVENT_INGESTED: '批次影响事件已处理',
+    LOT_IMPACT_EVENT_REJECTED: '批次影响事件被拒绝',
+    CONTAIN_AFFECTED_PRODUCT: '暂扣受影响单件',
   },
   ruleCode: {
     T02: '版本号保护',
@@ -188,9 +235,6 @@ const I18N_ZH = {
     'pt-angle-deg': '拧紧终转角',
     'pt-helium-leak-rate': '氦质谱检漏漏率',
   },
-  roleName: {
-    'role-tightening-03': '总装拧紧与氦检漏工位',
-  },
   assetName: {
     'asset-nutrunner-07': '7号电动拧紧枪',
     'asset-nutrunner-08': '8号备用电动拧紧枪',
@@ -203,11 +247,230 @@ const I18N_ZH = {
     plm_publisher: '工艺规划系统',
     simulator_edge: '模拟采集端',
   },
+  roleName: {
+    'role-tightening-03': '总装拧紧与氦检漏工位',
+    operator: '操作员',
+    'team-lead': '班组长',
+    'quality-engineer': '质量人员',
+    'equipment-engineer': '设备人员',
+    'governance-approver': '治理审批人',
+    'platform-admin': '平台管理员',
+    auditor: '只读审计',
+    'lot-controller': '批次影响分析控制员',
+  },
+  governanceStatus: {
+    SUBMITTED: '待审批',
+    APPROVED: '已批准待应用',
+    SCHEDULED: '已排期待激活',
+    EFFECTIVE: '已生效',
+    ROLLED_BACK: '已回滚',
+    STALE: '草稿已变更需重审',
+  },
+  loopRunStatus: {
+    RUNNING: '执行中',
+    COMPLETED: '已完成',
+    NEEDS_RECONCILIATION: '需要人工核对',
+    REJECTED: '已拒绝',
+    FAILED: '执行失败',
+  },
+  loopStepStatus: {
+    PENDING: '待执行',
+    RUNNING: '执行中',
+    COMPLETED: '已完成',
+    FAILED: '执行失败',
+    NEEDS_RECONCILIATION: '需人工核对',
+    REJECTED: '已拒绝',
+    SKIPPED: '已跳过',
+  },
+  loopStepName: {
+    read_work_order: '读取生产工单',
+    read_bop_route: '读取工艺路线',
+    read_operation_definitions: '读取工序标准',
+    read_material_lot: '读取物料批次',
+    attach_process: '挂接工艺上下文',
+    adopt_work_order: '接收并锁定工单',
+    confirm_product: '确认单件身份',
+    read_product: '读取单件产品',
+    start_operation: '开始工序执行',
+    record_parameters: '记录过程参数',
+    consume_material: '登记物料消耗',
+    request_inspection: '提交质量检验',
+    release_quality_gate: '签核质量放行',
+    build_traceability: '生成单件制造履历',
+  },
+  lotImpactStatus: {
+    OPEN: '待评估',
+    ASSESSED: '已评估',
+    CONTAINED: '已围堵',
+    CLOSED: '已关闭',
+  },
+  lotStatus: {
+    AVAILABLE: '可用',
+    ALLOCATED: '已分配',
+    CONSUMED: '已消耗',
+    HOLD: '暂扣',
+    BLOCKED: '已冻结',
+    QUARANTINED: '已隔离',
+    RELEASED: '已放行',
+    SCRAPPED: '已报废',
+  },
+  flowStage: {
+    AT_SITE: '现场在场',
+    IN_STOCK: '库存',
+    IN_TRANSIT: '在途',
+    SHIPPED: '已发运',
+    UNKNOWN: '状态未知',
+  },
+  gapCode: {
+    MISSING_PRODUCT_OBJECT: '缺少受影响产品档案',
+    MISSING_PRODUCT_FLOW_STATE: '缺少产品流转状态',
+    MISSING_WORK_ORDER_OBJECT: '缺少工单上下文',
+    MISSING_OPERATION_EXECUTION: '缺少工序执行记录',
+    MISSING_PROCESS_PARAMETER_RECORD: '缺少过程参数记录',
+    MISSING_INSPECTION_RECORD: '缺少检验记录',
+    MISSING_QUALITY_GATE_RELEASE: '缺少质量放行记录',
+    MISSING_AS_BUILT_RELATION: '缺少单件实装谱系',
+    MISSING_CONSUMPTION_RECORD: '缺少物料消耗记录',
+    MISSING_INVENTORY_BREAKDOWN: '缺少库存数量分解',
+    QUANTITY_IMBALANCE: '数量不平衡',
+    OVER_CONSUMED: '消耗数量超过批次总量',
+    MISSING_FACT_PROVENANCE: '履历事实来源凭据不完整',
+    TRACEABILITY_UNAVAILABLE: '单件履历暂不可用',
+  },
+  integrationStatus: {
+    SUCCEEDED: '成功',
+    FAILED: '失败',
+    PENDING: '待重试',
+    NEEDS_RECONCILIATION: '需要人工核对',
+    REJECTED: '已拒绝',
+    RESOLVED_MANUALLY: '已人工核对',
+    RESOLVED: '已核对确认',
+  },
+  mappingStatus: {
+    DRAFT: '草稿待确认',
+    CONFIRMED: '已确认',
+    VALIDATED: '已校验',
+    REJECTED: '已拒绝',
+  },
+  candidateStatus: {
+    READ_ONLY_CANDIDATE: '只读候选',
+    PROMOTED: '已转为正式对象',
+    REJECTED: '已拒绝',
+    QUARANTINED: '已隔离',
+  },
+  connectorHealth: {
+    HEALTHY: '连接正常',
+    UNHEALTHY: '连接异常',
+    UNKNOWN: '尚未检查',
+  },
+  syncBatchStatus: {
+    SUCCEEDED: '同步成功',
+    FAILED: '同步失败',
+    PARTIAL: '部分成功',
+    RUNNING: '同步中',
+  },
+  credentialStatus: {
+    ACTIVE: '有效',
+    REVOKED: '已吊销',
+    EXPIRED: '已过期',
+  },
+  credentialType: {
+    api_key: 'API 密钥',
+    oauth: '授权凭据',
+    token: '访问令牌',
+  },
+  systemKind: {
+    MES: '生产执行系统',
+    QMS: '质量管理系统',
+    ERP: '企业资源计划系统',
+    PLM: '产品生命周期管理系统',
+    WMS: '仓储管理系统',
+    SCADA: '监控采集系统',
+    SIMULATOR: '模拟器',
+    PDM: '产品数据管理系统',
+    CMMS: '设备维护系统',
+    EDGE_PIPELINE: '现场采集管道',
+    CONTROL_PLANE: '控制面服务',
+    UNKNOWN: '来源系统待确认',
+  },
+  logLevel: {
+    DEBUG: '调试信息',
+    INFO: '正常信息',
+    WARNING: '提醒',
+    WARN: '提醒',
+    ERROR: '错误',
+  },
+  dataOriginTech: {
+    synthetic_demo: '模拟演示数据',
+    simulation: '仿真数据',
+    production: '生产数据',
+    integration_dataset: '接入数据集',
+  },
+  sourceSystem: {
+    MES: '生产执行系统',
+    QMS: '质量管理系统',
+    ERP: '企业资源计划系统',
+    PLM: '产品生命周期管理系统',
+    WMS: '仓储管理系统',
+    'SIM-MES': '模拟生产执行系统',
+    'SIM-QMS': '模拟质量管理系统',
+    'SIM-ERP': '模拟企业资源计划系统',
+    'SIM-PLM': '模拟产品生命周期管理系统',
+    'SIM-WMS': '模拟仓储管理系统',
+    EDGE_PIPELINE: '现场采集管道',
+    CONTROL_PLANE: '控制面服务',
+    MANUAL_UI: '人工录入',
+    SIMULATOR: '模拟器',
+    UNKNOWN: '来源系统待确认',
+  },
+  executionStatus: {
+    NOT_STARTED: '未开始',
+    PENDING: '待执行',
+    IN_PROGRESS: '进行中',
+    RUNNING: '执行中',
+    COMPLETED: '已完成',
+    DONE: '已完成',
+    FAILED: '执行异常',
+    ABORTED: '已中止',
+  },
+  orderStatus: {
+    RELEASED: '已下达',
+    IN_PROGRESS: '执行中',
+    COMPLETED: '已完工',
+    CANCELLED: '已取消',
+    CLOSED: '已关闭',
+    UNKNOWN: '状态未知',
+  },
+  lifecycleState: {
+    IN_PROCESS: '在制',
+    HOLD: '暂扣',
+    QUARANTINED: '已隔离',
+    RELEASED: '已放行',
+    SHIPPED: '已发运',
+    SCRAPPED: '已报废',
+    UNKNOWN: '状态未知',
+  },
+  integrationOperation: {
+    'read-work-order': '读取生产工单',
+    'read-work-orders': '读取生产工单列表',
+    'incremental-work-orders': '增量同步生产工单',
+    'read-product-sn': '读取单件产品',
+    'read-material-lot': '读取物料批次',
+    'read-material-consumptions': '读取物料消耗记录',
+    'read-as-built-relations': '读取单件实装谱系',
+    'read-bop-route': '读取工艺路线',
+    'read-operation-definitions': '读取标准工序定义',
+    'read-parameter-records': '读取过程参数记录',
+    'read-inspections': '读取质量检验记录',
+    'read-quality-gate-releases': '读取质量放行记录',
+    'health-check': '健康检查',
+    'health_check': '健康检查',
+  },
 };
 
 function zhConnStatus(code) { return I18N_ZH.connStatus[code] || code || '-'; }
-function zhDataOrigin(v) { return I18N_ZH.dataOrigin[v] || v || '-'; }
-function zhAuthority(v) { return I18N_ZH.authority[v] || v || '-'; }
+function zhDataOrigin(v) { return I18N_ZH.dataOrigin[v] || (v ? zhUnknownValue(v) : '-'); }
+function zhAuthority(v) { return I18N_ZH.authority[v] || (v ? zhUnknownValue(v) : '-'); }
 function zhProtocol(v) { return I18N_ZH.protocol[v] || v || '-'; }
 function zhAssetClass(v) { return I18N_ZH.assetClass[v] || v || '-'; }
 function zhDraftState(v) { return I18N_ZH.draftState[v] || v || ''; }
@@ -229,8 +492,11 @@ function zhDataClass(v) { return I18N_ZH.dataClass[v] || v || '-'; }
 function zhPipelineStage(v) { return I18N_ZH.pipelineStage[v] || v || '-'; }
 function zhPipelineStatus(v) { return I18N_ZH.pipelineStatus[v] || v || '-'; }
 function zhAuditAction(v) {
-  if (v && String(v).startsWith('ROLLBACK_CONFIG')) return '回滚历史配置';
-  return I18N_ZH.auditAction[v] || v || '-';
+  if (!v) return '-';
+  const key = String(v);
+  if (key.startsWith('ROLLBACK_CONFIG')) return '回滚历史配置';
+  if (key.startsWith('PROMOTE_INTEGRATION_CANDIDATE:')) return '候选转正式记录';
+  return I18N_ZH.auditAction[key] || `${key}（未识别）`;
 }
 function zhEnv(v) { return I18N_ZH.env[v] || v || '-'; }
 function zhStopInfo(text) {
@@ -248,7 +514,7 @@ function zhRuleCode(v) { return I18N_ZH.ruleCode[v] || v || '-'; }
 function zhMcpTool(v) { return I18N_ZH.mcpTool[v] || v || '-'; }
 function zhObjectKind(v) { return I18N_ZH.objectKind[v] || v || '-'; }
 function zhPointName(v) { return I18N_ZH.pointName[v] || v || '-'; }
-function zhRoleName(v) { return I18N_ZH.roleName[v] || v || '-'; }
+function zhRoleName(v) { return I18N_ZH.roleName[v] || (v ? `${v}（未识别）` : '-'); }
 function zhAssetName(v) { return I18N_ZH.assetName[v] || v || '-'; }
 function zhPublisherName(v) { return I18N_ZH.publisherName[v] || v || '-'; }
 
@@ -272,4 +538,52 @@ function zhBackupReason(v) {
   if (!v) return '-';
   if (v.startsWith('ROLLBACK_CONFIG')) return '回滚前备份';
   return BACKUP_REASON_ZH[v] || v;
+}
+
+function zhUnknownValue(value) {
+  return `${value}（未识别）`;
+}
+function zhMap(group, value, fallback = '-') {
+  const table = I18N_ZH[group] || {};
+  if (value == null || value === '') return fallback;
+  return table[value] || table[String(value).toUpperCase()] || zhUnknownValue(value);
+}
+function zhOrderStatus(v) { return zhMap('orderStatus', v, '状态待确认'); }
+function zhLifecycleState(v) { return zhMap('lifecycleState', v, '状态待确认'); }
+function zhGovernanceStatus(v) { return zhMap('governanceStatus', v, '未知状态'); }
+function zhLoopRunStatus(v) { return zhMap('loopRunStatus', v, '未知状态'); }
+function zhLoopStepStatus(v) { return zhMap('loopStepStatus', v, '未知状态'); }
+function zhLoopStepName(v) { return zhMap('loopStepName', v, '处理步骤'); }
+function zhLotImpactStatus(v) { return zhMap('lotImpactStatus', v, '未知状态'); }
+function zhLotStatus(v) { return zhMap('lotStatus', v, '未知状态'); }
+function zhFlowStage(v) { return zhMap('flowStage', v, '状态未知'); }
+function zhGapCode(v) { return zhMap('gapCode', v, '待核对缺口'); }
+function zhIntegrationStatus(v) { return zhMap('integrationStatus', v, '未知状态'); }
+function zhMappingStatus(v) { return zhMap('mappingStatus', v, '待确认'); }
+function zhCandidateStatus(v) { return zhMap('candidateStatus', v, '只读候选'); }
+function zhConnectorHealth(v) { return zhMap('connectorHealth', v, '尚未检查'); }
+function zhSyncBatchStatus(v) { return zhMap('syncBatchStatus', v, '未知状态'); }
+function zhCredentialStatus(v) { return zhMap('credentialStatus', v, '未知状态'); }
+function zhCredentialType(v) { return zhMap('credentialType', v, '连接凭据'); }
+function zhSystemKind(v) { return zhMap('systemKind', v, '外部系统'); }
+function zhLogLevel(v) { return zhMap('logLevel', v, '信息'); }
+function zhRoleLabel(v) { return I18N_ZH.roleName[v] || (v ? zhUnknownValue(v) : '-'); }
+function zhExecutionStatus(v) {
+  if (v == null || v === '') return '状态待确认';
+  const key = String(v).toUpperCase();
+  return I18N_ZH.executionStatus[key] || zhUnknownValue(v);
+}
+function zhIntegrationOperation(v) {
+  if (v == null || v === '') return '外部系统调用';
+  return I18N_ZH.integrationOperation[v] || zhUnknownValue(v);
+}
+function zhSourceSystem(v) {
+  const key = String(v || '').trim();
+  if (!key || key.toUpperCase() === 'UNKNOWN') return '来源系统待确认';
+  const tables = [I18N_ZH.sourceSystem || {}, I18N_ZH.systemKind || {}];
+  for (const table of tables) {
+    const mapped = table[key] || table[key.toUpperCase()];
+    if (mapped) return mapped;
+  }
+  return zhUnknownValue(key);
 }

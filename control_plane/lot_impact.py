@@ -1811,6 +1811,19 @@ class LotImpactService:
         business = self._raise_for_action_result(result, "E_LOT_IMPACT_CLOSE_REJECTED")
         return self._assessment_view_by_id(str(business.get("assessmentId")))
 
+    def list_lots(self, *, limit: int = 50) -> list[dict[str, Any]]:
+        """返回每个批次最新版本的评估摘要，用于批次列表与刷新后恢复选择。"""
+        rows = self.ledger.conn.execute(
+            """SELECT a.* FROM lot_impact_assessments a
+               JOIN (SELECT lot_id, MAX(revision) AS max_revision
+                     FROM lot_impact_assessments GROUP BY lot_id) latest
+                 ON a.lot_id = latest.lot_id AND a.revision = latest.max_revision
+               ORDER BY COALESCE(a.updated_at, a.created_at) DESC, a.lot_id ASC
+               LIMIT ?""",
+            (int(limit),),
+        ).fetchall()
+        return [self._row_to_assessment(dict(row)) for row in rows]
+
     def get_lot_impact(self, lot_id: str) -> dict[str, Any]:
         latest = self._latest_assessment_row(lot_id)
         if latest is None:

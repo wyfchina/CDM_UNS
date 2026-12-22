@@ -9,6 +9,7 @@ const state = {
   lastConfig: null,
   lastDraftView: null,
   lastConditions: [],
+  lastRequestId: '',
 };
 
 function showToast(msg, isError = false) {
@@ -19,17 +20,235 @@ function showToast(msg, isError = false) {
   showToast._timer = setTimeout(() => { el.className = 'toast hidden'; }, 4200);
 }
 
-async function apiJson(url, options = {}) {
-  const resp = await fetch(url, options);
-  const body = await resp.json();
-  if (!resp.ok) {
-    const errMsg = (body.report && body.report.issues && body.report.issues[0])
-      ? `${body.report.issues[0].code}: ${body.report.issues[0].message}`
-      : (body.detail || JSON.stringify(body));
-    throw new Error(errMsg);
+function _currentApiIdentity() {
+  if (window.Identity && typeof window.Identity.getIdentity === 'function') {
+    return window.Identity.getIdentity();
   }
-  return body;
+  return { role: 'operator', actorId: 'operator-1' };
 }
+
+function sanitizeTechValue(value, depth = 0) {
+  if (value == null || depth > 4) return value == null ? value : '[内容省略]';
+  if (Array.isArray(value)) return value.slice(0, 30).map((item) => sanitizeTechValue(item, depth + 1));
+  if (typeof value === 'object') {
+    const out = {};
+    Object.keys(value).slice(0, 40).forEach((key) => {
+      if (/secret|password|passwd|token|apikey|api_key|ciphertext|privatekey|private_key/i.test(key)) {
+        out[key] = '[已脱敏]';
+      } else {
+        out[key] = sanitizeTechValue(value[key], depth + 1);
+      }
+    });
+    return out;
+  }
+  if (typeof value === 'string' && value.length > 600) return `${value.slice(0, 600)}…`;
+  return value;
+}
+
+function _apiRequestPath(url) {
+  try {
+    const parsed = new URL(String(url), location.origin);
+    return `${parsed.pathname}${parsed.search}`;
+  } catch (_) {
+    return String(url);
+  }
+}
+
+function _syncJsonBodyWithIdentity(body, identity) {
+  if (typeof body !== 'string' || !body.trim().startsWith('{')) return body;
+  try {
+    const parsed = JSON.parse(body);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return body;
+    let changed = false;
+    if (Object.prototype.hasOwnProperty.call(parsed, 'actor')) {
+      parsed.actor = identity.actorId;
+      changed = true;
+    }
+    if (Object.prototype.hasOwnProperty.call(parsed, 'role')) {
+      parsed.role = identity.role;
+      changed = true;
+    }
+    return changed ? JSON.stringify(parsed) : body;
+  } catch (_) {
+    return body;
+  }
+}
+
+function _collectErrorItems(body) {
+  const items = [];
+  const add = (list) => {
+    if (!Array.isArray(list)) return;
+    list.forEach((item) => {
+      if (item && typeof item === 'object') items.push(item);
+      else if (item) items.push({ message: String(item) });
+    });
+  };
+  if (!body || typeof body !== 'object') return items;
+  add(body.issues);
+  if (body.report && typeof body.report === 'object') add(body.report.issues);
+  if (body.validation && typeof body.validation === 'object') {
+    add(body.validation.issues);
+    add(body.validation.errors);
+  }
+  add(body.errors);
+  return items;
+}
+
+function _forbiddenMessage(action) {
+  if (action && window.Identity && typeof window.Identity.rolesForAction === 'function') {
+    const names = window.Identity.rolesForAction(action).map((role) => role.displayName).filter(Boolean);
+    const actionText = window.Identity.actionLabel ? window.Identity.actionLabel(action) : action;
+    if (names.length) {
+      return `当前角色无权执行「${actionText}」。请在顶栏切换为：${names.join('、')} 后重试。`;
+    }
+  }
+  return '当前角色无权执行该操作。请在顶栏切换为具备相应权限的角色后重试。';
+}
+
+class ApiError extends Error {
+  constructor(payload) {
+    super(payload.message || '请求未成功');
+    this.name = 'ApiError';
+    this.status = payload.status;
+    this.errorCode = payload.errorCode || '';
+    this.errorCategory = payload.errorCategory || '';
+    this.detail = payload.detail || '';
+    this.report = payload.report || null;
+    this.issues = payload.issues || [];
+    this.validation = payload.validation || null;
+    this.errors = payload.errors || [];
+    this.result = payload.result || null;
+    this.body = payload.body || {};
+    this.requestId = payload.requestId || '';
+    this.path = payload.path || '';
+    this.method = payload.method || 'GET';
+    this.action = payload.action || '';
+    this.requestBody = payload.requestBody || null;
+  }
+}
+window.ApiError = ApiError;
+
+function normalizeApiFailure({ status, body, requestId, path, method, requestBody }) {
+  const safeBody = body && typeof body === 'object' ? body : {};
+  const issues = _collectErrorItems(safeBody);
+  const firstIssue = issues.find((item) => item.context && item.context.action) || issues[0] || null;
+  const action = (firstIssue && firstIssue.context && firstIssue.context.action) || '';
+  const detail = typeof safeBody.detail === 'string' ? safeBody.detail : '';
+  const errorText = typeof safeBody.error === 'string' ? safeBody.error : '';
+  const batch = (safeBody.batch && typeof safeBody.batch === 'object')
+    ? safeBody.batch
+    : (safeBody.result && safeBody.result.batch && typeof safeBody.result.batch === 'object' ? safeBody.result.batch : null);
+  const batchFailed = Boolean(batch && batch.status === 'FAILED');
+  const errorItems = issues.length ? issues : (Array.isArray(safeBody.errors) ? safeBody.errors : []);
+  const errorCode = safeBody.errorCode || (firstIssue && firstIssue.code) || '';
+  let message = '';
+  if (status === 403) {
+    message = _forbiddenMessage(action);
+  } else if (errorItems.length && !detail && (status === 422 || (Array.isArray(safeBody.errors) && safeBody.errors.length && !safeBody.report))) {
+    message = `校验未通过（共 ${errorItems.length} 项），请修正后重试。`;
+  } else if (detail) {
+    message = detail;
+  } else if (firstIssue && (firstIssue.message || firstIssue.code)) {
+    message = firstIssue.message || firstIssue.code;
+  } else if (errorText) {
+    message = errorText;
+  } else if (batchFailed) {
+    message = `增量同步未完成：${batch.errorMessage || '来源系统未返回成功结果'}`;
+  } else if (errorItems.length) {
+    const first = errorItems[0];
+    message = first.message || first.code || `校验未通过（共 ${errorItems.length} 项），请修正后重试。`;
+  } else {
+    message = `请求未成功（HTTP ${status}），请稍后重试。`;
+  }
+  return new ApiError({
+    message, status, errorCode,
+    errorCategory: safeBody.errorCategory || '',
+    detail, report: safeBody.report || null, issues: errorItems,
+    validation: safeBody.validation || null,
+    errors: Array.isArray(safeBody.errors) ? safeBody.errors : [],
+    result: safeBody.result || null, body: safeBody,
+    requestId, path, method, action, requestBody,
+  });
+}
+
+async function apiJson(url, options = {}) {
+  const identity = _currentApiIdentity();
+  const method = String(options.method || 'GET').toUpperCase();
+  const path = _apiRequestPath(url);
+  const headers = new Headers(options.headers || {});
+  headers.set('X-Actor-Id', identity.actorId);
+  headers.set('X-Actor-Role', identity.role);
+  let body = _syncJsonBodyWithIdentity(options.body, identity);
+  if (typeof body === 'string' && body.trim() && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  let requestBody = null;
+  if (typeof body === 'string' && body.trim()) {
+    try { requestBody = sanitizeTechValue(JSON.parse(body)); } catch (_) { requestBody = '[非结构化请求体]'; }
+  }
+  const resp = await fetch(url, { ...options, headers, body });
+  const requestId = resp.headers.get('X-Request-Id') || '';
+  if (requestId) state.lastRequestId = requestId;
+  const text = await resp.text();
+  let parsed = {};
+  if (text) {
+    try {
+      parsed = JSON.parse(text);
+    } catch (_) {
+      parsed = { detail: text.slice(0, 500) };
+    }
+  }
+  if (!resp.ok) {
+    throw normalizeApiFailure({ status: resp.status, body: parsed, requestId, path, method, requestBody });
+  }
+  return parsed;
+}
+
+function renderApiErrorBox(err) {
+  const message = err && err.message ? err.message : '操作未完成，请稍后重试。';
+  if (!err || typeof err !== 'object') return `<div class="api-error-box">${escapeHtml(message)}</div>`;
+  const identity = _currentApiIdentity();
+  const lines = [
+    `<div><strong>错误码：</strong><code>${escapeHtml(err.errorCode || '-')}</code></div>`,
+    `<div><strong>接口路径：</strong><code>${escapeHtml(err.method || 'GET')} ${escapeHtml(err.path || '-')}</code></div>`,
+    `<div><strong>当前角色：</strong><code>${escapeHtml(identity.role)}</code> · 身份：<code>${escapeHtml(identity.actorId)}</code></div>`,
+    `<div><strong>请求编号：</strong><code>${escapeHtml(err.requestId || '未返回')}</code></div>`,
+  ];
+  if (err.status) lines.push(`<div><strong>HTTP 状态：</strong><code>${escapeHtml(err.status)}</code></div>`);
+  if (err.detail && err.detail !== message) lines.push(`<div><strong>后端详情：</strong>${escapeHtml(err.detail)}</div>`);
+  if (Array.isArray(err.errors) && err.errors.length) {
+    lines.push(`<div><strong>校验明细：</strong><pre class="code-box">${escapeHtml(JSON.stringify(sanitizeTechValue(err.errors), null, 2))}</pre></div>`);
+  }
+  const issueList = Array.isArray(err.issues) ? err.issues : [];
+  const extraIssues = issueList.filter((item) => !(Array.isArray(err.errors) && err.errors.includes(item)));
+  if (extraIssues.length || err.report) {
+    const reportIssues = (err.report && Array.isArray(err.report.issues)) ? err.report.issues : [];
+    const merged = extraIssues.length ? extraIssues : reportIssues;
+    if (merged.length) {
+      lines.push(`<div><strong>校验 / 授权问题明细：</strong><pre class="code-box">${escapeHtml(JSON.stringify(sanitizeTechValue(merged), null, 2))}</pre></div>`);
+    }
+  }
+  if (err.result && err.result.batch) {
+    lines.push(`<div><strong>批次处理结果：</strong><pre class="code-box">${escapeHtml(JSON.stringify(sanitizeTechValue(err.result.batch), null, 2))}</pre></div>`);
+  } else if (err.report && !(Array.isArray(err.issues) && err.issues.length)) {
+    lines.push(`<div><strong>后端报告：</strong><pre class="code-box">${escapeHtml(JSON.stringify(sanitizeTechValue(err.report), null, 2))}</pre></div>`);
+  }
+  if (err.requestId) {
+    lines.push(`<div><button type="button" class="btn secondary sm btn-view-request-log" data-request-id="${escapeHtml(err.requestId)}">按此请求编号查看系统日志</button></div>`);
+  }
+  return `<div class="api-error-box"><div class="api-error-msg">${escapeHtml(message)}</div>${renderTechDetails('查看技术排查信息', lines.join(''))}</div>`;
+}
+
+document.addEventListener('click', (event) => {
+  const btn = event.target.closest && event.target.closest('.btn-view-request-log');
+  if (!btn) return;
+  const requestId = btn.dataset.requestId || '';
+  if (window.DeploymentUI && typeof window.DeploymentUI.focusRequestLog === 'function') {
+    window.DeploymentUI.focusRequestLog(requestId);
+  } else if (typeof switchMainTab === 'function') {
+    switchMainTab('ops');
+  }
+});
 
 function escapeHtml(raw) {
   return String(raw ?? '')
@@ -79,6 +298,26 @@ function switchMainTab(tabId) {
   if ((tabId === 'gov-changes' || tabId === 'gov-integrations') && window.GovernanceIntegration) {
     window.GovernanceIntegration.onShow(tabId);
   }
+  const candidateModules = {
+    'closed-loop': window.ClosedLoopUI,
+    'traceability': window.TraceabilityUI,
+    'lot-impact': window.LotImpactUI,
+    'ops': window.DeploymentUI,
+  };
+  if (candidateModules[tabId] && typeof candidateModules[tabId].onShow === 'function') {
+    candidateModules[tabId].onShow();
+  }
+}
+
+function refreshLegacyModulesForActiveTab() {
+  const tabId = state.activeTab;
+  if (tabId === 'connections' && window.Conn) window.Conn.onShow();
+  if (tabId === 'device-profiles' && window.DeviceProfiles) window.DeviceProfiles.onShow();
+  if (tabId === 'changes') loadConfig();
+  if (tabId.startsWith('gov-') && window.Gov) window.Gov.onShow();
+  if ((tabId === 'gov-changes' || tabId === 'gov-integrations') && window.GovernanceIntegration) {
+    window.GovernanceIntegration.onShow(tabId);
+  }
 }
 
 function switchSubtab(containerId, subtabId) {
@@ -95,6 +334,7 @@ function switchSubtab(containerId, subtabId) {
 
 function applyViewMode(mode) {
   const m = mode === 'engineering' ? 'engineering' : 'business';
+  const previous = document.documentElement.getAttribute('data-view-mode') || '';
   document.documentElement.setAttribute('data-view-mode', m);
   localStorage.setItem('cdm_uns_view_mode', m);
   const bBiz = document.getElementById('btnViewBusiness');
@@ -104,6 +344,11 @@ function applyViewMode(mode) {
   document.querySelectorAll('details.tech-details').forEach((d) => {
     d.open = m === 'engineering';
   });
+  if (previous && previous !== m) {
+    document.dispatchEvent(new CustomEvent('cdm:view-mode-changed', {
+      detail: { mode: m, previous, activeTab: state.activeTab },
+    }));
+  }
 }
 
 function applyTheme(theme) {
@@ -575,9 +820,24 @@ async function loadOpsAndAudit() {
     ${renderTechDetails('查看评审单与 Excel 填报模板文件位置', `<div>配套评审表：<code>${escapeHtml(p0.reviewSheetPath)}</code> · Excel 模板：<code>${escapeHtml(p0.excelTemplatePath)}</code></div>`)}`;
 
   const aud = await apiJson('/api/v1/audit?limit=30');
-  document.querySelector('#tblAudit tbody').innerHTML = aud.items.map((a) => `
-    <tr><td>${a.audit_seq}</td><td><strong>${escapeHtml(zhAuditAction(a.action))}</strong><span class="tech-only"> (<code>${escapeHtml(a.action)}</code>)</span></td><td>${escapeHtml(zhObjectKind(a.target_kind))}<span class="tech-only"> <code>${escapeHtml(a.target_kind)}:${escapeHtml(a.target_id)}@${escapeHtml(a.target_revision)}</code></span></td><td>${escapeHtml(a.actor)}</td><td class="tech-only"><code>${escapeHtml(a.record_sha256.slice(0, 16))}...</code></td><td>${escapeHtml(a.recorded_at)}</td></tr>
-  `).join('');
+  document.querySelector('#tblAudit tbody').innerHTML = aud.items.map((a) => {
+    const after = a.afterState || {};
+    const resultBits = [];
+    if (a.action === 'EXECUTE_BUSINESS_ACTION') {
+      const st = String(after.status || '').toUpperCase();
+      if (st === 'FAILED') resultBits.push('<span class="badge danger">动作失败已留存</span>');
+      else if (st === 'REJECTED') resultBits.push('<span class="badge warn">动作被拒绝</span>');
+      else if (st === 'SUCCEEDED') resultBits.push('<span class="badge ok">动作成功</span>');
+      if (after.action) resultBits.push(`<span class="hint">${escapeHtml(zhAuditAction(after.action))}</span>`);
+    } else if (String(a.action || '').startsWith('CLOSED_LOOP_')) {
+      const st = String(after.status || '').toUpperCase();
+      if (st) resultBits.push(`<span class="badge ${st === 'COMPLETED' ? 'ok' : (st === 'FAILED' ? 'danger' : 'warn')}">${escapeHtml(zhExecutionStatus(st))}</span>`);
+    }
+    const resultHtml = resultBits.length ? `<div style="margin-top:4px;">${resultBits.join(' ')}</div>` : '';
+    return `
+    <tr><td>${a.audit_seq}</td><td><strong>${escapeHtml(zhAuditAction(a.action))}</strong>${resultHtml}<span class="tech-only"> (<code>${escapeHtml(a.action)}</code>)</span></td><td>${escapeHtml(zhObjectKind(a.target_kind))}<span class="tech-only"> <code>${escapeHtml(a.target_kind)}:${escapeHtml(a.target_id)}@${escapeHtml(a.target_revision)}</code></span></td><td>${escapeHtml(a.actor)}</td><td class="tech-only"><code>${escapeHtml(a.record_sha256.slice(0, 16))}...</code></td><td>${escapeHtml(a.recorded_at)}</td></tr>
+  `;
+  }).join('');
 }
 
 async function refreshAll() {
@@ -611,15 +871,19 @@ function connectWebSocket() {
 document.addEventListener('DOMContentLoaded', async () => {
   applyTheme(localStorage.getItem('cdm_uns_theme') || 'dark');
   applyViewMode(localStorage.getItem('cdm_uns_view_mode') || 'business');
+  if (window.Identity && typeof window.Identity.loadRoles === 'function') {
+    await window.Identity.loadRoles();
+  }
 
-  document.getElementById('btnViewBusiness').addEventListener('click', async () => {
-    applyViewMode('business');
-    if (window.Gov && state.workspace === 'governance') await window.Gov.onShow();
+  document.addEventListener('cdm:actor-changed', () => {
+    refreshLegacyModulesForActiveTab();
   });
-  document.getElementById('btnViewEngineering').addEventListener('click', async () => {
-    applyViewMode('engineering');
-    if (window.Gov && state.workspace === 'governance') await window.Gov.onShow();
+  document.addEventListener('cdm:view-mode-changed', () => {
+    refreshLegacyModulesForActiveTab();
   });
+
+  document.getElementById('btnViewBusiness').addEventListener('click', () => applyViewMode('business'));
+  document.getElementById('btnViewEngineering').addEventListener('click', () => applyViewMode('engineering'));
 
   document.getElementById('btnThemeToggle').addEventListener('click', () => {
     const cur = document.documentElement.getAttribute('data-theme') || 'dark';

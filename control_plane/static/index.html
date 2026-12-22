@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>数字化防错与标准治理工作台</title>
-  <link rel="stylesheet" href="/static/styles.css?v=20261218d" />
+  <link rel="stylesheet" href="/static/styles.css?v=20261222a" />
 </head>
 <body>
   <!-- 顶部 48px 极简顶栏 -->
@@ -41,6 +41,11 @@
           <option value="vc">虚拟调试区</option>
         </select>
       </label>
+      <div id="identitySwitch" class="identity-switch" aria-label="操作身份切换">
+        <select id="identitySelect" aria-label="当前操作身份" title="切换操作身份"></select>
+        <button type="button" id="btnIdentityScope" class="identity-scope-btn" title="查看当前角色可操作范围" aria-label="查看当前角色可操作范围">范围</button>
+        <div id="identityScopePopover" class="identity-popover hidden" role="dialog" aria-label="当前角色可操作范围"></div>
+      </div>
       <button id="btnGovNotice" type="button" class="gov-pill-btn" title="点击查看当前运行边界说明">
         <span id="authorityBadge">候选·未确权</span>
       </button>
@@ -70,6 +75,18 @@
             <button class="nav-item" data-tab="uns">
               <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3h12v2H2V3zm2 4h10v2H4V7zm2 4h8v2H6v-2z"/></svg>
               <span class="nav-label">现场实时消息流</span>
+            </button>
+            <button class="nav-item" data-tab="closed-loop">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5a6.5 6.5 0 1 0 5.8 3.5h-1.7A5 5 0 1 1 8 3v2.3L11.4 2 8 0v1.5zM8 5v3.8l2.8 1.6.7-1.2-2.1-1.2V5H8z"/></svg>
+              <span class="nav-label">单件制造闭环</span>
+            </button>
+            <button class="nav-item" data-tab="traceability">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h12v2H2V2zm0 4h4v2H2V6zm6 0h6v2H8V6zm-6 4h4v2H2v-2zm6 0h6v2H8v-2zm-6 3h9v1.5H2V13z"/></svg>
+              <span class="nav-label">单件制造履历</span>
+            </button>
+            <button class="nav-item" data-tab="lot-impact">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M2 4.2 8 1l6 3.2v7.6L8 15l-6-3.2V4.2zm1.5 1v5.9L7.3 13V7.2L3.5 5.2zm8.7-.1-4.1 2.2v5.9l4.1-2.2V5.1zM8 2.8 4.3 4.9 8 6.9l3.7-2L8 2.8z"/></svg>
+              <span class="nav-label">物料批次影响分析</span>
             </button>
           </div>
 
@@ -486,6 +503,12 @@ pb-test-aux-01,rev-001,pt-torque-nm,asset-nutrunner-07,role-tightening-03,OPC_UA
             </div>
           </div>
 
+          <div class="subtabs" id="opsSubtabs">
+            <button class="subtab-btn active" data-subtab="ops-overview">运行状态</button>
+            <button class="subtab-btn" data-subtab="ops-deploy">部署与安全</button>
+            <button class="subtab-btn" data-subtab="ops-backup">备份与日志</button>
+          </div>
+          <div id="subtab-ops-overview" class="subtab-pane active">
           <div id="validationStatusCard" class="card">
             <div class="card-head"><h3>候选版分级验证状态</h3></div>
             <div class="kv-box">正在加载验证状态...</div>
@@ -528,6 +551,14 @@ pb-test-aux-01,rev-001,pt-torque-nm,asset-nutrunner-07,role-tightening-03,OPC_UA
               </div>
             </div>
           </div>
+          </div>
+
+          <div id="subtab-ops-deploy" class="subtab-pane">
+            <div id="deploymentRoot"></div>
+          </div>
+          <div id="subtab-ops-backup" class="subtab-pane">
+            <div id="deploymentBackupRoot"></div>
+          </div>
         </section>
 
         <!-- 7. 操作审计与确权 -->
@@ -550,6 +581,7 @@ pb-test-aux-01,rev-001,pt-torque-nm,asset-nutrunner-07,role-tightening-03,OPC_UA
 
           <div class="card">
             <div class="card-head"><h3>关键操作留痕与防篡改审计记录</h3></div>
+            <div class="hint" style="margin-bottom:6px;">PC-1 治理变更与 PC-4 制造业务动作无论成功、被拒绝或失败都会持久化结果并关联审计记录，可按单据与时间核对。</div>
             <div id="auditVerifyBox" class="kv-box" style="margin-bottom:10px;">点击右上角按钮核验审计存证链是否完整无篡改。</div>
             <div class="table-wrap">
               <table id="tblAudit">
@@ -606,6 +638,17 @@ pb-test-aux-01,rev-001,pt-torque-nm,asset-nutrunner-07,role-tightening-03,OPC_UA
         <section id="tab-gov-integrations" class="tab-panel">
           <div id="govIntegrationsRoot"></div>
         </section>
+
+        <!-- 候选版 UI 对齐新增页面：单件制造闭环、单件履历、批次影响分析、部署与安全运维 -->
+        <section id="tab-closed-loop" class="tab-panel">
+          <div id="closedLoopRoot"></div>
+        </section>
+        <section id="tab-traceability" class="tab-panel">
+          <div id="traceabilityRoot"></div>
+        </section>
+        <section id="tab-lot-impact" class="tab-panel">
+          <div id="lotImpactRoot"></div>
+        </section>
       </main>
     </div>
   </div>
@@ -640,11 +683,17 @@ pb-test-aux-01,rev-001,pt-torque-nm,asset-nutrunner-07,role-tightening-03,OPC_UA
   <aside id="govSideDrawer" class="side-drawer hidden" aria-hidden="true"></aside>
   <div id="govRuleTooltip" class="rule-tooltip hidden" role="tooltip"></div>
 
-  <script src="/static/i18n.js?v=20261218e"></script>
+  <script src="/static/i18n.js?v=20261222a"></script>
+  <script src="/static/identity.js?v=20261222a"></script>
   <script src="/static/app.js?v=20261222a"></script>
-  <script src="/static/connections.js?v=20261218e"></script>
-  <script src="/static/device_profiles.js?v=20261218e"></script>
-  <script src="/static/governance.js?v=20261218e"></script>
-  <script src="/static/governance-integration-v2.js?v=20261220e2"></script>
+  <script src="/static/candidate-ui.js?v=20261222a"></script>
+  <script src="/static/closed_loop.js?v=20261222a"></script>
+  <script src="/static/traceability.js?v=20261222a"></script>
+  <script src="/static/lot_impact.js?v=20261222a"></script>
+  <script src="/static/deployment.js?v=20261222a"></script>
+  <script src="/static/connections.js?v=20261222a"></script>
+  <script src="/static/device_profiles.js?v=20261222a"></script>
+  <script src="/static/governance.js?v=20261222a"></script>
+  <script src="/static/governance-integration-v2.js?v=20261222a"></script>
 </body>
 </html>

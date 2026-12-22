@@ -225,6 +225,36 @@ class ClosedLoopService:
             "result": result,
         }
 
+    def list_runs(self, *, limit: int = 20) -> list[dict[str, Any]]:
+        rows = self.ledger.conn.execute(
+            "SELECT * FROM closed_loop_runs ORDER BY created_at DESC, rowid DESC LIMIT ?",
+            (int(limit),),
+        ).fetchall()
+        summaries: list[dict[str, Any]] = []
+        for row in rows:
+            full = self._row_to_run(dict(row))
+            steps = full.get("steps") or []
+            current_step = next(
+                (step.get("stepName") for step in steps if step.get("status") != "COMPLETED"),
+                None,
+            )
+            summaries.append({
+                "runId": full["runId"],
+                "idempotencyKey": full["idempotencyKey"],
+                "scenarioId": full["scenarioId"],
+                "environment": full["environment"],
+                "workOrderId": full.get("workOrderId"),
+                "productSnId": full.get("productSnId"),
+                "status": full["status"],
+                "createdAt": full["createdAt"],
+                "updatedAt": full["updatedAt"],
+                "stepCount": len(steps),
+                "completedStepCount": sum(1 for step in steps if step.get("status") == "COMPLETED"),
+                "failedStepCount": sum(1 for step in steps if step.get("status") == "FAILED"),
+                "currentStep": current_step,
+            })
+        return summaries
+
     def _row_to_step(self, row: dict[str, Any]) -> dict[str, Any]:
         return {
             "stepId": row["step_id"],

@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from control_plane.authorization import authorize_action
+from control_plane.authorization import authorize_action, list_roles
 from control_plane.connections import protocol_catalog
 from control_plane.closed_loop import ClosedLoopService
 from control_plane.credentials import CredentialError
@@ -430,6 +430,20 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
     @app.get("/api/v1/validation/status")
     async def validation_status() -> dict[str, Any]:
         return build_validation_status(svc)
+
+    # --- 候选版 UI：公开角色目录（仅角色标识、显示名与动作清单，不含凭据） ---
+    @app.get("/api/v1/authorization/roles")
+    async def authorization_roles() -> JSONResponse:
+        roles = []
+        for role_id, meta in sorted(list_roles().items()):
+            actions = list(meta.get("actions") or [])
+            roles.append({
+                "roleId": role_id,
+                "displayName": meta.get("displayName") or role_id,
+                "actions": actions,
+                "actionCount": len(actions),
+            })
+        return JSONResponse(status_code=200, content={"roles": roles})
 
     # --- PC-5：部署、凭据保护与运维管理（最小角色授权，请求头 X-Actor-Id / X-Actor-Role） ---
     @app.get("/api/v1/deployment/overview")
@@ -1370,6 +1384,15 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
         except ValueError as exc:
             return JSONResponse(status_code=400, content={"passed": False, "error": str(exc)})
 
+    @app.get("/api/v1/closed-loop/runs")
+    async def closed_loop_list_runs(limit: int = Query(20, ge=1, le=100)) -> JSONResponse:
+        loop = _closed_loop()
+        try:
+            items = loop.list_runs(limit=limit)
+        finally:
+            loop.close()
+        return JSONResponse(status_code=200, content={"environment": svc.current_env, "items": items})
+
     @app.post("/api/v1/closed-loop/run")
     async def closed_loop_run(request: Request, req: ClosedLoopRunRequest) -> JSONResponse:
         denied = _require_api_action(request, "RunClosedLoop")
@@ -1448,6 +1471,31 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
             loop.close()
         return JSONResponse(status_code=200, content=result)
 
+    @app.get("/api/v1/traceability/products")
+    async def list_product_manufacturing_histories(limit: int = Query(100, ge=1, le=500)) -> JSONResponse:
+        work_orders = {str(obj.get("id")): obj for obj in svc._current_objects("WorkOrder")}
+        items: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for product in svc._current_objects("ProductSN"):
+            product_id = str(product.get("id") or "").strip()
+            if not product_id or product_id in seen:
+                continue
+            seen.add(product_id)
+            work_order_ref = product.get("workOrderRef") if isinstance(product.get("workOrderRef"), dict) else {}
+            work_order_id = str(work_order_ref.get("id") or product.get("workOrderId") or "")
+            work_order = work_orders.get(work_order_id) or {}
+            items.append({
+                "productSnId": product_id,
+                "workOrderId": work_order_id or None,
+                "workOrderCode": work_order.get("workOrderCode") or product.get("workOrderCode"),
+                "productCode": work_order.get("productCode") or product.get("productCode"),
+                "lifecycleState": product.get("lifecycleState"),
+                "flowStage": product.get("flowStage"),
+                "sourceVersion": product.get("sourceVersion"),
+            })
+        items.sort(key=lambda item: item["productSnId"])
+        return JSONResponse(status_code=200, content={"environment": svc.current_env, "items": items[:limit]})
+
     @app.get("/api/v1/traceability/products/{product_sn_id}")
     async def get_product_manufacturing_history(product_sn_id: str) -> JSONResponse:
         loop = _closed_loop()
@@ -1511,6 +1559,20 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
             if adapter is not None:
                 adapter.close()
         return JSONResponse(status_code=200, content=result)
+
+    @app.get("/api/v1/lot-impact/lots")
+    async def lot_impact_list(request: Request, limit: int = Query(50, ge=1, le=200)) -> JSONResponse:
+        denied = _require_api_action(request, "ViewLotImpact")
+        if denied is not None:
+            return denied
+        adapter: LotImpactService | None = None
+        try:
+            adapter = _lot_impact()
+            items = adapter.list_lots(limit=limit)
+        finally:
+            if adapter is not None:
+                adapter.close()
+        return JSONResponse(status_code=200, content={"scenarioId": "material-lot-impact", "items": items})
 
     @app.get("/api/v1/lot-impact/lots/{lot_id}")
     async def lot_impact_get(lot_id: str, request: Request) -> JSONResponse:
