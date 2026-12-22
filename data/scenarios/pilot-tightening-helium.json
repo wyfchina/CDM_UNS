@@ -1,0 +1,136 @@
+{
+  "schemaVersion": "1.0",
+  "scenarioId": "pilot-tightening-helium",
+  "revision": "rev-001",
+  "name": "拧紧与氦检漏单件质量闭环",
+  "status": "ACTIVE",
+  "dataOrigin": "synthetic_demo",
+  "authorityStatus": "candidate_not_approved",
+  "scope": {
+    "bindingMode": "template",
+    "enterprise": "factory-a",
+    "site": "site-x",
+    "area": "area-a",
+    "workCenter": "line-1",
+    "workUnit": "station-3"
+  },
+  "context": {
+    "defaultRoleId": "role-tightening-03",
+    "defaultWorkPointCodes": ["WP-FLANGE-BOLT-01", "WP-SEAL-PORT-01"],
+    "requiredPointIds": ["pt-torque-nm", "pt-helium-leak-rate"],
+    "defaultScenarioEnvironment": "test"
+  },
+  "objectRequirements": [
+    {"kind": "ProductSN", "required": true, "purpose": "单件身份"},
+    {"kind": "WorkOrder", "required": true, "purpose": "生产上下文"},
+    {"kind": "BOPRoute", "required": true, "purpose": "采用工艺路线"},
+    {"kind": "OperationDefinition", "required": true, "purpose": "工序定义"},
+    {"kind": "ProcessStandard", "required": true, "purpose": "参数判定标准"},
+    {"kind": "OperationExecution", "required": true, "purpose": "工序执行实例"},
+    {"kind": "PhysicalAsset", "required": true, "purpose": "实际设备"},
+    {"kind": "DataPointDefinition", "required": true, "purpose": "设备测点"},
+    {"kind": "ProcessParameterRecord", "required": true, "purpose": "过程参数证据"},
+    {"kind": "MaterialLot", "required": true, "purpose": "关键物料批次"},
+    {"kind": "Nonconformance", "required": true, "purpose": "异常闭环"},
+    {"kind": "QualityGateRelease", "required": true, "purpose": "质量放行"},
+    {"kind": "AsBuiltRelation", "required": true, "purpose": "实装谱系"}
+  ],
+  "relationRequirements": [
+    {"relationFamily": "WORK_ORDER_EXECUTES_PRODUCT_SN", "required": true},
+    {"relationFamily": "WORK_ORDER_ADOPTS_BOP_ROUTE", "required": true},
+    {"relationFamily": "BOP_ROUTE_CONTAINS_OPERATION", "required": true},
+    {"relationFamily": "OPERATION_EXECUTION_FOR_PRODUCT_SN", "required": true},
+    {"relationFamily": "PARAMETER_RECORD_FOR_PRODUCT_SN", "required": true},
+    {"relationFamily": "PARAMETER_RECORD_USES_ASSET", "required": true},
+    {"relationFamily": "NCR_TRIGGERED_BY_PARAMETER", "required": false},
+    {"relationFamily": "QUALITY_GATE_FOR_PRODUCT_SN", "required": true},
+    {"relationFamily": "AS_BUILT_CONSUMES_LOT", "required": true}
+  ],
+  "qualityEvidence": {
+    "requiredKinds": ["ProcessParameterRecord", "InspectionRecord", "QualityGateRelease", "AsBuiltRelation"],
+    "requiredPointIds": ["pt-torque-nm", "pt-helium-leak-rate"],
+    "requireClosedNonconformances": true
+  },
+  "policies": {
+    "allowToleranceFallback": true,
+    "allowSyntheticDefaults": true,
+    "requireMaterialLots": true,
+    "productionRejectsMissingContext": true
+  },
+  "closedLoop": {
+    "loopId": "pilot-tightening-helium-loop-v1",
+    "version": "1.0",
+    "simulator": {
+      "baseUrl": "http://localhost:8080",
+      "connectorIds": {
+        "ERP": "sim-erp",
+        "MES": "sim-mes",
+        "PLM": "sim-plm",
+        "QMS": "sim-qms",
+        "WMS": "sim-wms"
+      }
+    },
+    "actors": {
+      "operator": {"actor": "workbench-operator", "role": "operator"},
+      "quality": {"actor": "qa-engineer", "role": "quality-engineer"},
+      "equipment": {"actor": "equipment-sim", "role": "equipment-engineer"},
+      "steward": "data-steward"
+    },
+    "identifiers": {
+      "workOrderId": "wo-sim-2026-001",
+      "routeId": "bop-sim-thruster-01",
+      "operationDefIds": ["op-torque-seal-10", "op-helium-leak-20"],
+      "primaryOperationDefId": "op-torque-seal-10",
+      "materialLotId": "lot-sim-bolt-001",
+      "productSnId": "sn-sim-2026-001",
+      "executionCode": "exec-sim-2026-001",
+      "inspectionId": "insp-sim-2026-001",
+      "gateCode": "GATE-SIM-LOOP-001",
+      "inspectorId": "qa-sim-001",
+      "publisherId": "qms_publisher",
+      "materialQuantity": 2,
+      "unitOfMeasure": "EA"
+    },
+    "mappings": {
+      "sim-erp": [
+        {"sourcePath": "workOrderId", "targetKind": "WorkOrder", "targetField": "workOrderId", "transform": {"trim": true}},
+        {"sourcePath": "workOrderCode", "targetKind": "WorkOrder", "targetField": "workOrderCode", "transform": {"trim": true}},
+        {"sourcePath": "productCode", "targetKind": "WorkOrder", "targetField": "productCode", "transform": {"trim": true}},
+        {"sourcePath": "targetQuantity", "targetKind": "WorkOrder", "targetField": "targetQuantity", "transform": {"number": true}},
+        {"sourcePath": "assignedRoleId", "targetKind": "WorkOrder", "targetField": "assignedRoleId", "transform": {"trim": true}},
+        {"sourcePath": "orderStatus", "targetKind": "WorkOrder", "targetField": "orderStatus", "transform": {"trim": true}}
+      ],
+      "sim-plm": [
+        {"sourcePath": "routeId", "targetKind": "BOPRoute", "targetField": "id", "transform": {"trim": true}},
+        {"sourcePath": "routeId", "targetKind": "BOPRoute", "targetField": "routeCode", "transform": {"trim": true}},
+        {"sourcePath": "productCode", "targetKind": "BOPRoute", "targetField": "productCode", "transform": {"trim": true}},
+        {"sourcePath": "operations", "targetKind": "BOPRoute", "targetField": "operations"},
+        {"sourcePath": "workPoints", "targetKind": "BOPRoute", "targetField": "workPoints"},
+        {"sourcePath": "operationDefId", "targetKind": "OperationDefinition", "targetField": "id", "transform": {"trim": true}},
+        {"sourcePath": "operationCode", "targetKind": "OperationDefinition", "targetField": "operationCode", "transform": {"trim": true}},
+        {"sourcePath": "displayName", "targetKind": "OperationDefinition", "targetField": "displayName", "transform": {"trim": true}},
+        {"sourcePath": "workPointCode", "targetKind": "OperationDefinition", "targetField": "workPointCode", "transform": {"trim": true}},
+        {"sourcePath": "requiredRoleId", "targetKind": "OperationDefinition", "targetField": "requiredRoleId", "transform": {"trim": true}}
+      ],
+      "sim-wms": [
+        {"sourcePath": "id", "targetKind": "MaterialLot", "targetField": "id", "transform": {"trim": true}},
+        {"sourcePath": "lotNumber", "targetKind": "MaterialLot", "targetField": "lotNumber", "transform": {"trim": true}},
+        {"sourcePath": "materialCode", "targetKind": "MaterialLot", "targetField": "materialCode", "transform": {"trim": true}},
+        {"sourcePath": "quantity", "targetKind": "MaterialLot", "targetField": "quantity", "transform": {"number": true}},
+        {"sourcePath": "unitOfMeasure", "targetKind": "MaterialLot", "targetField": "unitOfMeasure", "transform": {"trim": true}},
+        {"sourcePath": "lotStatus", "targetKind": "MaterialLot", "targetField": "lotStatus", "transform": {"trim": true}}
+      ]
+    },
+    "toleranceSpecs": [
+      {"pointId": "pt-torque-nm", "workPointCode": "WP-FLANGE-BOLT-01", "standardRef": {"kind": "ProcessStandard", "id": "std-sim-torque-01", "revision": "rev-001"}, "targetValue": 32.5, "lowerLimit": 30.0, "upperLimit": 35.0, "engineeringUnit": "N·m"},
+      {"pointId": "pt-helium-leak-rate", "workPointCode": "WP-SEAL-PORT-01", "standardRef": {"kind": "ProcessStandard", "id": "std-sim-helium-leak-01", "revision": "rev-001"}, "targetValue": 1.0e-9, "lowerLimit": 0.0, "upperLimit": 5.0e-9, "engineeringUnit": "Pa·m3/s"}
+    ],
+    "parameterSamples": [
+      {"pointId": "pt-torque-nm", "value": 32.15, "unit": "N·m", "workPointCode": "WP-FLANGE-BOLT-01"},
+      {"pointId": "pt-helium-leak-rate", "value": 2.5e-9, "unit": "Pa·m3/s", "workPointCode": "WP-SEAL-PORT-01"}
+    ],
+    "inspectionType": "FINAL",
+    "inspectionResult": "PASS",
+    "summaryNote": "模拟器闭环终检合格"
+  }
+}

@@ -84,7 +84,9 @@
       "dataType": "float",
       "engineeringUnit": "N·m",
       "dataClass": "metric",
-      "allowedRoles": ["role-tightening-03"],
+      "allowedRoles": [
+        "role-tightening-03"
+      ],
       "deadband": 0.02
     },
     {
@@ -95,7 +97,9 @@
       "dataType": "float",
       "engineeringUnit": "deg",
       "dataClass": "metric",
-      "allowedRoles": ["role-tightening-03"],
+      "allowedRoles": [
+        "role-tightening-03"
+      ],
       "deadband": 0.1
     },
     {
@@ -106,7 +110,9 @@
       "dataType": "float",
       "engineeringUnit": "Pa·m3/s",
       "dataClass": "metric",
-      "allowedRoles": ["role-tightening-03"],
+      "allowedRoles": [
+        "role-tightening-03"
+      ],
       "deadband": 0.0
     },
     {
@@ -117,7 +123,9 @@
       "dataType": "string",
       "engineeringUnit": "enum",
       "dataClass": "state",
-      "allowedRoles": ["role-tightening-03"],
+      "allowedRoles": [
+        "role-tightening-03"
+      ],
       "deadband": 0.0
     }
   ],
@@ -198,12 +206,27 @@
       "roleId": "role-tightening-03",
       "dataClass": "metadata",
       "majorVersion": 1,
-      "allowedSchemaVersions": ["0.3.0"],
+      "allowedSchemaVersions": [
+        "0.3.0"
+      ],
       "qos": 1,
       "retained": true,
-      "boundPointIds": ["pt-torque-nm", "pt-angle-deg", "pt-helium-leak-rate", "pt-station-state"],
-      "publishers": ["ot_edge_gateway", "simulator_edge", "vc_sim_adapter"],
-      "forbiddenPublishers": ["iotdb_writer", "projection_readonly", "unauthorized_client"],
+      "boundPointIds": [
+        "pt-torque-nm",
+        "pt-angle-deg",
+        "pt-helium-leak-rate",
+        "pt-station-state"
+      ],
+      "publishers": [
+        "ot_edge_gateway",
+        "simulator_edge",
+        "vc_sim_adapter"
+      ],
+      "forbiddenPublishers": [
+        "iotdb_writer",
+        "projection_readonly",
+        "unauthorized_client"
+      ],
       "dataSteward": "vc-sim-steward",
       "sla": "on_change_max_3s",
       "securityClass": "internal_vc",
@@ -214,12 +237,26 @@
       "roleId": "role-tightening-03",
       "dataClass": "metric",
       "majorVersion": 1,
-      "allowedSchemaVersions": ["0.3.0"],
+      "allowedSchemaVersions": [
+        "0.3.0"
+      ],
       "qos": 1,
       "retained": false,
-      "boundPointIds": ["pt-torque-nm", "pt-angle-deg", "pt-helium-leak-rate"],
-      "publishers": ["ot_edge_gateway", "simulator_edge", "vc_sim_adapter"],
-      "forbiddenPublishers": ["iotdb_writer", "projection_readonly", "unauthorized_client"],
+      "boundPointIds": [
+        "pt-torque-nm",
+        "pt-angle-deg",
+        "pt-helium-leak-rate"
+      ],
+      "publishers": [
+        "ot_edge_gateway",
+        "simulator_edge",
+        "vc_sim_adapter"
+      ],
+      "forbiddenPublishers": [
+        "iotdb_writer",
+        "projection_readonly",
+        "unauthorized_client"
+      ],
       "dataSteward": "vc-sim-steward",
       "sla": "50ms_sample_200ms_e2e",
       "securityClass": "internal_vc",
@@ -230,12 +267,24 @@
       "roleId": "role-tightening-03",
       "dataClass": "state",
       "majorVersion": 1,
-      "allowedSchemaVersions": ["0.3.0"],
+      "allowedSchemaVersions": [
+        "0.3.0"
+      ],
       "qos": 1,
       "retained": true,
-      "boundPointIds": ["pt-station-state"],
-      "publishers": ["ot_edge_gateway", "simulator_edge", "vc_sim_adapter"],
-      "forbiddenPublishers": ["iotdb_writer", "projection_readonly", "unauthorized_client"],
+      "boundPointIds": [
+        "pt-station-state"
+      ],
+      "publishers": [
+        "ot_edge_gateway",
+        "simulator_edge",
+        "vc_sim_adapter"
+      ],
+      "forbiddenPublishers": [
+        "iotdb_writer",
+        "projection_readonly",
+        "unauthorized_client"
+      ],
       "dataSteward": "vc-sim-steward",
       "sla": "on_change_1s",
       "securityClass": "internal_vc",
@@ -246,11 +295,21 @@
       "domain": "production",
       "eventType": "WorkOrderReleased",
       "majorVersion": 1,
-      "allowedSchemaVersions": ["0.3.0"],
+      "allowedSchemaVersions": [
+        "0.3.0"
+      ],
       "qos": 1,
       "retained": false,
-      "publishers": ["mes_publisher", "erp_publisher", "excel_adapter"],
-      "forbiddenPublishers": ["iotdb_writer", "projection_readonly", "unauthorized_client"],
+      "publishers": [
+        "mes_publisher",
+        "erp_publisher",
+        "excel_adapter"
+      ],
+      "forbiddenPublishers": [
+        "iotdb_writer",
+        "projection_readonly",
+        "unauthorized_client"
+      ],
       "dataSteward": "vc-prod-steward",
       "sla": "at_least_once_5s",
       "securityClass": "internal_vc",
@@ -261,11 +320,21 @@
       "domain": "execution",
       "eventType": "ProcessParameterRecorded",
       "majorVersion": 1,
-      "allowedSchemaVersions": ["0.3.0"],
+      "allowedSchemaVersions": [
+        "0.3.0"
+      ],
       "qos": 1,
       "retained": false,
-      "publishers": ["edge_app_publisher", "mes_publisher"],
-      "forbiddenPublishers": ["plm_publisher", "qms_publisher", "iotdb_writer", "unauthorized_client"],
+      "publishers": [
+        "edge_app_publisher",
+        "mes_publisher"
+      ],
+      "forbiddenPublishers": [
+        "plm_publisher",
+        "qms_publisher",
+        "iotdb_writer",
+        "unauthorized_client"
+      ],
       "dataSteward": "vc-mfg-steward",
       "sla": "at_least_once_2s",
       "securityClass": "internal_vc",
@@ -276,11 +345,20 @@
       "domain": "quality",
       "eventType": "InspectionCompleted",
       "majorVersion": 1,
-      "allowedSchemaVersions": ["0.3.0"],
+      "allowedSchemaVersions": [
+        "0.3.0"
+      ],
       "qos": 1,
       "retained": false,
-      "publishers": ["qms_publisher", "mes_publisher"],
-      "forbiddenPublishers": ["iotdb_writer", "projection_readonly", "unauthorized_client"],
+      "publishers": [
+        "qms_publisher",
+        "mes_publisher"
+      ],
+      "forbiddenPublishers": [
+        "iotdb_writer",
+        "projection_readonly",
+        "unauthorized_client"
+      ],
       "dataSteward": "vc-quality-steward",
       "sla": "at_least_once_5s",
       "securityClass": "internal_vc",
@@ -291,11 +369,21 @@
       "domain": "quality",
       "eventType": "NonconformanceCreated",
       "majorVersion": 1,
-      "allowedSchemaVersions": ["0.3.0"],
+      "allowedSchemaVersions": [
+        "0.3.0"
+      ],
       "qos": 1,
       "retained": false,
-      "publishers": ["qms_publisher", "mes_publisher", "edge_app_publisher"],
-      "forbiddenPublishers": ["iotdb_writer", "projection_readonly", "unauthorized_client"],
+      "publishers": [
+        "qms_publisher",
+        "mes_publisher",
+        "edge_app_publisher"
+      ],
+      "forbiddenPublishers": [
+        "iotdb_writer",
+        "projection_readonly",
+        "unauthorized_client"
+      ],
       "dataSteward": "vc-quality-steward",
       "sla": "at_least_once_3s",
       "securityClass": "internal_vc",
@@ -306,11 +394,20 @@
       "domain": "quality",
       "eventType": "QualityGateReleased",
       "majorVersion": 1,
-      "allowedSchemaVersions": ["0.3.0"],
+      "allowedSchemaVersions": [
+        "0.3.0"
+      ],
       "qos": 1,
       "retained": false,
-      "publishers": ["qms_publisher"],
-      "forbiddenPublishers": ["mes_publisher", "iotdb_writer", "projection_readonly", "unauthorized_client"],
+      "publishers": [
+        "qms_publisher"
+      ],
+      "forbiddenPublishers": [
+        "mes_publisher",
+        "iotdb_writer",
+        "projection_readonly",
+        "unauthorized_client"
+      ],
       "dataSteward": "vc-quality-steward",
       "sla": "at_least_once_5s",
       "securityClass": "restricted_quality",
@@ -321,11 +418,20 @@
       "domain": "baseline-gate",
       "eventType": "EngineeringBaselineApproved",
       "majorVersion": 1,
-      "allowedSchemaVersions": ["0.3.0"],
+      "allowedSchemaVersions": [
+        "0.3.0"
+      ],
       "qos": 1,
       "retained": false,
-      "publishers": ["plm_governance_service"],
-      "forbiddenPublishers": ["iotdb_writer", "simulator_edge", "excel_adapter", "unauthorized_client"],
+      "publishers": [
+        "plm_governance_service"
+      ],
+      "forbiddenPublishers": [
+        "iotdb_writer",
+        "simulator_edge",
+        "excel_adapter",
+        "unauthorized_client"
+      ],
       "dataSteward": "chief-engineering-steward",
       "sla": "strict_approval_gate",
       "securityClass": "restricted_engineering",
@@ -351,5 +457,6 @@
         "vc/uns/factory-a/site-x/business/quality/NonconformanceCreated/v1"
       ]
     }
-  ]
+  ],
+  "scenarioId": "pilot-tightening-helium"
 }

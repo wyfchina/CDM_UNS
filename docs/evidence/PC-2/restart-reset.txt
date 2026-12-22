@@ -1,0 +1,9 @@
+beforeResetStatus=HEALTHY
+beforeResetDatasetSha256=f7895921bd71dbcb71ec42de993e8bd156161b4f0da74403bd352b9899e096ea
+beforeResetDatasetVersion=sim-dataset-v1
+afterResetDatasetSha256=f7895921bd71dbcb71ec42de993e8bd156161b4f0da74403bd352b9899e096ea
+afterResetDatasetVersion=sim-dataset-v1
+consistent=true
+resetCount=1
+idempotencyKeyCount=0
+faultProfileCount=0

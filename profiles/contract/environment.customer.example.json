@@ -1,0 +1,25 @@
+{
+  "environmentId": "customer-test-env",
+  "profile": "customer",
+  "baseUrl": "https://customer-test.example.invalid/sim",
+  "auth": {
+    "apiKeyEnv": "CDM_UNS_CONTRACT_API_KEY",
+    "apiKeyHeader": "Authorization",
+    "scheme": "Bearer",
+    "expiredApiKeyEnv": "CDM_UNS_CONTRACT_EXPIRED_API_KEY"
+  },
+  "admin": {
+    "enabled": false
+  },
+  "mqtt": {
+    "enabled": false,
+    "host": "customer-emqx.example.invalid",
+    "port": 1883,
+    "username": "test_consumer",
+    "passwordEnv": "CDM_UNS_CONTRACT_MQTT_PASSWORD",
+    "topicPrefix": "test/uns/factory-a/site-x",
+    "timeoutSec": 5
+  },
+  "customerSiteConfig": "data/sites/test/config.json",
+  "timeoutSec": 10
+}

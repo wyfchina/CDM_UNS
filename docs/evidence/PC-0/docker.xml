@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="1" time="14.368" timestamp="2026-12-21T16:43:30.833085+08:00" hostname="WIN-DVIPDMVBVN8"><testcase classname="tests.test_integration_t01_t10" name="test_real_emqx_and_iotdb_t01_to_t10_closure" time="11.950" /></testsuite></testsuites>

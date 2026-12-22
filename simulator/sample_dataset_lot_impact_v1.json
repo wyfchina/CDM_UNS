@@ -1,0 +1,825 @@
+{
+  "datasetVersion": "sim-dataset-lot-impact-v1",
+  "description": "PC-6 第二场景（物料批次影响分析）模拟样例：多批次、多工单、跨单件消耗、实装谱系与故意的溯源缺口样例。默认首场景样例仍为 sample_dataset_v1.json，不修改。",
+  "frozenAt": "2026-01-01T00:00:00Z",
+  "dataOrigin": "simulation",
+  "authorityStatus": "candidate_not_approved",
+  "materialLots": {
+    "lot-sim-bolt-002": {
+      "kind": "MaterialLot",
+      "id": "lot-sim-bolt-002",
+      "lotNumber": "LOT-BOLT-002",
+      "materialCode": "MAT-BOLT-M6",
+      "supplierCode": "SUP-ALPHA",
+      "quantity": 100.0,
+      "unitOfMeasure": "EA",
+      "lotStatus": "AVAILABLE",
+      "dispositionStatus": "AVAILABLE",
+      "inventory": {
+        "atSite": 10.0,
+        "stocked": 80.0,
+        "inTransit": 0.0
+      },
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-WMS",
+      "sourceRecordId": "lot-sim-bolt-002",
+      "sourceVersion": "2",
+      "occurredAt": "2026-11-01T07:00:00Z",
+      "receivedAt": "2026-11-01T07:00:05Z"
+    },
+    "lot-sim-seal-003": {
+      "kind": "MaterialLot",
+      "id": "lot-sim-seal-003",
+      "lotNumber": "LOT-SEAL-003",
+      "materialCode": "MAT-SEAL-ORING",
+      "supplierCode": "SUP-BETA",
+      "quantity": 20.0,
+      "unitOfMeasure": "EA",
+      "lotStatus": "AVAILABLE",
+      "dispositionStatus": "AVAILABLE",
+      "inventory": {
+        "atSite": 3.0,
+        "stocked": 15.0,
+        "inTransit": 0.0
+      },
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-WMS",
+      "sourceRecordId": "lot-sim-seal-003",
+      "sourceVersion": "1",
+      "occurredAt": "2026-11-02T07:00:00Z",
+      "receivedAt": "2026-11-02T07:00:05Z"
+    },
+    "lot-sim-oring-005": {
+      "kind": "MaterialLot",
+      "id": "lot-sim-oring-005",
+      "lotNumber": "LOT-ORING-005",
+      "materialCode": "MAT-ORING-SMALL",
+      "supplierCode": "SUP-GAMMA",
+      "quantity": 30.0,
+      "unitOfMeasure": "EA",
+      "lotStatus": "AVAILABLE",
+      "dispositionStatus": "AVAILABLE",
+      "inventory": {
+        "atSite": 30.0,
+        "stocked": 0.0,
+        "inTransit": 0.0
+      },
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-WMS",
+      "sourceRecordId": "lot-sim-oring-005",
+      "sourceVersion": "1",
+      "occurredAt": "2026-11-03T07:00:00Z",
+      "receivedAt": "2026-11-03T07:00:05Z"
+    }
+  },
+  "workOrders": {
+    "wo-lot-2026-001": {
+      "kind": "WorkOrder",
+      "id": "wo-lot-2026-001",
+      "workOrderId": "wo-lot-2026-001",
+      "workOrderCode": "WO-LOT-2026-001",
+      "productCode": "THR-LOT-A",
+      "targetQuantity": 2,
+      "orderStatus": "COMPLETED",
+      "assignedRoleId": "role-tightening-03",
+      "adoptedBopRouteRef": {
+        "kind": "BOPRoute",
+        "id": "bop-lot-route-01",
+        "revision": "rev-001"
+      },
+      "adoptedOperationRef": {
+        "kind": "OperationDefinition",
+        "id": "op-lot-assembly-10",
+        "revision": "rev-001"
+      },
+      "adoptedProcessStandards": [
+        {
+          "kind": "ProcessStandard",
+          "id": "std-lot-torque-01",
+          "revision": "rev-001"
+        }
+      ],
+      "frozenToleranceSpecs": [
+        {
+          "pointId": "pt-torque-nm",
+          "workPointCode": "WP-LOT-ASSEMBLY-01",
+          "standardRef": {
+            "kind": "ProcessStandard",
+            "id": "std-lot-torque-01",
+            "revision": "rev-001"
+          },
+          "targetValue": 32.5,
+          "lowerLimit": 30.0,
+          "upperLimit": 35.0,
+          "engineeringUnit": "N·m"
+        }
+      ],
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES",
+      "sourceRecordId": "wo-lot-2026-001",
+      "sourceVersion": "3",
+      "occurredAt": "2026-11-01T08:00:00Z",
+      "receivedAt": "2026-11-01T08:00:05Z"
+    },
+    "wo-lot-2026-002": {
+      "kind": "WorkOrder",
+      "id": "wo-lot-2026-002",
+      "workOrderId": "wo-lot-2026-002",
+      "workOrderCode": "WO-LOT-2026-002",
+      "productCode": "THR-LOT-B",
+      "targetQuantity": 2,
+      "orderStatus": "COMPLETED",
+      "assignedRoleId": "role-tightening-03",
+      "adoptedBopRouteRef": {
+        "kind": "BOPRoute",
+        "id": "bop-lot-route-02",
+        "revision": "rev-001"
+      },
+      "adoptedOperationRef": {
+        "kind": "OperationDefinition",
+        "id": "op-lot-seal-20",
+        "revision": "rev-001"
+      },
+      "adoptedProcessStandards": [
+        {
+          "kind": "ProcessStandard",
+          "id": "std-lot-seal-02",
+          "revision": "rev-001"
+        }
+      ],
+      "frozenToleranceSpecs": [
+        {
+          "pointId": "pt-helium-leak-rate",
+          "workPointCode": "WP-LOT-SEAL-02",
+          "standardRef": {
+            "kind": "ProcessStandard",
+            "id": "std-lot-seal-02",
+            "revision": "rev-001"
+          },
+          "targetValue": 1e-09,
+          "lowerLimit": 0.0,
+          "upperLimit": 5e-09,
+          "engineeringUnit": "Pa·m3/s"
+        }
+      ],
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES",
+      "sourceRecordId": "wo-lot-2026-002",
+      "sourceVersion": "2",
+      "occurredAt": "2026-11-02T08:00:00Z",
+      "receivedAt": "2026-11-02T08:00:05Z"
+    }
+  },
+  "bopRoutes": {
+    "bop-lot-route-01": {
+      "kind": "BOPRoute",
+      "id": "bop-lot-route-01",
+      "routeCode": "BOP-LOT-01",
+      "productCode": "THR-LOT-A",
+      "operations": [
+        {
+          "sequenceNo": 10,
+          "operationRef": {
+            "kind": "OperationDefinition",
+            "id": "op-lot-assembly-10",
+            "revision": "rev-001"
+          }
+        }
+      ],
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-PLM",
+      "sourceRecordId": "bop-lot-route-01",
+      "sourceVersion": "1",
+      "occurredAt": "2026-10-20T08:00:00Z",
+      "receivedAt": "2026-10-20T08:00:05Z"
+    },
+    "bop-lot-route-02": {
+      "kind": "BOPRoute",
+      "id": "bop-lot-route-02",
+      "routeCode": "BOP-LOT-02",
+      "productCode": "THR-LOT-B",
+      "operations": [
+        {
+          "sequenceNo": 20,
+          "operationRef": {
+            "kind": "OperationDefinition",
+            "id": "op-lot-seal-20",
+            "revision": "rev-001"
+          }
+        }
+      ],
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-PLM",
+      "sourceRecordId": "bop-lot-route-02",
+      "sourceVersion": "1",
+      "occurredAt": "2026-10-20T08:10:00Z",
+      "receivedAt": "2026-10-20T08:10:05Z"
+    }
+  },
+  "operationDefinitions": {
+    "op-lot-assembly-10": {
+      "kind": "OperationDefinition",
+      "id": "op-lot-assembly-10",
+      "operationDefId": "op-lot-assembly-10",
+      "operationCode": "OP-LOT-ASSEMBLY-10",
+      "operationName": "批次装配",
+      "displayName": "批次装配",
+      "requiredRoleCapabilities": [
+        "tightening"
+      ],
+      "workPointCode": "WP-LOT-ASSEMBLY-01",
+      "requiredRoleId": "role-tightening-03",
+      "standardRefs": [
+        {
+          "kind": "ProcessStandard",
+          "id": "std-lot-torque-01",
+          "revision": "rev-001"
+        }
+      ],
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-PLM",
+      "sourceRecordId": "op-lot-assembly-10",
+      "sourceVersion": "1",
+      "occurredAt": "2026-10-20T08:20:00Z",
+      "receivedAt": "2026-10-20T08:20:05Z"
+    },
+    "op-lot-seal-20": {
+      "kind": "OperationDefinition",
+      "id": "op-lot-seal-20",
+      "operationDefId": "op-lot-seal-20",
+      "operationCode": "OP-LOT-SEAL-20",
+      "operationName": "批次密封",
+      "displayName": "批次密封",
+      "requiredRoleCapabilities": [
+        "sealing"
+      ],
+      "workPointCode": "WP-LOT-SEAL-02",
+      "requiredRoleId": "role-tightening-03",
+      "standardRefs": [
+        {
+          "kind": "ProcessStandard",
+          "id": "std-lot-seal-02",
+          "revision": "rev-001"
+        }
+      ],
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-PLM",
+      "sourceRecordId": "op-lot-seal-20",
+      "sourceVersion": "1",
+      "occurredAt": "2026-10-20T08:30:00Z",
+      "receivedAt": "2026-10-20T08:30:05Z"
+    }
+  },
+  "products": {
+    "sn-lot-001": {
+      "kind": "ProductSN",
+      "id": "sn-lot-001",
+      "productSnId": "sn-lot-001",
+      "productSn": "SN-LOT-001",
+      "productCode": "THR-LOT-A",
+      "carrierType": "FINAL_PRODUCT",
+      "workOrderId": "wo-lot-2026-001",
+      "workOrderRef": "wo-lot-2026-001",
+      "lifecycleState": "RELEASED",
+      "flowStage": "AT_SITE",
+      "executionId": "exec-lot-001",
+      "operationDefId": "op-lot-assembly-10",
+      "roleId": "role-tightening-03",
+      "workPointCode": "WP-LOT-ASSEMBLY-01",
+      "executionState": "COMPLETED",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES",
+      "sourceRecordId": "sn-lot-001",
+      "sourceVersion": "1",
+      "occurredAt": "2026-11-05T09:00:00Z",
+      "receivedAt": "2026-11-05T09:00:05Z",
+      "inspectionId": "insp-lot-001",
+      "qualityGateId": "gate-lot-001",
+      "parameterIds": [
+        "param-lot-001"
+      ]
+    },
+    "sn-lot-002": {
+      "kind": "ProductSN",
+      "id": "sn-lot-002",
+      "productSnId": "sn-lot-002",
+      "productSn": "SN-LOT-002",
+      "productCode": "THR-LOT-A",
+      "carrierType": "FINAL_PRODUCT",
+      "workOrderId": "wo-lot-2026-001",
+      "workOrderRef": "wo-lot-2026-001",
+      "lifecycleState": "RELEASED",
+      "flowStage": "IN_STOCK",
+      "executionId": "exec-lot-002",
+      "operationDefId": "op-lot-assembly-10",
+      "roleId": "role-tightening-03",
+      "workPointCode": "WP-LOT-ASSEMBLY-01",
+      "executionState": "COMPLETED",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES",
+      "sourceRecordId": "sn-lot-002",
+      "sourceVersion": "1",
+      "occurredAt": "2026-11-05T09:30:00Z",
+      "receivedAt": "2026-11-05T09:30:05Z",
+      "inspectionId": "insp-lot-002",
+      "qualityGateId": "gate-lot-002",
+      "parameterIds": [
+        "param-lot-002"
+      ]
+    },
+    "sn-lot-003": {
+      "kind": "ProductSN",
+      "id": "sn-lot-003",
+      "productSnId": "sn-lot-003",
+      "productSn": "SN-LOT-003",
+      "productCode": "THR-LOT-B",
+      "carrierType": "FINAL_PRODUCT",
+      "workOrderId": "wo-lot-2026-002",
+      "workOrderRef": "wo-lot-2026-002",
+      "lifecycleState": "RELEASED",
+      "flowStage": "IN_TRANSIT",
+      "executionId": "exec-lot-003",
+      "operationDefId": "op-lot-seal-20",
+      "roleId": "role-tightening-03",
+      "workPointCode": "WP-LOT-SEAL-02",
+      "executionState": "COMPLETED",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES",
+      "sourceRecordId": "sn-lot-003",
+      "sourceVersion": "1",
+      "occurredAt": "2026-11-06T09:00:00Z",
+      "receivedAt": "2026-11-06T09:00:05Z",
+      "inspectionId": "insp-lot-003",
+      "qualityGateId": "gate-lot-003",
+      "parameterIds": [
+        "param-lot-003"
+      ]
+    },
+    "sn-lot-004": {
+      "kind": "ProductSN",
+      "id": "sn-lot-004",
+      "productSnId": "sn-lot-004",
+      "productSn": "SN-LOT-004",
+      "productCode": "THR-LOT-B",
+      "carrierType": "FINAL_PRODUCT",
+      "workOrderId": "wo-lot-2026-002",
+      "workOrderRef": "wo-lot-2026-002",
+      "lifecycleState": "IN_PROCESS",
+      "flowStage": "AT_SITE",
+      "executionId": "exec-lot-004",
+      "operationDefId": "op-lot-seal-20",
+      "roleId": "role-tightening-03",
+      "workPointCode": "WP-LOT-SEAL-02",
+      "executionState": "COMPLETED",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES",
+      "sourceRecordId": "sn-lot-004",
+      "sourceVersion": "1",
+      "occurredAt": "2026-11-06T09:30:00Z",
+      "receivedAt": "2026-11-06T09:30:05Z",
+      "inspectionId": "insp-lot-004",
+      "qualityGateId": "gate-lot-004",
+      "parameterIds": [
+        "param-lot-004"
+      ]
+    }
+  },
+  "consumptions": {
+    "mc-lot-001": {
+      "kind": "MaterialConsumption",
+      "id": "mc-lot-001",
+      "consumptionId": "mc-lot-001",
+      "productSnId": "sn-lot-001",
+      "workOrderId": "wo-lot-2026-001",
+      "materialLotId": "lot-sim-bolt-002",
+      "consumedQuantity": 4.0,
+      "unitOfMeasure": "EA",
+      "workPointCode": "WP-LOT-ASSEMBLY-01",
+      "actor": "operator-sim-1",
+      "occurredAt": "2026-11-05T08:10:00Z",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES",
+      "sourceRecordId": "mc-lot-001",
+      "sourceVersion": "1"
+    },
+    "mc-lot-002": {
+      "kind": "MaterialConsumption",
+      "id": "mc-lot-002",
+      "consumptionId": "mc-lot-002",
+      "productSnId": "sn-lot-002",
+      "workOrderId": "wo-lot-2026-001",
+      "materialLotId": "lot-sim-bolt-002",
+      "consumedQuantity": 6.0,
+      "unitOfMeasure": "EA",
+      "workPointCode": "WP-LOT-ASSEMBLY-01",
+      "actor": "operator-sim-1",
+      "occurredAt": "2026-11-05T08:40:00Z",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES",
+      "sourceRecordId": "mc-lot-002",
+      "sourceVersion": "1"
+    },
+    "mc-lot-003": {
+      "kind": "MaterialConsumption",
+      "id": "mc-lot-003",
+      "consumptionId": "mc-lot-003",
+      "productSnId": "sn-lot-003",
+      "workOrderId": "wo-lot-2026-002",
+      "materialLotId": "lot-sim-seal-003",
+      "consumedQuantity": 1.0,
+      "unitOfMeasure": "EA",
+      "workPointCode": "WP-LOT-SEAL-02",
+      "actor": "operator-sim-2",
+      "occurredAt": "2026-11-06T08:10:00Z",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES",
+      "sourceRecordId": "mc-lot-003",
+      "sourceVersion": "1"
+    },
+    "mc-lot-004": {
+      "kind": "MaterialConsumption",
+      "id": "mc-lot-004",
+      "consumptionId": "mc-lot-004",
+      "productSnId": "sn-lot-004",
+      "workOrderId": "wo-lot-2026-002",
+      "materialLotId": "lot-sim-seal-003",
+      "consumedQuantity": 1.0,
+      "unitOfMeasure": "EA",
+      "workPointCode": "WP-LOT-SEAL-02",
+      "actor": "operator-sim-2",
+      "occurredAt": "2026-11-06T08:40:00Z",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES",
+      "sourceRecordId": "mc-lot-004"
+    }
+  },
+  "asBuiltRelations": {
+    "ab-lot-001": {
+      "kind": "AsBuiltRelation",
+      "id": "ab-lot-001",
+      "productSnId": "sn-lot-001",
+      "workOrderId": "wo-lot-2026-001",
+      "consumedMaterialLots": [
+        {
+          "workPointCode": "WP-LOT-ASSEMBLY-01",
+          "materialLotId": "lot-sim-bolt-002",
+          "consumedQuantity": 4.0
+        }
+      ],
+      "parameterRecordIds": [
+        "param-lot-001"
+      ],
+      "qualityGateIds": [
+        "gate-lot-001"
+      ],
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES",
+      "sourceRecordId": "ab-lot-001",
+      "sourceVersion": "1",
+      "occurredAt": "2026-11-05T09:05:00Z"
+    },
+    "ab-lot-002": {
+      "kind": "AsBuiltRelation",
+      "id": "ab-lot-002",
+      "productSnId": "sn-lot-002",
+      "workOrderId": "wo-lot-2026-001",
+      "consumedMaterialLots": [
+        {
+          "workPointCode": "WP-LOT-ASSEMBLY-01",
+          "materialLotId": "lot-sim-bolt-002",
+          "consumedQuantity": 6.0
+        }
+      ],
+      "parameterRecordIds": [
+        "param-lot-002"
+      ],
+      "qualityGateIds": [
+        "gate-lot-002"
+      ],
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES",
+      "sourceRecordId": "ab-lot-002",
+      "sourceVersion": "1",
+      "occurredAt": "2026-11-05T09:35:00Z"
+    },
+    "ab-lot-003": {
+      "kind": "AsBuiltRelation",
+      "id": "ab-lot-003",
+      "productSnId": "sn-lot-003",
+      "workOrderId": "wo-lot-2026-002",
+      "consumedMaterialLots": [
+        {
+          "workPointCode": "WP-LOT-SEAL-02",
+          "materialLotId": "lot-sim-seal-003",
+          "consumedQuantity": 1.0
+        }
+      ],
+      "parameterRecordIds": [
+        "param-lot-003"
+      ],
+      "qualityGateIds": [
+        "gate-lot-003"
+      ],
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES",
+      "sourceRecordId": "ab-lot-003",
+      "sourceVersion": "1",
+      "occurredAt": "2026-11-06T09:05:00Z"
+    }
+  },
+  "inspections": {
+    "insp-lot-001": {
+      "kind": "InspectionRecord",
+      "id": "insp-lot-001",
+      "inspectionId": "insp-lot-001",
+      "inspectionType": "FINAL",
+      "executionId": "exec-lot-001",
+      "productSnId": "sn-lot-001",
+      "inspectorId": "qa-lot-01",
+      "inspectionResult": "PASS",
+      "summaryNote": "批次样例终检合格",
+      "occurredAt": "2026-11-05T09:15:00Z",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-QMS",
+      "sourceRecordId": "insp-lot-001",
+      "sourceVersion": "1"
+    },
+    "insp-lot-002": {
+      "kind": "InspectionRecord",
+      "id": "insp-lot-002",
+      "inspectionId": "insp-lot-002",
+      "inspectionType": "FINAL",
+      "executionId": "exec-lot-002",
+      "productSnId": "sn-lot-002",
+      "inspectorId": "qa-lot-01",
+      "inspectionResult": "PASS",
+      "summaryNote": "批次样例终检合格",
+      "occurredAt": "2026-11-05T09:45:00Z",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-QMS",
+      "sourceRecordId": "insp-lot-002",
+      "sourceVersion": "1"
+    },
+    "insp-lot-003": {
+      "kind": "InspectionRecord",
+      "id": "insp-lot-003",
+      "inspectionId": "insp-lot-003",
+      "inspectionType": "FINAL",
+      "executionId": "exec-lot-003",
+      "productSnId": "sn-lot-003",
+      "inspectorId": "qa-lot-02",
+      "inspectionResult": "PASS",
+      "summaryNote": "批次样例终检合格",
+      "occurredAt": "2026-11-06T09:15:00Z",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-QMS",
+      "sourceRecordId": "insp-lot-003",
+      "sourceVersion": "1"
+    },
+    "insp-lot-004": {
+      "kind": "InspectionRecord",
+      "id": "insp-lot-004",
+      "inspectionId": "insp-lot-004",
+      "inspectionType": "FINAL",
+      "executionId": "exec-lot-004",
+      "productSnId": "sn-lot-004",
+      "inspectorId": "qa-lot-02",
+      "inspectionResult": "PASS",
+      "summaryNote": "批次样例终检合格",
+      "occurredAt": "2026-11-06T09:45:00Z",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-QMS",
+      "sourceRecordId": "insp-lot-004",
+      "sourceVersion": "1"
+    }
+  },
+  "qualityReleases": {
+    "gate-lot-001": {
+      "kind": "QualityGateRelease",
+      "id": "gate-lot-001",
+      "gateCode": "GATE-LOT-001",
+      "productSnId": "sn-lot-001",
+      "decision": "RELEASED",
+      "approverId": "qa-lead-lot",
+      "evidenceRefs": [
+        {
+          "kind": "InspectionRecord",
+          "id": "insp-lot-001",
+          "revision": "rev-001"
+        }
+      ],
+      "occurredAt": "2026-11-05T09:20:00Z",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-QMS",
+      "sourceRecordId": "gate-lot-001",
+      "sourceVersion": "1"
+    },
+    "gate-lot-002": {
+      "kind": "QualityGateRelease",
+      "id": "gate-lot-002",
+      "gateCode": "GATE-LOT-002",
+      "productSnId": "sn-lot-002",
+      "decision": "RELEASED",
+      "approverId": "qa-lead-lot",
+      "evidenceRefs": [
+        {
+          "kind": "InspectionRecord",
+          "id": "insp-lot-002",
+          "revision": "rev-001"
+        }
+      ],
+      "occurredAt": "2026-11-05T09:50:00Z",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-QMS",
+      "sourceRecordId": "gate-lot-002",
+      "sourceVersion": "1"
+    },
+    "gate-lot-003": {
+      "kind": "QualityGateRelease",
+      "id": "gate-lot-003",
+      "gateCode": "GATE-LOT-003",
+      "productSnId": "sn-lot-003",
+      "decision": "RELEASED",
+      "approverId": "qa-lead-lot",
+      "evidenceRefs": [
+        {
+          "kind": "InspectionRecord",
+          "id": "insp-lot-003",
+          "revision": "rev-001"
+        }
+      ],
+      "occurredAt": "2026-11-06T09:20:00Z",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-QMS",
+      "sourceRecordId": "gate-lot-003",
+      "sourceVersion": "1"
+    },
+    "gate-lot-004": {
+      "kind": "QualityGateRelease",
+      "id": "gate-lot-004",
+      "gateCode": "GATE-LOT-004",
+      "productSnId": "sn-lot-004",
+      "decision": "CONDITIONAL_RELEASE",
+      "approverId": "qa-lead-lot",
+      "evidenceRefs": [
+        {
+          "kind": "InspectionRecord",
+          "id": "insp-lot-004",
+          "revision": "rev-001"
+        }
+      ],
+      "occurredAt": "2026-11-06T09:50:00Z",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-QMS",
+      "sourceRecordId": "gate-lot-004",
+      "sourceVersion": "1"
+    }
+  },
+  "parameters": {
+    "param-lot-001": {
+      "kind": "ProcessParameterRecord",
+      "id": "param-lot-001",
+      "executionId": "exec-lot-001",
+      "productSnId": "sn-lot-001",
+      "workOrderId": "wo-lot-2026-001",
+      "standardId": "std-lot-torque-01",
+      "pointId": "pt-torque-nm",
+      "workPointCode": "WP-LOT-ASSEMBLY-01",
+      "measuredValue": 32.1,
+      "engineeringUnit": "N·m",
+      "resultCode": "PASS",
+      "timeQualityStatus": "OK",
+      "roleId": "role-tightening-03",
+      "occurredAt": "2026-11-05T08:20:00Z",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES",
+      "sourceRecordId": "param-lot-001",
+      "sourceVersion": "1"
+    },
+    "param-lot-002": {
+      "kind": "ProcessParameterRecord",
+      "id": "param-lot-002",
+      "executionId": "exec-lot-002",
+      "productSnId": "sn-lot-002",
+      "workOrderId": "wo-lot-2026-001",
+      "standardId": "std-lot-torque-01",
+      "pointId": "pt-torque-nm",
+      "workPointCode": "WP-LOT-ASSEMBLY-01",
+      "measuredValue": 32.4,
+      "engineeringUnit": "N·m",
+      "resultCode": "PASS",
+      "timeQualityStatus": "OK",
+      "roleId": "role-tightening-03",
+      "occurredAt": "2026-11-05T08:50:00Z",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES",
+      "sourceRecordId": "param-lot-002",
+      "sourceVersion": "1"
+    },
+    "param-lot-003": {
+      "kind": "ProcessParameterRecord",
+      "id": "param-lot-003",
+      "executionId": "exec-lot-003",
+      "productSnId": "sn-lot-003",
+      "workOrderId": "wo-lot-2026-002",
+      "standardId": "std-lot-seal-02",
+      "pointId": "pt-helium-leak-rate",
+      "workPointCode": "WP-LOT-SEAL-02",
+      "measuredValue": 2e-09,
+      "engineeringUnit": "Pa·m3/s",
+      "resultCode": "PASS",
+      "timeQualityStatus": "OK",
+      "roleId": "role-tightening-03",
+      "occurredAt": "2026-11-06T08:20:00Z",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES",
+      "sourceRecordId": "param-lot-003",
+      "sourceVersion": "1"
+    },
+    "param-lot-004": {
+      "kind": "ProcessParameterRecord",
+      "id": "param-lot-004",
+      "executionId": "exec-lot-004",
+      "productSnId": "sn-lot-004",
+      "workOrderId": "wo-lot-2026-002",
+      "standardId": "std-lot-seal-02",
+      "pointId": "pt-helium-leak-rate",
+      "workPointCode": "WP-LOT-SEAL-02",
+      "measuredValue": 2.2e-09,
+      "engineeringUnit": "Pa·m3/s",
+      "resultCode": "PASS",
+      "timeQualityStatus": "OK",
+      "roleId": "role-tightening-03",
+      "occurredAt": "2026-11-06T08:50:00Z",
+      "source": "simulated",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES",
+      "sourceRecordId": "param-lot-004",
+      "sourceVersion": "1"
+    }
+  },
+  "nonconformances": {}
+}

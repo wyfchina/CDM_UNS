@@ -1,0 +1,184 @@
+{
+  "schemaVersion": "candidate-validation-status/v1",
+  "productName": "CDM/UNS 制造运营平台产品候选版",
+  "releaseVersion": "0.2.0",
+  "overallStatus": "simulated_contract_verified",
+  "statusLabel": "模拟契约已验证",
+  "disclaimer": "“模拟契约已验证”仅表示在本地通用外部系统模拟器与模拟协议契约环境完成了场景和回归验收；不代表任何客户真实系统已连通，不代表客户测试环境已验证，也不代表现场验收已完成。",
+  "environment": {
+    "id": "local-simulator-contract-env",
+    "label": "本地模拟系统契约环境",
+    "platform": "Windows 11；Python 3.10.11；pytest 9.2.0",
+    "services": [
+      "通用外部系统模拟器（独立服务/TestClient）",
+      "Docker Compose：EMQX 5.8（healthy）",
+      "Docker Compose：Apache IoTDB 1.3.3（healthy）",
+      "Docker Compose：simulator 独立容器（healthy）"
+    ],
+    "customerEnvironment": false,
+    "productionEnvironment": false
+  },
+  "levels": [
+    {
+      "level": "simulated_contract_verified",
+      "label": "模拟契约已验证",
+      "verified": true,
+      "scope": "通用模拟器 REST/MQTT/控制面契约 13/13，首场景与第二场景闭环绕行，部署安全与运维基线回归通过",
+      "evidence": "docs/reviews/gate-PC-7.md"
+    },
+    {
+      "level": "customer_test_environment_verified",
+      "label": "客户测试环境已验证",
+      "verified": false,
+      "scope": "未对任何客户真实 MES/ERP/PLM/QMS/WMS 执行；需客户提供系统版本、测试账号、接口文档、网络与安全约束后按客户接入验收清单执行",
+      "evidence": "docs/operations/customer-integration-acceptance-checklist.md"
+    },
+    {
+      "level": "field_acceptance_completed",
+      "label": "现场验收已完成",
+      "verified": false,
+      "scope": "未执行现场 FAT/SAT；本候选版不代表特定客户现场已验收或生产就绪",
+      "evidence": "docs/operations/customer-integration-acceptance-checklist.md"
+    }
+  ],
+  "scenarios": [
+    {
+      "scenarioId": "pilot-tightening-helium",
+      "name": "拧紧与氦检漏单件制造闭环",
+      "verificationStatus": "simulated_contract_verified",
+      "verificationLabel": "模拟契约已验证",
+      "environment": "本地模拟器 REST 契约 + Docker Compose EMQX 5.8 MQTT 契约",
+      "protocols": ["REST", "MQTT"],
+      "cases": [
+        {
+          "caseId": "PC4-E2E",
+          "description": "工单/产品/工艺读取、映射确认、接收、消耗、检验、放行与单件履历 14 步闭环；重复请求幂等",
+          "protocols": ["REST", "MQTT"],
+          "evidence": "tests/test_pc4_closed_loop.py"
+        },
+        {
+          "caseId": "PC4-FAULT",
+          "description": "超时需对账与显式续传、业务拒绝、认证失败、异步重复/迟到/冲突隔离",
+          "protocols": ["REST", "MQTT"],
+          "evidence": "tests/test_pc4_closed_loop.py"
+        },
+        {
+          "caseId": "PC4-TRACE",
+          "description": "单件制造履历返回源记录/版本/形成动作/责任主体/审计证据；源修订不覆盖既有履历",
+          "protocols": ["REST"],
+          "evidence": "tests/test_pc4_closed_loop.py"
+        },
+        {
+          "caseId": "PC4-DOCKER",
+          "description": "经 Docker Compose 真实模拟器容器实跑闭环与 HTTP 履历追溯",
+          "protocols": ["REST"],
+          "evidence": "tests/test_pc4_simulator_integration.py"
+        }
+      ],
+      "evidence": [
+        "docs/reviews/gate-PC-4.md",
+        "docs/evidence/PC-7/non-docker.txt",
+        "docs/evidence/PC-7/docker.txt"
+      ]
+    },
+    {
+      "scenarioId": "material-lot-impact",
+      "name": "物料批次影响分析与隔离处置",
+      "verificationStatus": "simulated_contract_verified",
+      "verificationLabel": "模拟契约已验证",
+      "environment": "本地第二套模拟样例（simulator/sample_dataset_lot_impact_v1.json）与模拟器 REST 契约",
+      "protocols": ["REST"],
+      "cases": [
+        {
+          "caseId": "PC6-ISOLATION",
+          "description": "第二场景独立配置/站点/部署 profile 与角色权限隔离；首场景不启用第二场景适配器",
+          "protocols": ["REST"],
+          "evidence": "tests/test_pc6_lot_impact.py"
+        },
+        {
+          "caseId": "PC6-COMPLETE",
+          "description": "完整批次反向影响闭包、消耗入账、数量平衡、单件履历复用与幂等重放",
+          "protocols": ["REST"],
+          "evidence": "tests/test_pc6_lot_impact.py"
+        },
+        {
+          "caseId": "PC6-INCOMPLETE",
+          "description": "缺失实装谱系/源版本时显式报告 gaps 与 impactScopeComplete=false，并阻止围堵",
+          "protocols": ["REST"],
+          "evidence": "tests/test_pc6_lot_impact.py"
+        },
+        {
+          "caseId": "PC6-EVENTS",
+          "description": "处置/消耗事件驱动重算、事件幂等、同 id 冲突拒绝、隔离后拒绝继续消耗",
+          "protocols": ["REST"],
+          "evidence": "tests/test_pc6_lot_impact.py"
+        },
+        {
+          "caseId": "PC6-HTTP",
+          "description": "批次影响 HTTP 接口鉴权/越权/处置/围堵/关闭/事件与 PC-4 履历路由复用",
+          "protocols": ["REST"],
+          "evidence": "tests/test_pc6_lot_impact.py"
+        }
+      ],
+      "evidence": [
+        "docs/reviews/gate-PC-6.md",
+        "docs/evidence/PC-7/non-docker.txt"
+      ]
+    }
+  ],
+  "protocols": [
+    {
+      "protocol": "REST",
+      "status": "simulated_contract_verified",
+      "label": "模拟契约已验证",
+      "caseIds": ["CT-REST-01", "CT-REST-02", "CT-REST-03", "CT-REST-04", "CT-REST-05", "CT-REST-06", "CT-REST-07", "CT-REST-08"],
+      "caseSummary": "分页读取、增量游标、写动作幂等重放/冲突、TIMEOUT/BUSINESS_REJECT/AUTH 故障档与 reset 后数据集哈希校验",
+      "evidence": "docs/evidence/PC-7/contract-report.json"
+    },
+    {
+      "protocol": "MQTT",
+      "status": "simulated_contract_verified",
+      "label": "模拟契约已验证",
+      "caseIds": ["CT-MQTT-01", "CT-MQTT-02", "CT-MQTT-03", "CT-MQTT-04"],
+      "caseSummary": "正常事件信封与模拟来源标记、重复 eventId、乱序旧 sourceVersion、重复投递/延迟故障档",
+      "evidence": "docs/evidence/PC-7/contract-report.json"
+    },
+    {
+      "protocol": "CONTROL_PLANE",
+      "status": "simulated_contract_verified",
+      "label": "模拟契约已验证",
+      "caseIds": ["CT-CAP-01"],
+      "caseSummary": "连接器插件能力声明只包含真实处理器，健康检查返回真实探测结果",
+      "evidence": "docs/evidence/PC-7/contract-report.json"
+    }
+  ],
+  "contractTestSummary": {
+    "reportVersion": "contract-test-report/v1",
+    "suiteVersion": "1.0.0",
+    "total": 13,
+    "passed": 13,
+    "failed": 0,
+    "skipped": 0,
+    "reportPath": "docs/evidence/PC-7/contract-report.json",
+    "datasetSha256": "f7895921bd71dbcb71ec42de993e8bd156161b4f0da74403bd352b9899e096ea"
+  },
+  "evidence": [
+    "docs/reviews/gate-PC-7.md",
+    "docs/evidence/PC-7/non-docker.txt",
+    "docs/evidence/PC-7/non-docker.xml",
+    "docs/evidence/PC-7/docker.txt",
+    "docs/evidence/PC-7/docker.xml",
+    "docs/evidence/PC-7/contract-report.json",
+    "docs/evidence/PC-7/contract-report.txt",
+    "docs/evidence/PC-7/release-package-manifest.json",
+    "docs/evidence/PC-7/release-package-result.json"
+  ],
+  "knownLimitations": [
+    "DEF-016：影响分析为配置区段级粒度，缺字段级/关系级差异与在制工单实例清单（候选版豁免）",
+    "DEF-017：兼容性检查未覆盖字段类型、枚举收缩、必填新增、映射版本与订阅者兼容（候选版豁免）",
+    "DEF-018：审批使用固定角色名，未接入企业组织/岗位/代理审批（候选版已知限制）",
+    "第二场景提供 HTTP 接口与评估 JSON，未提供独立专用 UI",
+    "未承诺生产性能、容量、高可用或 SLA；不包含企业 SSO/集中式 KMS",
+    "不替代客户 QMS 正式质量裁定、召回或法规报告流程"
+  ]
+}

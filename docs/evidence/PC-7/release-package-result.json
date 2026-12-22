@@ -1,0 +1,13 @@
+{
+  "schemaVersion": "cdm-uns-release-package/v1",
+  "version": "0.2.0",
+  "appVersion": "0.2.0",
+  "packagePath": "output\\releases\\cdm-uns-product-candidate-0.2.0.zip",
+  "manifestPath": "output\\releases\\cdm-uns-product-candidate-0.2.0.zip.manifest.json",
+  "sha256Path": "output\\releases\\cdm-uns-product-candidate-0.2.0.zip.sha256",
+  "packageSha256": "ddcdecee997a3417a05999bfd283a4823b4afeed3cfc2d5acf0b72ed88a4aecb",
+  "packageSize": 728257,
+  "fileCount": 204,
+  "validationStatusLabel": "模拟契约已验证",
+  "validationBoundary": "仅在通用模拟器契约环境验证，不代表客户真实系统已连通或现场验收完成"
+}

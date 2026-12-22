@@ -29,10 +29,22 @@ from adapters.vc_replay import replay_vc_export_bundle
 from control_plane import connections as conn_lib
 from control_plane import device_profiles as dp_lib
 from control_plane import governance_catalog as gov_cat
+from control_plane.business_actions import BusinessActionService
+from control_plane.credentials import CredentialVault
+from control_plane.integration import IntegrationService
+from control_plane.observability import log_path
+from control_plane.version import APP_VERSION
+from control_plane.change_governance import ChangeGovernanceService
 from core.config_loader import ConfigDependencyDAG, build_config_dag, validate_site_config
 from core.errors import E_CONFIG_INVALID, E_NOT_FOUND
 from core.governance import validate_governance, validate_rfc3339
 from core.report import ValidationReport
+from core.scenario import (
+    default_role_id,
+    load_scenario,
+    scenario_id_from_site_config,
+    scenario_path,
+)
 from core.schema_loader import SchemaRegistryValidator
 from core.uns_rules import parse_and_validate_topic
 from ledger.audit import verify_audit_chain, write_audit_record
@@ -134,12 +146,16 @@ class ControlPlaneService:
         self._stores: dict[str, UnifiedLedgerStore] = {}
         self._safs: dict[str, StoreAndForwardQueue] = {}
         self._configs: dict[str, dict[str, Any]] = {}
+        self._scenarios: dict[str, dict[str, Any]] = {}
         self._dags: dict[str, ConfigDependencyDAG] = {}
         self._runners: dict[str, DeterministicPipelineRunner] = {}
         self._condition_engines: dict[str, EdgeConditionEngine] = {}
         self._drafts: dict[str, dict[str, Any] | None] = {}
         self._live_uns_messages: dict[str, deque[dict[str, Any]]] = {}
         self._latest_point_values: dict[str, dict[str, dict[str, Any]]] = {}
+        self._integrations_cache: dict[tuple[str, str], IntegrationService] = {}
+        self.deployment_context: dict[str, Any] | None = None
+        self.master_key_path: Path | None = None
 
         self.current_env: str = "test"
         self.switch_environment(initial_env)
@@ -167,6 +183,13 @@ class ControlPlaneService:
             self._safs[env] = StoreAndForwardQueue(self.runtime_dir / f"{env}_saf.db")
 
         cfg = json.loads(active_cfg_path.read_text(encoding="utf-8"))
+        scenario_id = scenario_id_from_site_config(cfg)
+        scenario, scenario_rep = load_scenario(
+            scenario_path(self.root_dir, scenario_id),
+            site_config=cfg,
+        )
+        if not scenario_rep.passed:
+            raise RuntimeError(f"场景 {scenario_id} 校验失败：{scenario_rep.issues}")
         cfg_dirty = False
         if "edgeConditions" not in cfg:
             cfg["edgeConditions"] = default_demo_edge_conditions()
@@ -185,12 +208,14 @@ class ControlPlaneService:
             raise RuntimeError(f"站点配置 {env} 校验失败：{rep.issues}")
 
         self._configs[env] = cfg
+        self._scenarios[env] = scenario
         self._dags[env] = build_config_dag(cfg)
         self._runners[env] = DeterministicPipelineRunner(
             site_config=cfg,
             ledger=self._stores[env],
             schema_validator=self.schema_validator,
             relation_registry=self.relation_registry,
+            scenario=scenario,
         )
         self._condition_engines[env] = EdgeConditionEngine(cfg)
         self._drafts.setdefault(env, None)
@@ -206,8 +231,213 @@ class ControlPlaneService:
             saf.close()
 
     @property
+    def credentials(self) -> CredentialVault:
+        """当前运行账本的连接器凭据保险库（默认 runtime/security/master.key）。"""
+        key_path = self.master_key_path or (self.runtime_dir / "security" / "master.key")
+        return CredentialVault(self.ledger, master_key_path=key_path)
+
+    def activate_site_config(
+        self,
+        config: dict[str, Any],
+        *,
+        deployment_context: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """在部署内切换工厂/站点配置，复用同一 SQLite 账本并记录审计。
+
+        与 ``switch_environment`` 不同：该入口不新建账本文件，部署始终是单 SQLite 实例；
+        适用独立部署的工厂/站点切换。
+        """
+        cfg = json.loads(json.dumps(config))
+        if "edgeConditions" not in cfg:
+            cfg["edgeConditions"] = default_demo_edge_conditions()
+        _enrich_working_ports_and_compat(cfg)
+        conn_lib.enrich_connections(cfg)
+        dp_lib.enrich_device_profiles(cfg)
+        rep = validate_site_config(cfg)
+        if not rep.passed:
+            raise RuntimeError(f"站点配置校验失败：{rep.issues}")
+        scenario_id = scenario_id_from_site_config(cfg)
+        scenario, scenario_rep = load_scenario(scenario_path(self.root_dir, scenario_id), site_config=cfg)
+        if not scenario_rep.passed:
+            raise RuntimeError(f"场景 {scenario_id} 校验失败：{scenario_rep.issues}")
+        env = self.current_env
+        previous = None
+        if env in self._configs:
+            old_cfg = self._configs[env]
+            previous = {
+                "enterprise": old_cfg.get("enterprise"),
+                "site": old_cfg.get("site"),
+                "configVersion": old_cfg.get("configVersion"),
+                "scenarioId": (self._scenarios.get(env) or {}).get("scenarioId"),
+            }
+        if env not in self._stores:
+            self._stores[env] = UnifiedLedgerStore(self.runtime_dir / f"{env}_ledger.db")
+            self._safs[env] = StoreAndForwardQueue(self.runtime_dir / f"{env}_saf.db")
+        self._configs[env] = cfg
+        self._scenarios[env] = scenario
+        self._dags[env] = build_config_dag(cfg)
+        self._runners[env] = DeterministicPipelineRunner(
+            site_config=cfg,
+            ledger=self._stores[env],
+            schema_validator=self.schema_validator,
+            relation_registry=self.relation_registry,
+            scenario=scenario,
+        )
+        self._condition_engines[env] = EdgeConditionEngine(cfg)
+        self._drafts[env] = None
+        self._live_uns_messages.setdefault(env, deque(maxlen=50))
+        self._latest_point_values[env] = {}
+        for cache_key in [key for key in self._integrations_cache if key[0] == env]:
+            self._integrations_cache.pop(cache_key, None)
+        self._active_config_path(env).write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+        ctx = dict(self.deployment_context or {})
+        if deployment_context:
+            ctx.update({k: v for k, v in deployment_context.items() if v is not None})
+        ctx.setdefault("deploymentId", "local")
+        ctx.setdefault("customerId", "local")
+        ctx.setdefault("factoryId", cfg.get("enterprise"))
+        ctx.setdefault("siteId", cfg.get("site"))
+        ctx["activatedAt"] = utc_now_rfc3339()
+        self.deployment_context = ctx
+        actor = str((deployment_context or {}).get("actor") or "platform-admin")
+        target_id = f"{ctx.get('deploymentId')}:{ctx.get('factoryId')}:{ctx.get('siteId')}"
+        with self.ledger.conn:
+            write_audit_record(
+                self.ledger.conn,
+                tx_id=f"tx-{uuid.uuid4().hex[:12]}",
+                action="ACTIVATE_SITE_CONFIG",
+                actor=actor,
+                target_kind="DeploymentSite",
+                target_id=target_id,
+                target_revision=str(cfg.get("configVersion", "unknown")),
+                before_state=previous,
+                after_state={
+                    "deploymentId": ctx.get("deploymentId"),
+                    "customerId": ctx.get("customerId"),
+                    "factoryId": ctx.get("factoryId"),
+                    "siteId": ctx.get("siteId"),
+                    "enterprise": cfg.get("enterprise"),
+                    "site": cfg.get("site"),
+                    "configVersion": cfg.get("configVersion"),
+                    "scenarioId": scenario_id,
+                },
+                recorded_at=utc_now_rfc3339(),
+            )
+        return {
+            "deploymentId": ctx.get("deploymentId"),
+            "customerId": ctx.get("customerId"),
+            "factoryId": ctx.get("factoryId"),
+            "siteId": ctx.get("siteId"),
+            "enterprise": cfg.get("enterprise"),
+            "site": cfg.get("site"),
+            "configVersion": cfg.get("configVersion"),
+            "scenarioId": scenario_id,
+            "ledgerPath": self.ledger.db_path,
+        }
+
+    def health_report(self) -> dict[str, Any]:
+        """聚合数据库、迁移、审计链与日志目录的健康检查。"""
+        db_error: str | None = None
+        integrity = "unknown"
+        try:
+            row = self.ledger.conn.execute("PRAGMA integrity_check").fetchone()
+            integrity = str(row[0]) if row else "unknown"
+            self.ledger.conn.execute("SELECT 1").fetchone()
+        except Exception as exc:  # noqa: BLE001
+            db_error = str(exc)
+        audit_ok, audit_errors = verify_audit_chain(self.ledger.conn)
+        from ledger.migrations import MIGRATIONS
+
+        applied = [int(r[0]) for r in self.ledger.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
+        expected = [m.version for m in MIGRATIONS]
+        pending = [version for version in expected if version not in applied]
+        try:
+            log_file = log_path(self.runtime_dir)
+            log_file.parent.mkdir(parents=True, exist_ok=True)
+            logs_ok = True
+        except Exception:  # noqa: BLE001
+            logs_ok = False
+        checks = {
+            "database": {
+                "ok": db_error is None and integrity == "ok",
+                "engine": "sqlite",
+                "integrity": integrity,
+                "migrationCount": len(applied),
+                "latestMigration": max(applied) if applied else 0,
+                "pendingMigrations": pending,
+                "error": db_error,
+            },
+            "auditChain": {
+                "ok": audit_ok,
+                "errors": audit_errors[:5],
+            },
+            "storage": {
+                "ok": db_error is None,
+                "engine": "sqlite",
+                "singleInstance": True,
+                "path": str(self.ledger.db_path),
+            },
+            "logs": {
+                "ok": logs_ok,
+                "path": str(log_path(self.runtime_dir)),
+            },
+        }
+        overall = "ok" if (checks["database"]["ok"] and audit_ok and logs_ok) else "degraded"
+        return {
+            "status": overall,
+            "version": APP_VERSION,
+            "environment": self.current_env,
+            "dataOrigin": self.site_config.get("dataOrigin"),
+            "authorityStatus": self.site_config.get("authorityStatus"),
+            "auditChainValid": audit_ok,
+            "deployment": self.deployment_context,
+            "configuration": {
+                "configVersion": self.site_config.get("configVersion"),
+                "enterprise": self.site_config.get("enterprise"),
+                "site": self.site_config.get("site"),
+                "scenarioId": self.scenario.get("scenarioId"),
+            },
+            "checks": checks,
+        }
+
+    @property
     def site_config(self) -> dict[str, Any]:
         return self._configs[self.current_env]
+
+    @property
+    def scenario(self) -> dict[str, Any]:
+        """当前环境的已校验业务场景定义。"""
+        return self._scenarios[self.current_env]
+
+    def get_scenario(self) -> dict[str, Any]:
+        """返回当前场景及其运行时摘要。"""
+        scenario = dict(self.scenario)
+        scenario["runtime"] = {
+            "environment": self.current_env,
+            "defaultRoleId": default_role_id(self.scenario, self.site_config),
+            "site": self.site_config.get("site"),
+            "configVersion": self.site_config.get("configVersion"),
+        }
+        return scenario
+
+    def list_scenarios(self) -> list[dict[str, Any]]:
+        """列出受控场景目录及其与当前站点的匹配状态。"""
+        items: list[dict[str, Any]] = []
+        scenario_dir = self.root_dir / "data" / "scenarios"
+        for path in sorted(scenario_dir.glob("*.json")):
+            scenario, report = load_scenario(path, site_config=self.site_config)
+            items.append(
+                {
+                    "scenarioId": scenario.get("scenarioId", path.stem),
+                    "revision": scenario.get("revision"),
+                    "name": scenario.get("name"),
+                    "status": scenario.get("status"),
+                    "valid": report.passed,
+                    "active": scenario.get("scenarioId") == self.scenario.get("scenarioId"),
+                    "issues": [issue.message for issue in report.issues],
+                }
+            )
+        return items
 
     @property
     def dag(self) -> ConfigDependencyDAG:
@@ -228,6 +458,423 @@ class ControlPlaneService:
     @property
     def condition_engine(self) -> EdgeConditionEngine:
         return self._condition_engines[self.current_env]
+
+    @property
+    def business_actions(self) -> BusinessActionService:
+        """当前环境的统一现场业务动作入口。"""
+        return BusinessActionService(
+            self.ledger,
+            environment=self.current_env,
+            config_version=str(self.site_config.get("configVersion", "unknown")),
+        )
+
+    @property
+    def integrations(self) -> IntegrationService:
+        cache_key = (self.current_env, str(self.site_config.get("configVersion", "unknown")))
+        cached = self._integrations_cache.get(cache_key)
+        if cached is not None:
+            return cached
+        service = IntegrationService(
+            self.ledger,
+            environment=self.current_env,
+            config_version=str(self.site_config.get("configVersion", "unknown")),
+        )
+        # 适配器在第五阶段统一暴露为连接器目录。真实端点由连接配置或密钥引用提供。
+        service.register_connector("excel-import", system_kind="MES", connector_type="batch-file",
+                                  handler=lambda operation, payload: {"operation": operation, "accepted": True},
+                                  mapping_version="work-order-v1")
+        service.register_connector("mqtt-gateway", system_kind="DEVICE_GATEWAY", connector_type="mqtt",
+                                  handler=lambda operation, payload: {"operation": operation, "accepted": True},
+                                  mapping_version="telemetry-v1")
+        service.register_connector("iotdb", system_kind="TIME_SERIES", connector_type="iotdb-rest",
+                                  handler=lambda operation, payload: {"operation": operation, "accepted": True},
+                                  mapping_version="measurement-v1")
+        self._integrations_cache[cache_key] = service
+        return service
+
+    @property
+    def change_governance(self) -> ChangeGovernanceService:
+        return ChangeGovernanceService(
+            self.ledger, environment=self.current_env,
+            config_version=str(self.site_config.get("configVersion", "unknown")),
+            get_current_config=lambda: self.site_config,
+            get_draft=lambda: self._drafts.get(self.current_env),
+            publish_draft=self.publish_draft,
+            rollback_config=lambda backup_name: self.rollback_config(backup_name),
+        )
+
+    def _current_object(self, kind: str, object_id: str) -> dict[str, Any] | None:
+        row = self.ledger.conn.execute(
+            "SELECT c.payload_json FROM current_object_revisions r JOIN cdm_objects c "
+            "ON c.kind = r.kind AND c.id = r.id AND c.revision = r.latest_revision "
+            "WHERE r.kind = ? AND r.id = ?",
+            (kind, object_id),
+        ).fetchone()
+        return json.loads(row["payload_json"]) if row else None
+
+    def _current_objects(self, kind: str) -> list[dict[str, Any]]:
+        rows = self.ledger.conn.execute(
+            "SELECT c.payload_json FROM current_object_revisions r JOIN cdm_objects c "
+            "ON c.kind = r.kind AND c.id = r.id AND c.revision = r.latest_revision WHERE r.kind = ?",
+            (kind,),
+        ).fetchall()
+        return [json.loads(row["payload_json"]) for row in rows]
+
+    def _scenario_work_points(self) -> list[str]:
+        context = self.scenario.get("context", {}) if isinstance(self.scenario, dict) else {}
+        return [str(code) for code in context.get("defaultWorkPointCodes", [])]
+
+    def _operation_work_point(self, operation_def_id: str, allowed_points: list[str]) -> str:
+        op = self._current_object("OperationDefinition", operation_def_id)
+        if isinstance(op, dict) and op.get("workPointCode"):
+            code = str(op["workPointCode"])
+            if not allowed_points or code in allowed_points:
+                return code
+        return allowed_points[0] if allowed_points else "WP-FLANGE-BOLT-01"
+
+    def _manufacturing_role_ids(self) -> set[str]:
+        return {str(role.get("id")) for role in self.site_config.get("manufacturingRoles", []) if isinstance(role, dict)}
+
+    def _action_record(self, action: str, *, actor: str, idempotency_key: str | None,
+                       request: dict[str, Any], operation: Any, role: str | None = None) -> Any:
+        return self.business_actions.execute(action, actor=actor, idempotency_key=idempotency_key,
+                                             request=request, operation=operation, role=role)
+
+    def adopt_work_order(self, work_order_id: str, *, actor: str, idempotency_key: str | None = None,
+                         role: str | None = None, source_version: str | None = None,
+                         external_call_id: str | None = None) -> Any:
+        def operation() -> tuple[dict[str, Any] | None, ValidationReport]:
+            rep = ValidationReport()
+            obj = self._current_object("WorkOrder", work_order_id)
+            if obj is None:
+                rep.add_error(E_NOT_FOUND, f"未找到工单 {work_order_id}", path="$.workOrderId")
+                return None, rep
+            if obj.get("orderStatus") not in ("RELEASED", "IN_PROGRESS"):
+                rep.add_error("E_WORK_ORDER_STATE", "只有 RELEASED 工单可以被接收", path="$.orderStatus")
+                return None, rep
+            if obj.get("orderStatus") == "IN_PROGRESS":
+                response = dict(obj)
+                response["adoptionOutcome"] = "ALREADY_ADOPTED"
+                return response, rep
+            old_rev = str(obj["revision"])
+            next_obj = dict(obj)
+            next_obj["revision"] = self.ledger._next_revision(old_rev)
+            next_obj["orderStatus"] = "IN_PROGRESS"
+            now = utc_now_rfc3339()
+            next_obj.update({"receivedAt": now, "recordedAt": now, "receivedBy": actor})
+            next_obj["sourceVersion"] = str(source_version or next_obj.get("sourceVersion") or "1")
+            next_obj["formedByAction"] = "ADOPT_WORK_ORDER"
+            if external_call_id:
+                next_obj["externalConfirmation"] = {
+                    "callId": external_call_id, "system": "MES", "confirmed": True,
+                    "sourceVersion": next_obj["sourceVersion"],
+                }
+            rep = self.ledger.upsert_cdm_object_and_outbox(obj=next_obj, actor=actor, action="ADOPT_WORK_ORDER",
+                relation_registry=self.relation_registry, site_config=self.site_config)
+            if not rep.passed:
+                return None, rep
+            response = dict(next_obj)
+            response["adoptionOutcome"] = "ADOPTED"
+            return response, rep
+        return self._action_record("AdoptWorkOrder", actor=actor, idempotency_key=idempotency_key,
+                                   request={"workOrderId": work_order_id}, operation=operation, role=role)
+
+    def confirm_product(self, product_sn_id: str, *, actor: str, idempotency_key: str | None = None,
+                        work_order_id: str | None = None, role: str | None = None,
+                        source_version: str | None = None, external_call_id: str | None = None) -> Any:
+        def operation() -> tuple[dict[str, Any] | None, ValidationReport]:
+            rep = ValidationReport()
+            wo: dict[str, Any] | None = None
+            if work_order_id:
+                wo = self._current_object("WorkOrder", work_order_id)
+            else:
+                ctx = self.ledger.query_active_work_order_context(self.scenario.get("defaultRoleId", default_role_id(self.scenario, self.site_config)))
+                if ctx:
+                    wo = self._current_object("WorkOrder", ctx["workOrderRef"]["id"])
+            if not wo:
+                rep.add_error(E_NOT_FOUND, "没有可用于产品确认的活动工单", path="$.workOrderId")
+                return None, rep
+            if wo.get("orderStatus") != "IN_PROGRESS":
+                rep.add_error("E_WORK_ORDER_NOT_ADOPTED", "工单尚未接收，不能确认产品归属", path="$.orderStatus")
+                return None, rep
+            if wo.get("receivedBy") != actor:
+                rep.add_error("E_WORK_ORDER_NOT_RECEIVED_BY_ACTOR", f"工单接收人为 {wo.get('receivedBy')}，与当前操作者 {actor} 不一致", path="$.actor")
+                return None, rep
+            existing = self._current_object("ProductSN", product_sn_id)
+            if existing:
+                if existing.get("workOrderRef", {}).get("id") != wo.get("id"):
+                    rep.add_error("E_PRODUCT_WORK_ORDER_MISMATCH", f"产品 {product_sn_id} 已归属其他工单", path="$.productSnId")
+                    return None, rep
+                response = dict(existing)
+                response["confirmationOutcome"] = "ALREADY_CONFIRMED"
+                return response, rep
+            wo_ref = {"kind": "WorkOrder", "id": wo.get("id"), "revision": wo.get("revision", "rev-001")}
+            now = utc_now_rfc3339()
+            version = str(source_version or "1")
+            obj = {"kind": "ProductSN", "id": product_sn_id, "revision": "rev-001", "dataOrigin": wo.get("dataOrigin", self.site_config.get("dataOrigin", "synthetic_demo")), "authorityStatus": wo.get("authorityStatus", self.site_config.get("authorityStatus", "candidate_not_approved")), "temporalGroup": "historical_current_state", "sourceSystem": "MES", "sourceRecordId": product_sn_id, "sourceVersion": version, "occurredAt": now, "receivedAt": now, "recordedAt": now, "formedByAction": "CONFIRM_PRODUCT", "productSn": product_sn_id, "productCode": wo.get("productCode", "UNKNOWN"), "carrierType": "FINAL_PRODUCT", "workOrderRef": wo_ref, "lifecycleState": "IN_PROCESS"}
+            if external_call_id:
+                obj["externalConfirmation"] = {"callId": external_call_id, "system": "MES", "confirmed": True, "sourceVersion": version}
+            rep = self.ledger.upsert_cdm_object_and_outbox(obj=obj, actor=actor, action="CONFIRM_PRODUCT", relation_registry=self.relation_registry, site_config=self.site_config)
+            if not rep.passed:
+                return None, rep
+            response = dict(obj)
+            response["confirmationOutcome"] = "CONFIRMED"
+            return response, rep
+        return self._action_record("ConfirmProduct", actor=actor, idempotency_key=idempotency_key,
+                                   request={"productSnId": product_sn_id, "workOrderId": work_order_id}, operation=operation, role=role)
+
+    def start_operation(self, execution_code: str, *, product_sn_id: str, actor: str, idempotency_key: str | None = None,
+                        role_id: str = "role-tightening-03", operation_def_id: str = "op-torque-seal-10",
+                        role: str | None = None, source_version: str | None = None,
+                        external_call_id: str | None = None) -> Any:
+        def operation() -> tuple[dict[str, Any] | None, ValidationReport]:
+            rep = ValidationReport()
+            p = self._current_object("ProductSN", product_sn_id)
+            if not p:
+                rep.add_error(E_NOT_FOUND, f"未确认产品 {product_sn_id}", path="$.productSnId")
+                return None, rep
+            existing = self._current_object("OperationExecution", execution_code)
+            if existing:
+                same = (existing.get("productSnRef", {}).get("id") == product_sn_id
+                        and existing.get("roleRef", {}).get("id") == role_id
+                        and existing.get("operationDefRef", {}).get("id") == operation_def_id)
+                if not same:
+                    rep.add_error("E_EXECUTION_CODE_CONFLICT", f"执行编号 {execution_code} 已用于不同参数的工序执行", path="$.executionCode")
+                    return None, rep
+                response = dict(existing)
+                response["executionOutcome"] = "ALREADY_STARTED"
+                return response, rep
+            wo = self._current_object("WorkOrder", p.get("workOrderRef", {}).get("id", ""))
+            if not wo:
+                rep.add_error(E_NOT_FOUND, "产品关联的工单不存在", path="$.workOrderRef")
+                return None, rep
+            if wo.get("orderStatus") != "IN_PROGRESS":
+                rep.add_error("E_WORK_ORDER_STATE", "只有已接收且处于 IN_PROGRESS 的工单可以开始工序", path="$.workOrderRef")
+            adopted_op = wo.get("adoptedOperationRef") or {}
+            if adopted_op.get("id") != operation_def_id:
+                rep.add_error("E_OPERATION_DEF_MISMATCH", f"工序定义 {operation_def_id} 与工单采用的工序定义不一致", path="$.operationDefId")
+            if not isinstance(wo.get("adoptedBopRouteRef"), dict) or not wo.get("adoptedBopRouteRef", {}).get("id"):
+                rep.add_error("E_BOP_ROUTE_MISSING", "工单缺少已采用的工艺路线引用", path="$.adoptedBopRouteRef")
+            role_ids = self._manufacturing_role_ids()
+            if role_id not in role_ids:
+                rep.add_error("E_ROLE_NOT_FOUND", f"站点未定义制造角色 {role_id}", path="$.roleId")
+            elif wo.get("assignedRoleId") != role_id:
+                rep.add_error("E_ROLE_WORK_ORDER_MISMATCH", f"角色 {role_id} 与工单分配角色 {wo.get('assignedRoleId')} 不一致", path="$.roleId")
+            for other in self._current_objects("OperationExecution"):
+                if (other.get("id") != execution_code and other.get("executionState") == "RUNNING"
+                        and other.get("productSnRef", {}).get("id") == product_sn_id):
+                    rep.add_error("E_OPERATION_ALREADY_RUNNING", f"产品 {product_sn_id} 已有进行中的工序执行 {other.get('id')}", path="$.productSnId")
+            if not rep.passed:
+                return None, rep
+            now = utc_now_rfc3339()
+            version = str(source_version or "1")
+            work_points = self._scenario_work_points()
+            work_point_code = self._operation_work_point(operation_def_id, work_points)
+            obj = {"kind": "OperationExecution", "id": execution_code, "revision": "rev-001", "dataOrigin": p["dataOrigin"], "authorityStatus": p["authorityStatus"], "temporalGroup": "historical_current_state", "sourceSystem": "MES", "sourceRecordId": execution_code, "sourceVersion": version, "occurredAt": now, "receivedAt": now, "recordedAt": now, "formedByAction": "START_OPERATION", "executionCode": execution_code, "workOrderRef": p["workOrderRef"], "productSnRef": {"kind": "ProductSN", "id": product_sn_id, "revision": p["revision"]}, "operationDefRef": {"kind": "OperationDefinition", "id": operation_def_id, "revision": "rev-001"}, "roleRef": {"kind": "ManufacturingRole", "id": role_id, "revision": "rev-001"}, "workPointCode": work_point_code, "executionState": "RUNNING"}
+            if external_call_id:
+                obj["externalConfirmation"] = {"callId": external_call_id, "system": "MES", "confirmed": True, "sourceVersion": version}
+            edges = [{"relationFamily": "EXECUTION_FOR_WORK_ORDER", "source": {"kind": "OperationExecution", "id": execution_code, "revision": "rev-001"}, "target": obj["workOrderRef"]}, {"relationFamily": "EXECUTION_OF_PRODUCT_SN", "source": {"kind": "OperationExecution", "id": execution_code, "revision": "rev-001"}, "target": obj["productSnRef"]}, {"relationFamily": "EXECUTION_AT_ROLE", "source": {"kind": "OperationExecution", "id": execution_code, "revision": "rev-001"}, "target": obj["roleRef"]}]
+            rep = self.ledger.upsert_cdm_object_and_outbox(obj=obj, actor=actor, action="START_OPERATION", canonical_edges=edges, relation_registry=self.relation_registry, site_config=self.site_config)
+            if not rep.passed:
+                return None, rep
+            return obj, rep
+        return self._action_record("StartOperation", actor=actor, idempotency_key=idempotency_key,
+                                   request={"executionCode": execution_code, "productSnId": product_sn_id, "roleId": role_id, "operationDefId": operation_def_id},
+                                   operation=operation, role=role)
+
+    def consume_material(self, *, product_sn_id: str, material_lot_id: str, quantity: float, work_point_code: str,
+                         actor: str, idempotency_key: str | None = None, unit_of_measure: str | None = None,
+                         role: str | None = None, source_version: str | None = None,
+                         external_call_id: str | None = None) -> Any:
+        def operation() -> tuple[dict[str, Any] | None, ValidationReport]:
+            rep = ValidationReport()
+            if quantity <= 0:
+                rep.add_error("E_MATERIAL_QUANTITY", "物料消耗数量必须大于零", path="$.quantity")
+            l = self._current_object("MaterialLot", material_lot_id)
+            p = self._current_object("ProductSN", product_sn_id)
+            if not l:
+                rep.add_error(E_NOT_FOUND, f"未找到物料批次 {material_lot_id}", path="$.materialLotId")
+            if not p:
+                rep.add_error(E_NOT_FOUND, f"未找到产品 {product_sn_id}", path="$.productSnId")
+            if not rep.passed:
+                return None, rep
+            if l.get("lotStatus") != "AVAILABLE":
+                rep.add_error("E_MATERIAL_LOT_UNAVAILABLE", f"物料批次状态为 {l.get('lotStatus')}，仅 AVAILABLE 可消耗", path="$.materialLotId")
+            duplicate = self.ledger.conn.execute(
+                "SELECT consumption_id FROM material_consumptions WHERE product_sn_id=? AND material_lot_id=? AND work_point_code=? LIMIT 1",
+                (product_sn_id, material_lot_id, work_point_code),
+            ).fetchone()
+            if duplicate:
+                rep.add_error("E_MATERIAL_DUPLICATE_CONSUMPTION", "同一产品、批次与作业点已存在消耗记录，请使用新的批次或核对幂等键", path="$.materialLotId")
+            consumed_row = self.ledger.conn.execute(
+                "SELECT COALESCE(SUM(consumed_quantity), 0) AS total FROM material_consumptions WHERE material_lot_id=?",
+                (material_lot_id,),
+            ).fetchone()
+            available = float(l.get("quantity", 0)) - float(consumed_row["total"] or 0)
+            if quantity > available + 1e-9:
+                rep.add_error("E_MATERIAL_INSUFFICIENT_STOCK", f"物料批次可用余量 {available} 不足以消耗 {quantity}", path="$.quantity", context={"available": available})
+            lot_unit = str(l.get("unitOfMeasure", "EA"))
+            if unit_of_measure and unit_of_measure != lot_unit:
+                rep.add_error("E_UOM_MISMATCH", f"请求单位 {unit_of_measure} 与批次单位 {lot_unit} 不一致", path="$.unitOfMeasure")
+            allowed_points = self._scenario_work_points()
+            if not allowed_points or work_point_code not in allowed_points:
+                rep.add_error("E_WORK_POINT_NOT_ALLOWED", f"作业点 {work_point_code} 不在场景允许列表内", path="$.workPointCode")
+            running = [x for x in self._current_objects("OperationExecution")
+                       if x.get("executionState") == "RUNNING" and x.get("productSnRef", {}).get("id") == product_sn_id]
+            if not running:
+                rep.add_error("E_NO_RUNNING_OPERATION", f"产品 {product_sn_id} 没有进行中的工序执行上下文", path="$.productSnId")
+            if not rep.passed:
+                return None, rep
+            wo_id = p["workOrderRef"]["id"]
+            cid = f"mc-{uuid.uuid4().hex[:10]}"; now = utc_now_rfc3339()
+            version = str(source_version or "1")
+            record = {"consumptionId": cid, "productSnId": product_sn_id, "workOrderId": wo_id, "materialLotId": material_lot_id, "workPointCode": work_point_code, "consumedQuantity": quantity, "unitOfMeasure": lot_unit, "actor": actor, "occurredAt": now, "recordedAt": now, "sourceSystem": "MES", "sourceVersion": version, "externalCallId": external_call_id}
+            with self.ledger.conn:
+                self.ledger.conn.execute(
+                    "INSERT INTO material_consumptions (consumption_id, product_sn_id, work_order_id, material_lot_id, work_point_code, consumed_quantity, unit_of_measure, actor, occurred_at, source_record_id, source_system, source_version, external_call_id, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (cid, product_sn_id, wo_id, material_lot_id, work_point_code, quantity, lot_unit, actor, now, cid, "MES", version, external_call_id, now),
+                )
+            return record, rep
+        return self._action_record("ConsumeMaterial", actor=actor, idempotency_key=idempotency_key,
+                                   request={"productSnId": product_sn_id, "materialLotId": material_lot_id, "quantity": quantity,
+                                            "workPointCode": work_point_code, "unitOfMeasure": unit_of_measure},
+                                   operation=operation, role=role)
+
+    def record_process_parameter(self, *, product_sn_id: str, execution_code: str, point_id: str,
+                                 value: float, unit: str, work_point_code: str, actor: str,
+                                 idempotency_key: str | None = None, role: str | None = "equipment-engineer",
+                                 record_id: str | None = None) -> Any:
+        """在已确认产品与工序执行上下文内记录过程参数，并保持幂等与审计。"""
+        def operation() -> tuple[dict[str, Any] | None, ValidationReport]:
+            rep = ValidationReport()
+            product = self._current_object("ProductSN", product_sn_id)
+            execution = self._current_object("OperationExecution", execution_code)
+            if not product:
+                rep.add_error(E_NOT_FOUND, f"未找到产品 {product_sn_id}", path="$.productSnId")
+            if not execution:
+                rep.add_error(E_NOT_FOUND, f"未找到工序执行 {execution_code}", path="$.executionCode")
+            elif execution.get("productSnRef", {}).get("id") != product_sn_id:
+                rep.add_error("E_EXECUTION_PRODUCT_MISMATCH", "工序执行不属于该产品", path="$.executionCode")
+            if not rep.passed:
+                return None, rep
+            rid = record_id or f"rec-{execution_code}-{point_id}"
+            existing = self._current_object("ProcessParameterRecord", rid)
+            if existing:
+                response = dict(existing)
+                response["parameterOutcome"] = "ALREADY_RECORDED"
+                return response, rep
+            seq = len(self.ledger.list_parameter_records(limit=1000)) + 1
+            sample = build_tightening_sample(
+                point_id=point_id, value=float(value), unit=unit, sequence_number=seq,
+                record_id=rid, data_origin=str(product.get("dataOrigin", "synthetic_demo")),
+                authority_status=str(product.get("authorityStatus", "candidate_not_approved")),
+            )
+            sample.update({
+                "roleId": str(execution.get("roleRef", {}).get("id") or "role-tightening-03"),
+                "workPointCode": work_point_code,
+                "executionId": execution_code,
+                "productSnId": product_sn_id,
+            })
+            res = self.runner.process_telemetry_sample(sample, actor=actor, force_emit=True)
+            if not res.accepted:
+                for issue in res.report.issues:
+                    rep.add_error(issue.code, issue.message, path=issue.path)
+                if not rep.issues:
+                    rep.add_error("E_PARAMETER_PIPELINE_REJECTED", "过程参数管道未接收采样", path="$.parameterRecord")
+                return None, rep
+            return res.parameter_record, rep
+        return self._action_record(
+            "RecordParameter", actor=actor, idempotency_key=idempotency_key, role=role,
+            request={"productSnId": product_sn_id, "executionCode": execution_code, "pointId": point_id,
+                     "value": float(value), "unit": unit, "workPointCode": work_point_code},
+            operation=operation,
+        )
+
+    def request_inspection(self, *, inspection_id: str, execution_id: str, product_sn_id: str, inspection_type: str,
+                           inspector_id: str, result: str = "CONDITIONAL", actor: str, idempotency_key: str | None = None,
+                           summary_note: str = "", role: str | None = None,
+                           source_version: str | None = None, external_call_id: str | None = None) -> Any:
+        def operation() -> tuple[dict[str, Any] | None, ValidationReport]:
+            rep = ValidationReport()
+            e = self._current_object("OperationExecution", execution_id)
+            p = self._current_object("ProductSN", product_sn_id)
+            if not e:
+                rep.add_error(E_NOT_FOUND, f"未找到工序执行 {execution_id}", path="$.executionId")
+            if not p:
+                rep.add_error(E_NOT_FOUND, f"未找到产品 {product_sn_id}", path="$.productSnId")
+            if not rep.passed:
+                return None, rep
+            existing = self._current_object("InspectionRecord", inspection_id)
+            if existing:
+                same = (existing.get("executionRef", {}).get("id") == execution_id
+                        and existing.get("productSnRef", {}).get("id") == product_sn_id
+                        and existing.get("inspectionType") == inspection_type
+                        and existing.get("inspectionResult") == result
+                        and existing.get("inspectorId") == inspector_id)
+                if not same:
+                    rep.add_error("E_INSPECTION_ID_CONFLICT", f"检验编号 {inspection_id} 已用于不同内容的检验记录", path="$.inspectionId")
+                    return None, rep
+                response = dict(existing)
+                response["inspectionOutcome"] = "ALREADY_RECORDED"
+                return response, rep
+            if e.get("productSnRef", {}).get("id") != product_sn_id:
+                rep.add_error("E_INSPECTION_PRODUCT_MISMATCH", f"工序执行 {execution_id} 不属于产品 {product_sn_id}", path="$.executionId")
+            if e.get("executionState") not in ("RUNNING", "COMPLETED"):
+                rep.add_error("E_EXECUTION_STATE", f"工序执行状态为 {e.get('executionState')}，仅 RUNNING/COMPLETED 可请求检验", path="$.executionId")
+            if result not in ("PASS", "FAIL", "CONDITIONAL"):
+                rep.add_error("E_INSPECTION_RESULT_INVALID", f"检验结果 {result} 不在枚举 PASS/FAIL/CONDITIONAL 内", path="$.inspectionResult")
+            if not rep.passed:
+                return None, rep
+            now = utc_now_rfc3339()
+            version = str(source_version or "1")
+            obj = {"kind": "InspectionRecord", "id": inspection_id, "revision": "rev-001", "dataOrigin": p["dataOrigin"], "authorityStatus": p["authorityStatus"], "temporalGroup": "historical_current_state", "sourceSystem": "QMS", "sourceRecordId": inspection_id, "sourceVersion": version, "occurredAt": now, "receivedAt": now, "recordedAt": now, "formedByAction": "REQUEST_INSPECTION", "inspectionType": inspection_type, "executionRef": {"kind": "OperationExecution", "id": execution_id, "revision": e["revision"]}, "productSnRef": {"kind": "ProductSN", "id": product_sn_id, "revision": p["revision"]}, "inspectorId": inspector_id, "inspectionResult": result, "summaryNote": summary_note}
+            if external_call_id:
+                obj["externalConfirmation"] = {"callId": external_call_id, "system": "QMS", "confirmed": True, "sourceVersion": version}
+            edge = [{"relationFamily": "INSPECTION_FOR_EXECUTION", "source": {"kind": "InspectionRecord", "id": inspection_id, "revision": "rev-001"}, "target": obj["executionRef"]}]
+            rep = self.ledger.upsert_cdm_object_and_outbox(obj=obj, actor=actor, action="REQUEST_INSPECTION", canonical_edges=edge, relation_registry=self.relation_registry, site_config=self.site_config)
+            if not rep.passed:
+                return None, rep
+            return obj, rep
+        return self._action_record("RequestInspection", actor=actor, idempotency_key=idempotency_key,
+                                   request={"inspectionId": inspection_id, "executionId": execution_id, "productSnId": product_sn_id,
+                                            "inspectionType": inspection_type, "inspectorId": inspector_id,
+                                            "inspectionResult": result, "summaryNote": summary_note},
+                                   operation=operation, role=role)
+
+    def revoke_quality_release(self, product_sn_id: str, *, actor: str, idempotency_key: str | None = None,
+                               reason: str = "", role: str | None = None) -> Any:
+        def operation() -> tuple[dict[str, Any] | None, ValidationReport]:
+            rep = ValidationReport()
+            row = self.ledger.conn.execute("SELECT id, latest_revision FROM current_object_revisions WHERE kind='QualityGateRelease' AND id IN (SELECT gate_release_id FROM quality_gate_releases WHERE product_sn_id=? AND decision='RELEASED') ORDER BY updated_at DESC LIMIT 1", (product_sn_id,)).fetchone()
+            if not row:
+                rep.add_error(E_NOT_FOUND, f"产品 {product_sn_id} 没有可撤销的质量放行", path="$.productSnId")
+                return None, rep
+            p = self._current_object("ProductSN", product_sn_id)
+            if not p:
+                rep.add_error(E_NOT_FOUND, f"未找到产品 {product_sn_id}", path="$.productSnId")
+                return None, rep
+            wo = self._current_object("WorkOrder", p.get("workOrderRef", {}).get("id", ""))
+            if not wo:
+                rep.add_error(E_NOT_FOUND, "产品关联的工单不存在", path="$.productSnId")
+            elif wo.get("orderStatus") in ("COMPLETED", "CANCELLED"):
+                rep.add_error("E_WORK_ORDER_STATE", f"工单状态为 {wo.get('orderStatus')}，不能撤销质量放行", path="$.productSnId")
+            if not rep.passed:
+                return None, rep
+            current = self.ledger.conn.execute("SELECT payload_json FROM cdm_objects WHERE kind='QualityGateRelease' AND id=? AND revision=?", (row["id"], row["latest_revision"])).fetchone()
+            prev = json.loads(current["payload_json"]); now = utc_now_rfc3339(); obj = dict(prev)
+            obj.update({"revision": self.ledger._next_revision(str(row["latest_revision"])), "decision": "BLOCKED", "receivedAt": now, "recordedAt": now})
+            obj["summaryNote"] = reason
+            rep = self.ledger.upsert_cdm_object_and_outbox(obj=obj, actor=actor, action="REVOKE_QUALITY_RELEASE", relation_registry=self.relation_registry, site_config=self.site_config)
+            if not rep.passed:
+                return None, rep
+            held = dict(p)
+            held.update({"revision": self.ledger._next_revision(str(p["revision"])), "lifecycleState": "HOLD", "receivedAt": now, "recordedAt": now})
+            rep = self.ledger.upsert_cdm_object_and_outbox(obj=held, actor=actor, action="REVOKE_QUALITY_RELEASE_HOLD_PRODUCT", relation_registry=self.relation_registry, site_config=self.site_config)
+            if not rep.passed:
+                return None, rep
+            return obj, rep
+        return self._action_record("RevokeQualityRelease", actor=actor, idempotency_key=idempotency_key,
+                                   request={"productSnId": product_sn_id, "reason": reason}, operation=operation, role=role)
 
     def _create_config_backup(self, env: str, *, reason: str = "AUTO") -> dict[str, Any]:
         """覆盖 active_config 前自动创建带时间戳的快照备份（最多保留 30 份）。"""
@@ -305,6 +952,7 @@ class ControlPlaneService:
             ledger=self.ledger,
             schema_validator=self.schema_validator,
             relation_registry=self.relation_registry,
+            scenario=self.scenario,
         )
         self._condition_engines[self.current_env] = new_engine
         self._drafts[self.current_env] = None

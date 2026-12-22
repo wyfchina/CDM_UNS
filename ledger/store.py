@@ -23,6 +23,8 @@ from core.relations import validate_canonical_relation_batch
 from core.report import ValidationReport
 from core.uns_rules import parse_and_validate_topic, validate_topic_contract
 from ledger.audit import canonical_json, verify_audit_chain, write_audit_record
+from ledger.connection import SerializedConnection
+from ledger.migrations import apply_migrations
 
 
 def utc_now_rfc3339() -> str:
@@ -31,19 +33,33 @@ def utc_now_rfc3339() -> str:
 
 
 class UnifiedLedgerStore:
-    """单统一关系数据库封装，确保业务事实、规范关系、Outbox 与审计同事务原子提交。"""
+    """单统一关系数据库封装，确保业务事实、规范关系、Outbox 与审计同事务原子提交。
+
+    PC-1 基线约束（ADR 0002 B3/B4）：
+    - 底层连接以 autocommit 模式打开，经 ``SerializedConnection`` 代理提供单写者串行语义；
+    - 文件库启用 WAL 与 ``busy_timeout``；
+    - schema 只经 ``ledger.migrations`` 的版本化入口演进。
+    """
 
     def __init__(self, db_path: Path | str, schema_sql_path: Path | None = None) -> None:
         self.db_path = str(db_path)
         if self.db_path != ":memory:":
             Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
-        self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA foreign_keys = ON")
+        raw_conn = sqlite3.connect(self.db_path, check_same_thread=False, isolation_level=None)
+        raw_conn.row_factory = sqlite3.Row
+        raw_conn.execute("PRAGMA foreign_keys = ON")
+        raw_conn.execute("PRAGMA busy_timeout = 5000")
+        if self.db_path != ":memory:":
+            raw_conn.execute("PRAGMA journal_mode = WAL")
+            raw_conn.execute("PRAGMA synchronous = NORMAL")
+        self.conn = SerializedConnection(raw_conn)
 
         sql_path = schema_sql_path or (Path(__file__).resolve().parent / "schema.sql")
-        schema_sql = sql_path.read_text(encoding="utf-8")
-        self.conn.executescript(schema_sql)
+        self.applied_migrations = apply_migrations(self.conn, sql_path)
+
+    def transaction(self) -> SerializedConnection:
+        """返回可作 ``with`` 上下文使用的串行事务连接（支持嵌套保存点）。"""
+        return self.conn
 
     def close(self) -> None:
         """关闭数据库连接。"""
@@ -269,6 +285,8 @@ class UnifiedLedgerStore:
                         raise ValueError("CANONICAL_RELATION_REJECTED")
 
                     for edge in canonical_edges:
+                        edge_id = f"edge-{uuid.uuid4().hex[:12]}"
+                        provenance = edge.get("provenance") if isinstance(edge.get("provenance"), dict) else {}
                         self.conn.execute(
                             """
                             INSERT INTO canonical_relations (
@@ -279,7 +297,7 @@ class UnifiedLedgerStore:
                             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'official', ?, ?, ?)
                             """,
                             (
-                                f"edge-{uuid.uuid4().hex[:12]}",
+                                edge_id,
                                 edge["relationFamily"],
                                 edge["source"]["kind"],
                                 edge["source"]["id"],
@@ -290,6 +308,24 @@ class UnifiedLedgerStore:
                                 obj["dataOrigin"],
                                 obj["authorityStatus"],
                                 recorded_at,
+                            ),
+                        )
+                        self.conn.execute(
+                            """
+                            INSERT INTO relation_provenance (
+                                edge_id, action, actor, source_system, source_record_id,
+                                occurred_at, formed_at, evidence_json
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                            """,
+                            (
+                                edge_id,
+                                str(provenance.get("action") or action),
+                                str(provenance.get("actor") or actor),
+                                provenance.get("sourceSystem") or obj.get("sourceSystem"),
+                                provenance.get("sourceRecordId") or obj.get("sourceRecordId"),
+                                provenance.get("occurredAt") or obj.get("occurredAt"),
+                                recorded_at,
+                                json.dumps(provenance.get("evidenceRefs") or [], ensure_ascii=False),
                             ),
                         )
 
@@ -519,13 +555,26 @@ class UnifiedLedgerStore:
             (row["work_order_id"], row["revision"]),
         ).fetchone()
         full_payload = json.loads(wo_full["payload_json"]) if wo_full else {}
+        product_sn_id = row["product_sn_id"] or full_payload.get("productSnId")
+        product_sn = row["product_sn"] or full_payload.get("productSn")
+        if not product_sn_id:
+            prod_rows = self.conn.execute(
+                "SELECT c.payload_json FROM current_object_revisions r JOIN cdm_objects c "
+                "ON c.kind = r.kind AND c.id = r.id AND c.revision = r.latest_revision WHERE r.kind = 'ProductSN'"
+            ).fetchall()
+            for prod_row in prod_rows:
+                prod = json.loads(prod_row["payload_json"])
+                if (prod.get("workOrderRef") or {}).get("id") == row["work_order_id"]:
+                    product_sn_id = prod.get("id")
+                    product_sn = prod.get("productSn") or prod.get("id")
+                    break
         return {
             "workOrderRef": {"kind": "WorkOrder", "id": row["work_order_id"], "revision": row["revision"]},
             "workOrderCode": row["work_order_code"],
             "productCode": row["product_code"],
             "assignedRoleId": row["assigned_role_id"],
-            "productSnId": row["product_sn_id"] or full_payload.get("productSnId") or "sn-unassigned",
-            "productSn": row["product_sn"] or full_payload.get("productSn") or "SN-UNASSIGNED",
+            "productSnId": product_sn_id or "sn-unassigned",
+            "productSn": product_sn or "SN-UNASSIGNED",
             "adoptedBopRouteRef": json.loads(row["adopted_bop_ref_json"]),
             "adoptedOperationRef": full_payload.get(
                 "adoptedOperationRef",
@@ -777,7 +826,7 @@ class UnifiedLedgerStore:
         where = "WHERE product_sn_id = ?" if product_sn_id else ""
         params = (product_sn_id,) if product_sn_id else ()
         rows = self.conn.execute(
-            f"SELECT payload_json FROM quality_gate_releases {where} ORDER BY recorded_at DESC",
+            f"SELECT payload_json FROM quality_gate_releases {where} ORDER BY recorded_at DESC, rowid DESC",
             params,
         ).fetchall()
         return [json.loads(r["payload_json"]) for r in rows]
@@ -836,6 +885,26 @@ class UnifiedLedgerStore:
             item["afterState"] = json.loads(after_raw)
             out.append(item)
         return out
+
+    def list_relation_provenance(self, *, edge_id: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        """返回规范关系的形成动作、来源、责任主体和证据引用。"""
+        where = "WHERE edge_id = ?" if edge_id else ""
+        params: tuple[Any, ...] = (edge_id,) if edge_id else ()
+        rows = self.conn.execute(
+            f"""
+            SELECT edge_id, action, actor, source_system, source_record_id,
+                   occurred_at, formed_at, evidence_json
+            FROM relation_provenance
+            {where}
+            ORDER BY formed_at DESC
+            LIMIT ?
+            """,
+            (*params, limit),
+        ).fetchall()
+        return [
+            {**dict(row), "evidenceRefs": json.loads(row["evidence_json"])}
+            for row in rows
+        ]
 
     def _next_revision(self, current_rev: str) -> str:
         """按 rev-NNN 规则递进生成下一受控修订号。"""
@@ -944,6 +1013,9 @@ class UnifiedLedgerStore:
         site_config: dict[str, Any],
         relation_registry: dict[str, Any],
         consumed_material_lots: list[dict[str, Any]] | None = None,
+        gate_release_id: str | None = None,
+        source_version: str | None = None,
+        external_call_id: str | None = None,
     ) -> tuple[dict[str, Any] | None, ValidationReport]:
         """执行质量门放行并同事务锁定 AsBuiltRelation 实装谱系。
 
@@ -979,6 +1051,24 @@ class UnifiedLedgerStore:
                 context={"openNcrIds": [n["id"] for n in open_ncrs]},
             )
 
+        existing_release = self.conn.execute(
+            "SELECT gate_release_id FROM quality_gate_releases WHERE product_sn_id = ? ORDER BY recorded_at DESC LIMIT 1",
+            (product_sn_id,),
+        ).fetchone()
+        if existing_release:
+            latest_gate = self.conn.execute(
+                "SELECT decision FROM quality_gate_releases WHERE gate_release_id = ? ORDER BY recorded_at DESC LIMIT 1",
+                (existing_release["gate_release_id"],),
+            ).fetchone()
+            if latest_gate and latest_gate["decision"] != "RELEASED":
+                existing_release = None
+        if existing_release:
+            report.add_error(
+                "E_QUALITY_ALREADY_RELEASED",
+                f"产品 {product_sn_id} 已存在有效质量放行记录 {existing_release['gate_release_id']}，需先执行撤销动作",
+                path="$.qualityGateRelease",
+            )
+
         params = self.list_parameter_records(product_sn_id=product_sn_id, limit=200)
         if not params:
             report.add_error(E_NOT_FOUND, f"产品 {product_sn_id} 尚无过程参数实测记录，无法签发质量门")
@@ -990,8 +1080,14 @@ class UnifiedLedgerStore:
         wo_ref = params[0]["workOrderRef"]
         origin = site_config.get("dataOrigin", "synthetic_demo")
         auth = site_config.get("authorityStatus", "candidate_not_approved")
+        version = str(source_version or "1")
+        prod_rev_row = self.conn.execute(
+            "SELECT latest_revision FROM current_object_revisions WHERE kind = 'ProductSN' AND id = ?",
+            (product_sn_id,),
+        ).fetchone()
+        product_rev = str(prod_rev_row["latest_revision"]) if prod_rev_row else "rev-001"
 
-        gate_id = f"qgr-{uuid.uuid4().hex[:10]}"
+        gate_id = gate_release_id or f"qgr-{uuid.uuid4().hex[:10]}"
         gate_obj: dict[str, Any] = {
             "kind": "QualityGateRelease",
             "id": gate_id,
@@ -1001,16 +1097,18 @@ class UnifiedLedgerStore:
             "temporalGroup": "historical_current_state",
             "sourceSystem": "QMS",
             "sourceRecordId": gate_id,
+            "sourceVersion": version,
             "occurredAt": now_ts,
             "receivedAt": now_ts,
             "recordedAt": now_ts,
+            "formedByAction": "RELEASE_QUALITY_GATE",
             "standardMapping": {
                 "sourceStandard": "CDM_UNS",
                 "standardEntity": "QualityGateRelease",
                 "mappingType": "enterprise_extension",
             },
             "gateCode": gate_code,
-            "productSnRef": {"kind": "ProductSN", "id": product_sn_id, "revision": "rev-001"},
+            "productSnRef": {"kind": "ProductSN", "id": product_sn_id, "revision": product_rev},
             "decision": "RELEASED",
             "approverId": approver_id,
             "evidenceRefs": [
@@ -1022,6 +1120,11 @@ class UnifiedLedgerStore:
                 for n in ncrs
             ],
         }
+        if external_call_id:
+            gate_obj["externalConfirmation"] = {
+                "callId": external_call_id, "system": "QMS", "confirmed": True,
+                "sourceVersion": version,
+            }
 
         outbox_ev = None
         if gate_topic:
@@ -1091,15 +1194,17 @@ class UnifiedLedgerStore:
             "temporalGroup": "historical_current_state",
             "sourceSystem": "QMS",
             "sourceRecordId": as_built_id,
+            "sourceVersion": version,
             "occurredAt": now_ts,
             "receivedAt": now_ts,
             "recordedAt": now_ts,
+            "formedByAction": "LOCK_AS_BUILT_RELATION",
             "standardMapping": {
                 "sourceStandard": "CDM_UNS",
                 "standardEntity": "AsBuiltRelation",
                 "mappingType": "enterprise_extension",
             },
-            "productSnRef": {"kind": "ProductSN", "id": product_sn_id, "revision": "rev-001"},
+            "productSnRef": {"kind": "ProductSN", "id": product_sn_id, "revision": product_rev},
             "workOrderRef": wo_ref,
             "consumedMaterialLots": lots,
             "parameterRecordRefs": [
@@ -1108,6 +1213,11 @@ class UnifiedLedgerStore:
             ],
             "qualityGateRefs": [{"kind": "QualityGateRelease", "id": gate_id, "revision": "rev-001"}],
         }
+        if external_call_id:
+            as_built_obj["externalConfirmation"] = {
+                "callId": external_call_id, "system": "QMS", "confirmed": True,
+                "sourceVersion": version,
+            }
         ab_edges = [
             {
                 "relationFamily": "AS_BUILT_FOR_PRODUCT_SN",

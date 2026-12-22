@@ -1,0 +1,6 @@
+cdm-uns-simulator   Up About an hour (healthy)
+anylo-graphhopper   Up 17 hours (healthy)
+cdm-uns-iotdb   Up 8 hours (healthy)
+cdm-uns-emqx   Up 5 hours (healthy)
+simioportal   Up 13 hours
+simioportal-sql   Up 13 hours (healthy)

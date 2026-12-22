@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CDM/UNS 治理与接入原型</title>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --panel: #111b2e;
+      --panel-2: #16243b;
+      --line: #253753;
+      --text: #e8eef8;
+      --muted: #8ea1bd;
+      --blue: #38a8ff;
+      --cyan: #42d6c5;
+      --green: #48d597;
+      --amber: #f5b84b;
+      --red: #ff7b88;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--text); background: var(--bg); font: 14px/1.5 "Segoe UI", "Microsoft YaHei", sans-serif; }
+    .app { min-height: 100vh; display: grid; grid-template-columns: 220px 1fr; }
+    aside { background: #0d1728; border-right: 1px solid var(--line); padding: 20px 14px; }
+    .brand { font-size: 18px; font-weight: 700; letter-spacing: .5px; margin: 2px 8px 26px; }
+    .brand span { color: var(--cyan); }
+    .nav-title { color: var(--muted); font-size: 11px; margin: 20px 10px 8px; text-transform: uppercase; }
+    .nav { padding: 10px 12px; border-radius: 8px; color: #b9c8dc; margin: 4px 0; cursor: pointer; }
+    .nav.active { color: white; background: #1d3e61; box-shadow: inset 3px 0 var(--blue); }
+    main { padding: 22px 28px 30px; overflow: auto; }
+    .top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 18px; }
+    h1 { margin: 0; font-size: 23px; }
+    .sub { color: var(--muted); margin-top: 4px; }
+    .toolbar { display: flex; gap: 10px; }
+    button { border: 1px solid var(--line); color: var(--text); background: #172640; border-radius: 6px; padding: 8px 13px; cursor: pointer; }
+    button.primary { background: #1679bd; border-color: #2d9edf; }
+    button:hover { filter: brightness(1.15); }
+    .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+    .metric, .card { background: var(--panel); border: 1px solid var(--line); border-radius: 9px; }
+    .metric { padding: 15px 16px; }
+    .metric .label { color: var(--muted); font-size: 12px; }
+    .metric .value { font-size: 24px; font-weight: 700; margin-top: 5px; }
+    .metric .hint { color: var(--green); font-size: 12px; margin-top: 3px; }
+    .grid { display: grid; grid-template-columns: 1.28fr .92fr; gap: 16px; }
+    .card { padding: 16px; margin-bottom: 16px; }
+    .card h2 { margin: 0 0 13px; font-size: 16px; }
+    .card-head { display: flex; justify-content: space-between; align-items: center; }
+    .muted { color: var(--muted); }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid #20314c; text-align: left; }
+    th { color: var(--muted); font-size: 12px; font-weight: 500; }
+    .status { display: inline-block; padding: 3px 8px; border-radius: 10px; font-size: 11px; }
+    .status.blue { color: #9fd8ff; background: #123c5d; }
+    .status.green { color: #9df0c5; background: #124936; }
+    .status.amber { color: #ffd98e; background: #554116; }
+    .status.red { color: #ffb4bc; background: #542531; }
+    .timeline { border-left: 2px solid #2a5276; padding-left: 17px; }
+    .event { position: relative; padding: 0 0 16px; }
+    .event:before { content: ""; position: absolute; left: -24px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); box-shadow: 0 0 0 3px #143b5d; }
+    .event strong { display: block; }
+    .event small { color: var(--muted); }
+    .connector { display: flex; align-items: center; justify-content: space-between; padding: 11px 0; border-bottom: 1px solid #20314c; }
+    .connector:last-child { border-bottom: 0; }
+    .connector-name { display: flex; gap: 10px; align-items: center; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
+    .dot.warn { background: var(--amber); }
+    .mapping { display: grid; grid-template-columns: 1fr 34px 1fr; align-items: center; gap: 8px; margin: 10px 0; }
+    .field { border: 1px solid var(--line); background: #0e192b; border-radius: 5px; padding: 8px 10px; }
+    .arrow { text-align: center; color: var(--cyan); font-size: 18px; }
+    .candidate { background: #10263a; border: 1px solid #1c5572; border-radius: 7px; padding: 11px; margin-top: 9px; }
+    .candidate-head { display: flex; justify-content: space-between; }
+    .candidate p { margin: 6px 0 0; color: #b7c8da; font-size: 12px; }
+    .bar { height: 7px; background: #1a2c45; border-radius: 8px; overflow: hidden; margin: 9px 0 2px; }
+    .bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--cyan), var(--blue)); }
+    @media (max-width: 900px) { .app { grid-template-columns: 1fr; } aside { display: none; } .metrics, .grid { grid-template-columns: 1fr 1fr; } }
+    @media (max-width: 620px) { main { padding: 16px; } .metrics, .grid { grid-template-columns: 1fr; } .top { display: block; } .toolbar { margin-top: 12px; } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside>
+      <div class="brand">CDM<span>/</span>UNS</div>
+      <div class="nav-title">工作区</div>
+      <div class="nav">制造范围</div>
+      <div class="nav">业务对象</div>
+      <div class="nav">制造关系</div>
+      <div class="nav">现场工作台</div>
+      <div class="nav active">变更与治理</div>
+      <div class="nav">追溯与分析</div>
+      <div class="nav-title">平台能力</div>
+      <div class="nav">专业系统接入</div>
+      <div class="nav">连接器健康</div>
+      <div class="nav">审计查询</div>
+    </aside>
+    <main>
+      <div class="top">
+        <div>
+          <h1>变更与治理</h1>
+          <div class="sub">统一管理制造对象版本、专业系统接入和发布影响</div>
+        </div>
+        <div class="toolbar"><button>导出审计记录</button><button class="primary">+ 新建变更单</button></div>
+      </div>
+
+      <section class="metrics">
+        <div class="metric"><div class="label">待审批变更</div><div class="value">06</div><div class="hint">2 项今日到期</div></div>
+        <div class="metric"><div class="label">已生效版本</div><div class="value">128</div><div class="hint">较上周 +8</div></div>
+        <div class="metric"><div class="label">在线连接器</div><div class="value">09 / 10</div><div class="hint">1 项需要检查</div></div>
+        <div class="metric"><div class="label">候选分析数据</div><div class="value">342</div><div class="hint">只读候选状态</div></div>
+      </section>
+
+      <div class="grid">
+        <div>
+          <section class="card">
+            <div class="card-head"><h2>变更单</h2><span class="muted">最近更新 10 分钟前</span></div>
+            <table>
+              <thead><tr><th>编号</th><th>变更内容</th><th>影响范围</th><th>状态</th><th>责任人</th></tr></thead>
+              <tbody>
+                <tr><td>CR-2026-018</td><td>压铸工艺参数 v3.2</td><td>产品族 A / 3 条产线</td><td><span class="status amber">待审批</span></td><td>李工</td></tr>
+                <tr><td>CR-2026-017</td><td>QMS 放行规则调整</td><td>质量规则 / 2 个工厂</td><td><span class="status blue">影响分析</span></td><td>王工</td></tr>
+                <tr><td>CR-2026-016</td><td>设备点检字段映射</td><td>设备对象 / 46 台</td><td><span class="status green">已生效</span></td><td>赵工</td></tr>
+              </tbody>
+            </table>
+          </section>
+
+          <section class="card">
+            <div class="card-head"><h2>影响分析 · CR-2026-018</h2><span class="status amber">待审批</span></div>
+            <div class="muted">版本 v3.1 → v3.2 · 分析时间 2026-12-20 09:42</div>
+            <div class="mapping"><div class="field">工艺参数 · 保压时间<br><span class="muted">12.0 s → 13.5 s</span></div><div class="arrow">→</div><div class="field">质量规则 · 气孔率<br><span class="muted">重新计算控制上限</span></div></div>
+            <div class="mapping"><div class="field">产品族 A<br><span class="muted">24 个工单模板</span></div><div class="arrow">→</div><div class="field">产线 01 / 02 / 03<br><span class="muted">待确认设备参数</span></div></div>
+            <div class="toolbar"><button>查看关系图</button><button class="primary">进入审批</button></div>
+          </section>
+        </div>
+
+        <div>
+          <section class="card">
+            <div class="card-head"><h2>专业系统接入</h2><button>管理连接器</button></div>
+            <div class="connector"><div class="connector-name"><span class="dot"></span><div><strong>MES · 华东一厂</strong><div class="muted">增量同步 2 分钟前</div></div></div><span class="status green">健康</span></div>
+            <div class="connector"><div class="connector-name"><span class="dot"></span><div><strong>QMS · 质量中心</strong><div class="muted">增量同步 5 分钟前</div></div></div><span class="status green">健康</span></div>
+            <div class="connector"><div class="connector-name"><span class="dot warn"></span><div><strong>ERP · 物料主数据</strong><div class="muted">最近失败 18 分钟前</div></div></div><span class="status amber">需检查</span></div>
+          </section>
+
+          <section class="card">
+            <div class="card-head"><h2>接入即分析</h2><span class="status blue">只读候选</span></div>
+            <div class="candidate"><div class="candidate-head"><strong>MES 工单候选</strong><span>128 条</span></div><p>已识别工单号、产品、工艺和设备关系，等待人工确认。</p><div class="bar"><span style="width:92%"></span></div><small class="muted">字段映射覆盖率 92% · 来源 MES</small></div>
+            <div class="candidate"><div class="candidate-head"><strong>QMS 质量异常候选</strong><span>37 条</span></div><p>已关联批次和产品对象，3 条记录存在状态冲突。</p><div class="bar"><span style="width:76%"></span></div><small class="muted">字段映射覆盖率 76% · 来源 QMS</small></div>
+            <div class="toolbar" style="margin-top:12px"><button>打开映射工作台</button><button class="primary">查看候选结果</button></div>
+          </section>
+
+          <section class="card">
+            <h2>最近治理事件</h2>
+            <div class="timeline">
+              <div class="event"><strong>CR-2026-016 已生效</strong><small>赵工 · 10 分钟前 · 设备对象字段映射</small></div>
+              <div class="event"><strong>QMS 连接器完成健康检查</strong><small>系统 · 35 分钟前 · 延迟 420 ms</small></div>
+              <div class="event"><strong>候选数据发现状态冲突</strong><small>系统 · 1 小时前 · QMS-EX-00371</small></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

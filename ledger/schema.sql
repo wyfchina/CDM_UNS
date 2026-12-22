@@ -51,6 +51,18 @@ CREATE TABLE IF NOT EXISTS canonical_relations (
     UNIQUE (relation_family, source_kind, source_id, source_revision, target_kind, target_id, target_revision)
 );
 
+-- 3A. 规范关系形成凭据：记录关系由哪个业务动作、来源和责任主体形成
+CREATE TABLE IF NOT EXISTS relation_provenance (
+    edge_id TEXT PRIMARY KEY,
+    action TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    source_system TEXT,
+    source_record_id TEXT,
+    occurred_at TEXT,
+    formed_at TEXT NOT NULL,
+    evidence_json TEXT NOT NULL
+);
+
 -- 4. 生产工单冻结上下文表（支撑 MergeRead 快速拼装）
 CREATE TABLE IF NOT EXISTS work_orders (
     work_order_id TEXT NOT NULL,

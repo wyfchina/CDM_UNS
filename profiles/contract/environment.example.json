@@ -1,0 +1,24 @@
+{
+  "environmentId": "local-simulator",
+  "profile": "simulator",
+  "baseUrl": "http://localhost:8080",
+  "auth": {
+    "apiKey": "sim-dev-key",
+    "apiKeyHeader": "Authorization",
+    "scheme": "Bearer",
+    "expiredApiKey": "expired-key"
+  },
+  "admin": {
+    "enabled": true
+  },
+  "mqtt": {
+    "enabled": false,
+    "host": "localhost",
+    "port": 1883,
+    "username": "test_consumer",
+    "password": "dev",
+    "topicPrefix": "test/uns/factory-a/site-x",
+    "timeoutSec": 5
+  },
+  "timeoutSec": 10
+}

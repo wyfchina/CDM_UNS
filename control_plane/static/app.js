@@ -76,6 +76,9 @@ function switchMainTab(tabId) {
   if (tabId.startsWith('gov-') && window.Gov) {
     window.Gov.onShow();
   }
+  if ((tabId === 'gov-changes' || tabId === 'gov-integrations') && window.GovernanceIntegration) {
+    window.GovernanceIntegration.onShow(tabId);
+  }
 }
 
 function switchSubtab(containerId, subtabId) {
@@ -112,7 +115,10 @@ function applyTheme(theme) {
 }
 
 async function loadHealth() {
-  const h = await apiJson('/api/v1/health');
+  const [h, v] = await Promise.all([
+    apiJson('/api/v1/health'),
+    apiJson('/api/v1/validation/status'),
+  ]);
   document.getElementById('envSelect').value = h.environment;
   document.getElementById('authorityBadge').textContent = zhAuthority(h.authorityStatus);
   const p0Badge = document.getElementById('phase0StatusBadge');
@@ -120,14 +126,92 @@ async function loadHealth() {
   const auditEl = document.getElementById('auditBadge');
   auditEl.textContent = h.auditChainValid ? '审计链完整' : '审计链异常';
   auditEl.className = h.auditChainValid ? 'badge ok' : 'badge danger';
+  renderValidationStatus(v);
   const govBody = document.getElementById('govNoticeBody');
   if (govBody) {
     govBody.innerHTML = `
       <div><strong>当前数据来源：</strong>${escapeHtml(zhDataOrigin(h.dataOrigin))}</div>
       <div><strong>业务确权状态：</strong>${escapeHtml(zhAuthority(h.authorityStatus))}（未获业务四方正式签字前，严禁当作正式生产放行依据）</div>
+      <div><strong>分级验证状态：</strong>${escapeHtml(v.statusLabel)}（当前场景：${escapeHtml(v.currentScenario.name)}；仅代表通用模拟器契约环境已验证，不代表客户真实系统已连通或现场验收完成）</div>
       <div><strong>防错与隔离保障：</strong>系统与底层台账双重拦阻测试数据冒充生产记录，变更全程留痕可审计。</div>
       ${renderTechDetails('查看技术环境参数', `<div><strong>隔离环境编码：</strong><code>${escapeHtml(h.environment)}</code></div><div><strong>原始来源枚举：</strong><code>${escapeHtml(h.dataOrigin)}</code> / <code>${escapeHtml(h.authorityStatus)}</code></div>`)}
     `;
+  }
+}
+
+function renderValidationStatus(v) {
+  const badge = document.getElementById('validationBadge');
+  if (badge) {
+    badge.textContent = v.statusLabel || '模拟契约已验证';
+    badge.className = v.status === 'simulated_contract_verified' ? 'badge info' : 'badge warn';
+  }
+  const levelsHtml = (v.levels || []).map((lv) => `
+    <tr>
+      <td><strong>${escapeHtml(lv.label)}</strong></td>
+      <td><span class="badge ${lv.verified ? 'ok' : 'muted'}">${lv.verified ? '已验证' : '未执行 / 未验证'}</span></td>
+      <td>${escapeHtml(lv.scope || '')}</td>
+      <td><span class="tech-only"><code>${escapeHtml(lv.evidence || '')}</code></span></td>
+    </tr>`).join('');
+  const scenariosHtml = (v.scenarios || []).map((s) => `
+    <div class="card" style="margin-top:8px;">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <strong>${escapeHtml(s.name)} <span class="tech-only"><code>${escapeHtml(s.scenarioId)}</code></span>${s.active ? '（当前场景）' : ''}</strong>
+        <span class="badge ${s.verificationStatus === 'simulated_contract_verified' ? 'ok' : 'warn'}">${escapeHtml(s.verificationLabel)}</span>
+      </div>
+      <div class="hint" style="margin:4px 0;">验证环境：${escapeHtml(s.environment || v.environment.label)} · 协议：${escapeHtml((s.protocols || []).join(' / '))}</div>
+      <table>
+        <thead><tr><th>用例编号</th><th>用例说明</th><th>协议</th><th>证据</th></tr></thead>
+        <tbody>
+          ${(s.cases || []).map((c) => `<tr><td><code>${escapeHtml(c.caseId)}</code></td><td>${escapeHtml(c.description)}</td><td>${escapeHtml((c.protocols || []).join(' / '))}</td><td><code>${escapeHtml(c.evidence || '')}</code></td></tr>`).join('')}
+        </tbody>
+      </table>
+      <div class="hint" style="margin-top:4px;">场景证据：${(s.evidence || []).map((e) => `<code>${escapeHtml(e)}</code>`).join(' · ')}</div>
+    </div>`).join('');
+  const protocolsHtml = (v.protocols || []).map((p) => `
+    <tr>
+      <td><strong>${escapeHtml(p.protocol)}</strong></td>
+      <td><span class="badge ok">${escapeHtml(p.label)}</span></td>
+      <td>${escapeHtml((p.caseIds || []).join(', '))}</td>
+      <td>${escapeHtml(p.caseSummary || '')}</td>
+      <td><code>${escapeHtml(p.evidence || '')}</code></td>
+    </tr>`).join('');
+  const evidenceHtml = (v.evidenceChecks || []).map((e) => `
+    <li><code>${escapeHtml(e.path)}</code> ${e.present ? '<span class="badge ok">存在</span>' : '<span class="badge warn">缺失</span>'}</li>`).join('');
+  const contract = v.contractTestSummary || {};
+  const fullHtml = `
+    <div><strong>总体状态：</strong><span class="badge ${v.status === 'simulated_contract_verified' ? 'ok' : 'warn'}">${escapeHtml(v.statusLabel)}</span>
+      <span class="hint">产品候选版 ${escapeHtml(v.version)} · 清单版本 ${escapeHtml(v.manifestVersion || '-')}</span></div>
+    <div style="margin-top:4px;"><strong>当前环境：</strong>${escapeHtml(v.environment.label)}（隔离环境编码：<code>${escapeHtml(v.environment.runtimeEnvironment || '-')}</code>；客户环境：否；生产环境：否）</div>
+    <div><strong>当前场景：</strong>${escapeHtml(v.currentScenario.name)}（<code>${escapeHtml(v.currentScenario.scenarioId)}</code>；${escapeHtml(v.currentScenario.verificationLabel)}）</div>
+    <div><strong>契约测试摘要：</strong>共 ${contract.total ?? '-'} 项，通过 ${contract.passed ?? '-'}，失败 ${contract.failed ?? '-'}，跳过 ${contract.skipped ?? '-'}；证据 <code>${escapeHtml(contract.reportPath || '')}</code></div>
+    <div class="hint" style="margin:6px 0;"><strong>边界声明：</strong>${escapeHtml(v.disclaimer || '')}</div>
+    <h4 class="subhead">三级验证状态</h4>
+    <table><thead><tr><th>验证级别</th><th>状态</th><th>范围</th><th>证据 / 说明</th></tr></thead><tbody>${levelsHtml}</tbody></table>
+    <h4 class="subhead">场景、协议、用例与证据</h4>
+    ${scenariosHtml}
+    <h4 class="subhead">协议契约测试集</h4>
+    <table><thead><tr><th>协议</th><th>状态</th><th>用例编号</th><th>覆盖内容</th><th>报告</th></tr></thead><tbody>${protocolsHtml}</tbody></table>
+    <h4 class="subhead">验证证据清单</h4>
+    <ul style="margin:4px 0 0 18px;padding:0;">${evidenceHtml}</ul>
+    <div class="hint" style="margin-top:6px;">已知限制：${(v.knownLimitations || []).map((x) => escapeHtml(x)).join('；')}</div>
+    ${renderTechDetails('查看原始验证状态（JSON）', `<pre class="code-box">${escapeHtml(JSON.stringify(v, null, 2))}</pre>`)}
+  `;
+  const modalBody = document.getElementById('validationBody');
+  if (modalBody) modalBody.innerHTML = fullHtml;
+  const card = document.getElementById('validationStatusCard');
+  if (card) {
+    card.innerHTML = `
+      <div class="card-head">
+        <h3>候选版分级验证状态</h3>
+        <button id="btnOpenValidationFromCard" type="button" class="btn secondary sm">查看完整用例与证据</button>
+      </div>
+      <div><strong>总体状态：</strong><span class="badge ${v.status === 'simulated_contract_verified' ? 'ok' : 'warn'}">${escapeHtml(v.statusLabel)}</span>
+        <span class="hint">产品候选版 ${escapeHtml(v.version)} · 环境：${escapeHtml(v.environment.label)}</span></div>
+      <div style="margin-top:4px;"><strong>当前场景：</strong>${escapeHtml(v.currentScenario.name)}（${escapeHtml(v.currentScenario.verificationLabel)}）</div>
+      <div class="hint" style="margin-top:4px;">${escapeHtml(v.disclaimer || '')}</div>
+      <div class="hint" style="margin-top:4px;">契约测试：${contract.passed ?? '-'}/${contract.total ?? '-'} 通过 · 场景：${(v.scenarios || []).map((s) => `${escapeHtml(s.name)}（${escapeHtml(s.verificationLabel)}）`).join('、')}</div>`;
+    const openBtn = document.getElementById('btnOpenValidationFromCard');
+    if (openBtn) openBtn.addEventListener('click', () => document.getElementById('validationModal').classList.remove('hidden'));
   }
 }
 
@@ -561,6 +645,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('govNoticeModal').addEventListener('click', (e) => {
     if (e.target.id === 'govNoticeModal') {
       document.getElementById('govNoticeModal').classList.add('hidden');
+    }
+  });
+  document.getElementById('btnValidationNotice').addEventListener('click', () => {
+    document.getElementById('validationModal').classList.remove('hidden');
+  });
+  document.getElementById('btnCloseValidationModal').addEventListener('click', () => {
+    document.getElementById('validationModal').classList.add('hidden');
+  });
+  document.getElementById('validationModal').addEventListener('click', (e) => {
+    if (e.target.id === 'validationModal') {
+      document.getElementById('validationModal').classList.add('hidden');
     }
   });
 

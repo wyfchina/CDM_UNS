@@ -1,0 +1,48 @@
+{
+  "schemaVersion": "deployment-profile/v1",
+  "deploymentId": "customer-a-local-01",
+  "customerId": "customer-a",
+  "deploymentName": "客户 A 独立部署示例（本地候选版）",
+  "description": "每客户独立部署配置示例：同一部署包含两个工厂/站点配置，共享一个 SQLite 账本；不代表特定客户生产环境。",
+  "storage": {
+    "engine": "sqlite",
+    "singleInstance": true
+  },
+  "defaultFactoryId": "factory-a",
+  "defaultSiteId": "site-x",
+  "factories": [
+    {
+      "factoryId": "factory-a",
+      "factoryName": "一号工厂（试点基线）",
+      "sites": [
+        {
+          "siteId": "site-x",
+          "siteName": "X 站点（测试环境配置）",
+          "environment": "test",
+          "scenarioId": "pilot-tightening-helium",
+          "siteConfigPath": "data/sites/test/config.json"
+        }
+      ]
+    },
+    {
+      "factoryId": "factory-demo",
+      "factoryName": "演示工厂（第二站点配置）",
+      "sites": [
+        {
+          "siteId": "site-alpha",
+          "siteName": "Alpha 站点（演示环境配置）",
+          "environment": "demo",
+          "scenarioId": "pilot-tightening-helium",
+          "siteConfigPath": "data/sites/demo/config.json"
+        }
+      ]
+    }
+  ],
+  "security": {
+    "credentialBackend": "encrypted-sqlite",
+    "masterKeyEnv": "CDM_UNS_MASTER_KEY_FILE",
+    "masterKeyFile": "security/master.key",
+    "adminApiRoleHeader": "X-Actor-Role",
+    "adminApiActorHeader": "X-Actor-Id"
+  }
+}

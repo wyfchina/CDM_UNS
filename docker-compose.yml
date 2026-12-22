@@ -35,3 +35,29 @@ services:
       interval: 5s
       timeout: 5s
       retries: 24
+
+  simulator:
+    build:
+      context: .
+      dockerfile: simulator/Dockerfile
+    container_name: cdm-uns-simulator
+    ports:
+      - "8080:8080"
+    environment:
+      SIMULATOR_API_KEYS: "sim-dev-key,dev"
+      SIMULATOR_EXPIRED_KEYS: "expired-key"
+      SIMULATOR_ENVIRONMENT: "test"
+      SIMULATOR_TOPIC_PREFIX: "test/uns/factory-a/site-x"
+      SIMULATOR_MQTT_ENABLED: "true"
+      SIMULATOR_MQTT_HOST: "emqx"
+      SIMULATOR_MQTT_PORT: "1883"
+      SIMULATOR_MQTT_USERNAME: "simulator_mes"
+      SIMULATOR_MQTT_PASSWORD: "dev"
+    depends_on:
+      emqx:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8080/sim/v1/health', timeout=2)\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12

@@ -1,0 +1,176 @@
+{
+  "schemaVersion": "1.0",
+  "scenarioId": "material-lot-impact",
+  "revision": "rev-001",
+  "name": "物料批次影响分析与隔离处置",
+  "status": "ACTIVE",
+  "dataOrigin": "synthetic_demo",
+  "authorityStatus": "candidate_not_approved",
+  "description": "PC-6 第二业务场景（ADR 0003）：以物料批次为入口的反向多对多影响分析、批次数量平衡与事件驱动隔离围堵；复用核心账本、规范关系、业务动作边界和 PC-4 单件履历读模型，不复制核心对象与追溯实现。",
+  "scope": {
+    "bindingMode": "template",
+    "enterprise": "factory-a",
+    "site": "site-x",
+    "area": "area-a",
+    "workCenter": "line-1",
+    "workUnit": "station-3"
+  },
+  "context": {
+    "defaultRoleId": "role-tightening-03",
+    "defaultWorkPointCodes": ["WP-LOT-ASSEMBLY-01", "WP-LOT-SEAL-02"],
+    "defaultScenarioEnvironment": "test"
+  },
+  "objectRequirements": [
+    {"kind": "MaterialLot", "required": true, "purpose": "影响分析入口批次（WMS/ERP 权威）"},
+    {"kind": "ProductSN", "required": true, "purpose": "受影响单件身份"},
+    {"kind": "WorkOrder", "required": true, "purpose": "生产工单上下文"},
+    {"kind": "BOPRoute", "required": true, "purpose": "受影响工艺路线上下文"},
+    {"kind": "OperationDefinition", "required": true, "purpose": "受影响工序定义"},
+    {"kind": "ProcessStandard", "required": true, "purpose": "受影响工艺标准"},
+    {"kind": "OperationExecution", "required": true, "purpose": "工序执行记录"},
+    {"kind": "ProcessParameterRecord", "required": true, "purpose": "过程参数证据"},
+    {"kind": "InspectionRecord", "required": true, "purpose": "检验记录"},
+    {"kind": "QualityGateRelease", "required": true, "purpose": "质量门放行决策"},
+    {"kind": "AsBuiltRelation", "required": true, "purpose": "实装谱系与批次消耗绑定"}
+  ],
+  "relationRequirements": [
+    {"relationFamily": "AS_BUILT_CONSUMES_LOT", "required": true},
+    {"relationFamily": "AS_BUILT_FOR_PRODUCT_SN", "required": true},
+    {"relationFamily": "AS_BUILT_BACKED_BY_GATE", "required": true},
+    {"relationFamily": "WORK_ORDER_ADOPTS_BOP", "required": true},
+    {"relationFamily": "WORK_ORDER_USES_STANDARD", "required": true},
+    {"relationFamily": "BOP_CONTAINS_OPERATION", "required": true},
+    {"relationFamily": "OPERATION_SPECIFIED_BY_STANDARD", "required": true},
+    {"relationFamily": "EXECUTION_FOR_WORK_ORDER", "required": true},
+    {"relationFamily": "EXECUTION_OF_PRODUCT_SN", "required": true},
+    {"relationFamily": "EXECUTION_AT_ROLE", "required": true},
+    {"relationFamily": "PARAMETER_FOR_EXECUTION", "required": true},
+    {"relationFamily": "PARAMETER_CHECKED_BY_STANDARD", "required": true},
+    {"relationFamily": "INSPECTION_FOR_EXECUTION", "required": true},
+    {"relationFamily": "QUALITY_GATE_FOR_PRODUCT_SN", "required": true}
+  ],
+  "qualityEvidence": {
+    "requiredKinds": ["MaterialLot", "ProductSN", "WorkOrder", "OperationExecution", "InspectionRecord", "QualityGateRelease", "AsBuiltRelation"],
+    "impactScopeCompleteness": "必须显式返回 impactScopeComplete 与 gaps；存在缺口时不得宣称全覆盖，且禁止围堵/关闭。"
+  },
+  "policies": {
+    "allowToleranceFallback": false,
+    "allowSyntheticDefaults": true,
+    "requireMaterialLots": true,
+    "productionRejectsMissingContext": true
+  },
+  "closedLoop": {
+    "loopId": "lot-impact-traceability-reuse",
+    "version": "1.0",
+    "description": "仅用于启用 ClosedLoopService.product_history 读模型复用，不启用首场景 14 步同步命令编排。",
+    "simulator": {
+      "baseUrl": "http://localhost:8080",
+      "connectorIds": {
+        "ERP": "sim-lot-erp",
+        "MES": "sim-lot-mes",
+        "PLM": "sim-lot-plm",
+        "QMS": "sim-lot-qms",
+        "WMS": "sim-lot-wms"
+      }
+    },
+    "mappings": {},
+    "identifiers": {},
+    "actors": {
+      "operator": "lot-controller-1",
+      "steward": "data-steward",
+      "reviewer": "qa-reviewer-1"
+    }
+  },
+  "lotImpact": {
+    "loopId": "material-lot-impact-v1",
+    "version": "1.0",
+    "simulator": {
+      "baseUrl": "http://localhost:8080",
+      "connectorIds": {
+        "ERP": "sim-lot-erp",
+        "MES": "sim-lot-mes",
+        "PLM": "sim-lot-plm",
+        "QMS": "sim-lot-qms",
+        "WMS": "sim-lot-wms"
+      },
+      "datasetPath": "simulator/sample_dataset_lot_impact_v1.json",
+      "datasetVersion": "sim-dataset-lot-impact-v1"
+    },
+    "actors": {
+      "controller": {"actor": "lot-controller-1", "role": "lot-controller"},
+      "steward": "data-steward"
+    },
+    "identifiers": {
+      "lotId": "lot-sim-bolt-002",
+      "incompleteLotId": "lot-sim-seal-003"
+    },
+    "authorities": {
+      "MaterialLot": "WMS/ERP 拥有批次主数据、收料与库存状态",
+      "MaterialConsumption": "MES 拥有物料消耗与单件谱系",
+      "AsBuiltRelation": "MES 拥有实装谱系",
+      "InspectionRecord": "QMS 拥有检验结果",
+      "MaterialLotDisposition": "QMS 拥有隔离/放行/质量处置决策",
+      "ProcessStandard": "PLM 提供受影响工序与工艺上下文",
+      "governanceRule": "局部适配器不得绕过既有权威校验与来源标识，仿真数据保持 candidate_not_approved。"
+    },
+    "fieldMappings": {
+      "MaterialLot": {
+        "lotNumber": "lotNumber",
+        "materialCode": "materialCode",
+        "supplierCode": "supplierCode",
+        "quantity": "quantity",
+        "unitOfMeasure": "unitOfMeasure",
+        "lotStatus": "lotStatus",
+        "inventory": "inventory"
+      }
+    },
+    "statusMappings": {
+      "lotDisposition": {
+        "AVAILABLE": "AVAILABLE",
+        "HOLD": "HOLD",
+        "BLOCKED": "BLOCKED",
+        "QUARANTINED": "QUARANTINED",
+        "RELEASED": "RELEASED",
+        "SCRAPPED": "SCRAPPED"
+      },
+      "sourceLotStatus": {
+        "AVAILABLE": "AVAILABLE",
+        "ALLOCATED": "ALLOCATED",
+        "CONSUMED": "CONSUMED",
+        "QUARANTINED": "QUARANTINED"
+      }
+    },
+    "statusModel": {
+      "lotStatuses": ["AVAILABLE", "HOLD", "BLOCKED", "QUARANTINED", "RELEASED", "SCRAPPED"],
+      "initialLotStatus": "AVAILABLE",
+      "allowedLotTransitions": {
+        "AVAILABLE": ["HOLD", "BLOCKED", "QUARANTINED", "RELEASED", "SCRAPPED"],
+        "HOLD": ["AVAILABLE", "BLOCKED", "QUARANTINED", "RELEASED", "SCRAPPED"],
+        "BLOCKED": ["HOLD", "QUARANTINED", "RELEASED", "SCRAPPED"],
+        "QUARANTINED": ["AVAILABLE", "HOLD", "BLOCKED", "RELEASED", "SCRAPPED"],
+        "RELEASED": ["SCRAPPED"],
+        "SCRAPPED": []
+      },
+      "assessmentStatuses": ["OPEN", "ASSESSED", "CONTAINED", "CLOSED"],
+      "allowedAssessmentTransitions": {
+        "OPEN": ["ASSESSED"],
+        "ASSESSED": ["CONTAINED"],
+        "CONTAINED": ["CLOSED"],
+        "CLOSED": []
+      }
+    },
+    "completenessRules": {
+      "requireQuantityBalance": true,
+      "requireInventoryBreakdown": true,
+      "requireAsBuiltForConsumedProduct": true,
+      "requireProductFlowState": true,
+      "requireSourceVersion": true,
+      "requireTraceabilityProvenance": true,
+      "blockContainmentWhenIncomplete": true
+    },
+    "events": {
+      "supported": ["MaterialLotDispositionChanged", "MaterialConsumptionRecorded"],
+      "processing": "异步事件驱动影响重算：事件先经集成数据集幂等/冲突校验，再更新场景局部批次状态并重新评估。"
+    }
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "datasetVersion": "sim-dataset-v1",
+  "frozenAt": "2026-01-01T00:00:00Z",
+  "environment": "test",
+  "manufacturingRoles": [
+    {
+      "kind": "ManufacturingRole",
+      "id": "role-tightening-03",
+      "revision": "rev-001",
+      "roleCode": "role-tightening-03",
+      "displayName": "模拟总装拧紧与氦检漏工位",
+      "hierarchyScope": {"enterprise": "factory-a", "site": "site-x", "area": "area-a", "workCenter": "line-1", "workUnit": "station-3"},
+      "source": "simulated", "dataOrigin": "simulation", "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-MES", "sourceRecordId": "role-tightening-03", "sourceVersion": "1",
+      "occurredAt": "2026-01-01T00:00:00Z", "receivedAt": "2026-01-01T00:00:00Z"
+    }
+  ],
+  "bopRoutes": {
+    "bop-sim-thruster-01": {
+      "kind": "BOPRoute", "id": "bop-sim-thruster-01", "routeId": "bop-sim-thruster-01", "revision": "rev-001",
+      "productCode": "THR-01",
+      "operations": [
+        {"operationDefId": "op-torque-seal-10", "sequence": 1, "workPointCode": "WP-FLANGE-BOLT-01"},
+        {"operationDefId": "op-helium-leak-20", "sequence": 2, "workPointCode": "WP-SEAL-PORT-01"}
+      ],
+      "workPoints": ["WP-FLANGE-BOLT-01", "WP-SEAL-PORT-01"],
+      "source": "simulated", "dataOrigin": "simulation", "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-PLM", "sourceRecordId": "SIM-BOP-001", "sourceVersion": "1"
+    }
+  },
+  "operationDefinitions": {
+    "op-torque-seal-10": {
+      "kind": "OperationDefinition", "id": "op-torque-seal-10", "revision": "rev-001",
+      "operationCode": "op-torque-seal-10", "displayName": "法兰螺栓拧紧", "workPointCode": "WP-FLANGE-BOLT-01",
+      "requiredRoleId": "role-tightening-03",
+      "source": "simulated", "dataOrigin": "simulation", "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-PLM", "sourceRecordId": "SIM-OP-010", "sourceVersion": "1"
+    },
+    "op-helium-leak-20": {
+      "kind": "OperationDefinition", "id": "op-helium-leak-20", "revision": "rev-001",
+      "operationCode": "op-helium-leak-20", "displayName": "氦检漏", "workPointCode": "WP-SEAL-PORT-01",
+      "requiredRoleId": "role-tightening-03",
+      "source": "simulated", "dataOrigin": "simulation", "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-PLM", "sourceRecordId": "SIM-OP-020", "sourceVersion": "1"
+    }
+  },
+  "workOrders": {
+    "wo-sim-2026-001": {
+      "kind": "WorkOrder", "id": "wo-sim-2026-001", "workOrderId": "wo-sim-2026-001", "revision": "rev-001",
+      "workOrderCode": "WO-SIM-2026-001", "productCode": "THR-01", "targetQuantity": 1,
+      "orderStatus": "RELEASED", "assignedRoleId": "role-tightening-03",
+      "adoptedBopRouteRef": {"kind": "BOPRoute", "id": "bop-sim-thruster-01", "revision": "rev-001"},
+      "adoptedOperationRef": {"kind": "OperationDefinition", "id": "op-torque-seal-10", "revision": "rev-001"},
+      "adoptedProcessStandards": [{"kind": "ProcessStandard", "id": "std-sim-torque-01", "revision": "rev-001"}],
+      "frozenToleranceSpecs": [
+        {"pointId": "pt-torque-nm", "workPointCode": "WP-FLANGE-BOLT-01", "lowerLimit": 30.0, "upperLimit": 35.0, "unit": "N·m"}
+      ],
+      "source": "simulated", "dataOrigin": "simulation", "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-ERP", "sourceRecordId": "SIM-WO-001", "sourceVersion": "1",
+      "occurredAt": "2026-01-01T00:00:00Z", "receivedAt": "2026-01-01T00:00:00Z"
+    }
+  },
+  "products": {},
+  "materialLots": {
+    "lot-sim-bolt-001": {
+      "kind": "MaterialLot", "id": "lot-sim-bolt-001", "revision": "rev-001",
+      "lotNumber": "LOT-SIM-BOLT-001", "materialCode": "BOLT-TI", "quantity": 50,
+      "unitOfMeasure": "EA", "lotStatus": "AVAILABLE",
+      "source": "simulated", "dataOrigin": "simulation", "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-WMS", "sourceRecordId": "SIM-LOT-001", "sourceVersion": "1"
+    },
+    "lot-sim-seal-002": {
+      "kind": "MaterialLot", "id": "lot-sim-seal-002", "revision": "rev-001",
+      "lotNumber": "LOT-SIM-SEAL-002", "materialCode": "SEAL-RING", "quantity": 10,
+      "unitOfMeasure": "EA", "lotStatus": "QUARANTINED",
+      "source": "simulated", "dataOrigin": "simulation", "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-WMS", "sourceRecordId": "SIM-LOT-002", "sourceVersion": "1"
+    }
+  },
+  "inspections": {
+    "insp-sim-seed-001": {
+      "kind": "InspectionRecord", "id": "insp-sim-seed-001", "inspectionId": "insp-sim-seed-001", "revision": "rev-001",
+      "inspectionType": "IN_PROCESS", "productSnId": "sn-sim-seed-0001", "executionId": "exec-sim-seed-001",
+      "inspectorId": "sim-inspector", "inspectionResult": "CONDITIONAL", "summaryNote": "固定样例检验记录",
+      "source": "simulated", "dataOrigin": "simulation", "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-QMS", "sourceRecordId": "SIM-INSP-001", "sourceVersion": "1"
+    }
+  },
+  "nonconformances": {
+    "ncr-sim-001": {
+      "kind": "Nonconformance", "id": "ncr-sim-001", "ncrId": "ncr-sim-001", "revision": "rev-001",
+      "productSnId": "sn-sim-seed-0001", "ncrStatus": "OPEN", "disposition": "", "summaryNote": "固定样例不合格记录",
+      "source": "simulated", "dataOrigin": "simulation", "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-QMS", "sourceRecordId": "SIM-NCR-001", "sourceVersion": "1"
+    }
+  },
+  "qualityReleases": {
+    "gate-sim-seed-001": {
+      "kind": "QualityGateRelease", "id": "gate-sim-seed-001", "gateReleaseId": "gate-sim-seed-001", "revision": "rev-001",
+      "gateCode": "GATE-SIM-AIT", "productSnId": "sn-sim-seed-0001", "decision": "RELEASED",
+      "approverId": "qa-lead-wang", "publisherId": "qms_publisher",
+      "evidenceRefs": [{"kind": "InspectionRecord", "id": "insp-sim-seed-001", "revision": "rev-001"}],
+      "asBuiltRelationIds": ["ab-sim-0001"],
+      "source": "simulated", "dataOrigin": "simulation", "authorityStatus": "candidate_not_approved",
+      "sourceSystem": "SIM-QMS", "sourceRecordId": "SIM-GATE-001", "sourceVersion": "1"
+    }
+  }
+}

@@ -15,12 +15,15 @@ from typing import Any
 import uuid
 
 from core.errors import (
+    E_CONFIG_INVALID,
     E_POINT_UNREGISTERED,
     E_TOPIC_UNREGISTERED,
     W_TIME_CLOCK_SKEW,
 )
 from core.governance import validate_governance, validate_three_timestamps
+from core.instance_service import InstanceRelationService
 from core.report import ValidationReport
+from core.scenario import default_role_id
 from core.schema_loader import SchemaRegistryValidator
 from core.uns_rules import validate_topic_contract
 from ledger.store import UnifiedLedgerStore, utc_now_rfc3339
@@ -74,11 +77,18 @@ class DeterministicPipelineRunner:
         ledger: UnifiedLedgerStore,
         schema_validator: SchemaRegistryValidator,
         relation_registry: dict[str, Any],
+        scenario: dict[str, Any] | None = None,
     ) -> None:
         self.site_config = site_config
         self.ledger = ledger
         self.schema_validator = schema_validator
         self.relation_registry = relation_registry
+        self.scenario = scenario or {}
+        self.instance_service = InstanceRelationService(
+            ledger=ledger,
+            relation_registry=relation_registry,
+            scenario=self.scenario,
+        )
         self.env = site_config["environment"]
         self.max_clock_skew_ms = int(site_config.get("maxClockSkewMs", 5000))
         self.dedup_filter = OnChangeFilter()
@@ -108,7 +118,7 @@ class DeterministicPipelineRunner:
         )
         report = ValidationReport()
 
-        role_id = sample.get("roleId", "role-tightening-03")
+        role_id = sample.get("roleId") or default_role_id(self.scenario, self.site_config)
         point_id = sample["pointId"]
         value = sample["value"]
         unit = sample.get("unit", "N·m")
@@ -214,6 +224,30 @@ class DeterministicPipelineRunner:
                     matched_spec = spec
                     break
         if matched_spec is None:
+            policies = self.scenario.get("policies", {}) if isinstance(self.scenario, dict) else {}
+            allow_fallback = bool(policies.get("allowToleranceFallback", self.env != "prod"))
+            production_requires_context = bool(policies.get("productionRejectsMissingContext", True))
+            if not allow_fallback and (self.env == "prod" or production_requires_context):
+                report.add_error(
+                    E_CONFIG_INVALID,
+                    "当前场景禁止在缺少有效工单冻结标准时生成正式参数记录",
+                    path="$.workOrderContext",
+                )
+                self.ledger.record_issue(
+                    test_rule_code="SCENARIO_CONTEXT_REQUIRED",
+                    error_code=E_CONFIG_INVALID,
+                    topic=metric_topic,
+                    summary="缺少有效工单冻结标准，场景门禁拒绝参数记录",
+                    payload={"sample": sample, "scenarioId": self.scenario.get("scenarioId")},
+                )
+                self.ledger.record_pipeline_activity(
+                    tx_id=tx_id,
+                    pipeline_id=pipeline_id,
+                    stage="Stage3_ScenarioContext",
+                    status="REJECTED",
+                    stop_info="SCENARIO_CONTEXT_REQUIRED",
+                )
+                return PipelineResult(accepted=False, tx_id=tx_id, report=report)
             matched_spec = {
                 "pointId": point_id,
                 "workPointCode": sample.get("workPointCode", "WP-DEFAULT-01"),
@@ -342,11 +376,17 @@ class DeterministicPipelineRunner:
         }
 
         edges = [
-            {
-                "relationFamily": "PARAMETER_CHECKED_BY_STANDARD",
-                "source": {"kind": "ProcessParameterRecord", "id": record_id, "revision": record_rev},
-                "target": matched_spec["standardRef"],
-            }
+            self.instance_service.relation(
+                relation_family="PARAMETER_CHECKED_BY_STANDARD",
+                source={"kind": "ProcessParameterRecord", "id": record_id, "revision": record_rev},
+                target=matched_spec["standardRef"],
+                action="RECORD_PROCESS_PARAMETER",
+                actor=actor,
+                source_system="EDGE_PIPELINE",
+                source_record_id=record_id,
+                occurred_at=occurred_at,
+                evidence_refs=[{"kind": "DataPointDefinition", "id": point_id, "revision": "rev-001"}],
+            )
         ]
         # 确保前置 OperationExecution 与 ProcessStandard 已登记过关系前不会因重边失败
         existing_exec_rel = self.ledger.conn.execute(
@@ -355,19 +395,24 @@ class DeterministicPipelineRunner:
         ).fetchone()
         if existing_exec_rel is None:
             edges.append(
-                {
-                    "relationFamily": "PARAMETER_FOR_EXECUTION",
-                    "source": {"kind": "ProcessParameterRecord", "id": record_id, "revision": record_rev},
-                    "target": {"kind": "OperationExecution", "id": exec_id, "revision": exec_rev},
-                }
+                self.instance_service.relation(
+                    relation_family="PARAMETER_FOR_EXECUTION",
+                    source={"kind": "ProcessParameterRecord", "id": record_id, "revision": record_rev},
+                    target={"kind": "OperationExecution", "id": exec_id, "revision": exec_rev},
+                    action="RECORD_PROCESS_PARAMETER",
+                    actor=actor,
+                    source_system="EDGE_PIPELINE",
+                    source_record_id=record_id,
+                    occurred_at=occurred_at,
+                    evidence_refs=[{"kind": "OperationExecution", "id": exec_id, "revision": exec_rev}],
+                )
             )
 
-        store_rep = self.ledger.upsert_cdm_object_and_outbox(
+        store_rep = self.instance_service.record_instance(
             obj=param_record,
             actor=actor,
             action="RECORD_PROCESS_PARAMETER",
-            canonical_edges=edges,
-            relation_registry=self.relation_registry,
+            relations=edges,
             outbox_event={
                 "topic": event_topic,
                 "environment": self.env,
@@ -450,18 +495,24 @@ class DeterministicPipelineRunner:
                         },
                     },
                 }
-            ncr_rep = self.ledger.upsert_cdm_object_and_outbox(
+            ncr_edges = [
+                self.instance_service.relation(
+                    relation_family="NCR_TRIGGERED_BY_PARAMETER",
+                    source={"kind": "Nonconformance", "id": ncr_id, "revision": "rev-001"},
+                    target={"kind": "ProcessParameterRecord", "id": record_id, "revision": record_rev},
+                    action="AUTO_TRIGGER_NCR",
+                    actor=actor,
+                    source_system="EDGE_PIPELINE",
+                    source_record_id=ncr_id,
+                    occurred_at=occurred_at,
+                    evidence_refs=[{"kind": "ProcessParameterRecord", "id": record_id, "revision": record_rev}],
+                )
+            ]
+            ncr_rep = self.instance_service.record_instance(
                 obj=ncr_record,
                 actor=actor,
                 action="AUTO_TRIGGER_NCR",
-                canonical_edges=[
-                    {
-                        "relationFamily": "NCR_TRIGGERED_BY_PARAMETER",
-                        "source": {"kind": "Nonconformance", "id": ncr_id, "revision": "rev-001"},
-                        "target": {"kind": "ProcessParameterRecord", "id": record_id, "revision": record_rev},
-                    }
-                ],
-                relation_registry=self.relation_registry,
+                relations=ncr_edges,
                 outbox_event=ncr_ce,
                 site_config=self.site_config,
             )

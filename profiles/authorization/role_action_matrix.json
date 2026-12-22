@@ -1,0 +1,47 @@
+{
+  "version": "v1",
+  "description": "候选版最小角色-动作权限静态矩阵（ADR 0001 Q12 / ADR 0002 B6）。未列出角色或动作默认拒绝。",
+  "roles": {
+    "operator": {
+      "displayName": "操作员",
+      "actions": ["AdoptWorkOrder", "ConfirmProduct", "StartOperation", "ConsumeMaterial", "RunClosedLoop", "ResumeClosedLoop", "IngestAsyncEvent"]
+    },
+    "team-lead": {
+      "displayName": "班组长",
+      "actions": ["AdoptWorkOrder", "ConfirmProduct", "StartOperation", "ConsumeMaterial", "RunClosedLoop", "ResumeClosedLoop", "IngestAsyncEvent"]
+    },
+    "quality-engineer": {
+      "displayName": "质量人员",
+      "actions": ["CreateNonconformance", "DisposeNonconformance", "RequestInspection", "RequestQualityRelease", "ApproveQualityRelease", "RevokeQualityRelease", "IngestAsyncEvent"]
+    },
+    "equipment-engineer": {
+      "displayName": "设备人员",
+      "actions": ["RecordParameter"]
+    },
+    "governance-approver": {
+      "displayName": "治理审批人",
+      "actions": ["ApproveChangeRequest", "ApplyChangeRequest", "RollbackChangeRequest", "ApplySourceRevision"]
+    },
+    "platform-admin": {
+      "displayName": "平台管理员",
+      "actions": ["ManageCredentials", "ViewSecurity", "ManageDeployment", "ViewDeployment", "BackupLedger", "RestoreLedger", "RunClosedLoop", "ResumeClosedLoop", "IngestAsyncEvent", "ApplySourceRevision"]
+    },
+    "auditor": {
+      "displayName": "只读审计",
+      "actions": ["ViewSecurity", "ViewDeployment"]
+    },
+    "lot-controller": {
+      "displayName": "批次影响分析控制员",
+      "actions": ["ViewLotImpact", "AssessLotImpact", "ApplyLotDisposition", "ContainLotImpact", "CloseLotImpact", "IngestLotImpactEvent", "ConsumeMaterial"]
+    }
+  },
+  "legacyActorRoles": {
+    "workbench-operator": "operator",
+    "operator-1": "operator",
+    "quality-engineer": "quality-engineer",
+    "qa-engineer": "quality-engineer",
+    "qa-1": "quality-engineer",
+    "qa-lead-wang": "quality-engineer",
+    "lot-controller-1": "lot-controller"
+  }
+}

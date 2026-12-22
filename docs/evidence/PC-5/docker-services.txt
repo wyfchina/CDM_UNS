@@ -1,0 +1,7 @@
+NAMES               STATUS
+cdm-uns-simulator   Up 44 minutes (healthy)
+anylo-graphhopper   Up 16 hours (healthy)
+cdm-uns-iotdb       Up 7 hours (healthy)
+cdm-uns-emqx        Up 4 hours (healthy)
+simioportal         Up 13 hours
+simioportal-sql     Up 13 hours (healthy)

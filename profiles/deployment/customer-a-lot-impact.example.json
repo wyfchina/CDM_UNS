@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "deployment-profile/v1",
+  "deploymentId": "customer-a-lot-impact-01",
+  "customerId": "customer-a",
+  "deploymentName": "客户 A 第二场景独立部署示例（物料批次影响分析）",
+  "description": "PC-6 第二场景独立部署配置示例：使用独立部署根与 SQLite 账本承载 material-lot-impact 场景，不覆盖首场景部署配置、事实、映射与权限边界。",
+  "storage": {
+    "engine": "sqlite",
+    "singleInstance": true
+  },
+  "defaultFactoryId": "factory-a",
+  "defaultSiteId": "site-x",
+  "factories": [
+    {
+      "factoryId": "factory-a",
+      "factoryName": "一号工厂（批次影响场景）",
+      "sites": [
+        {
+          "siteId": "site-x",
+          "siteName": "X 站点（物料批次影响分析环境配置）",
+          "environment": "test",
+          "scenarioId": "material-lot-impact",
+          "siteConfigPath": "data/sites/lot-impact/config.json"
+        }
+      ]
+    }
+  ],
+  "security": {
+    "credentialBackend": "encrypted-sqlite",
+    "masterKeyEnv": "CDM_UNS_MASTER_KEY_FILE",
+    "masterKeyFile": "security/master.key",
+    "adminApiRoleHeader": "X-Actor-Role",
+    "adminApiActorHeader": "X-Actor-Id"
+  }
+}

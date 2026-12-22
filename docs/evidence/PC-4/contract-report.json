@@ -1,0 +1,210 @@
+{
+  "reportVersion": "contract-test-report/v1",
+  "suiteVersion": "1.0.0",
+  "runId": "f2367700",
+  "environment": {
+    "environmentId": "local-simulator",
+    "profile": "simulator",
+    "baseUrl": "http://localhost:8080",
+    "adminEnabled": true,
+    "mqttEnabled": true,
+    "apiKeyHeader": "Authorization",
+    "authScheme": "Bearer",
+    "expiredApiKeyConfigured": true,
+    "mqttHost": "localhost",
+    "mqttPort": 1883,
+    "mqttUsername": "test_consumer",
+    "customerSiteConfig": null
+  },
+  "datasetSha256": "f7895921bd71dbcb71ec42de993e8bd156161b4f0da74403bd352b9899e096ea",
+  "startedAt": "2026-12-21T12:46:44.336827Z",
+  "finishedAt": "2026-12-21T12:47:05.408131Z",
+  "durationMs": 21071.3,
+  "summary": {
+    "total": 13,
+    "passed": 13,
+    "failed": 0,
+    "skipped": 0
+  },
+  "results": [
+    {
+      "caseId": "CT-REST-01",
+      "protocol": "REST",
+      "scenario": "正常读取工单分页（page/page_size）",
+      "status": "PASS",
+      "durationMs": 34.28,
+      "details": {
+        "total": 1,
+        "itemCount": 1,
+        "nextPage": null
+      }
+    },
+    {
+      "caseId": "CT-REST-02",
+      "protocol": "REST",
+      "scenario": "增量读取并推进游标",
+      "status": "PASS",
+      "durationMs": 1053.64,
+      "details": {
+        "initialItems": 1,
+        "nextCursor": "1",
+        "advancedItems": 0
+      }
+    },
+    {
+      "caseId": "CT-REST-03",
+      "protocol": "REST",
+      "scenario": "写动作成功 + 相同幂等键重放",
+      "status": "PASS",
+      "durationMs": 1033.71,
+      "details": {
+        "workOrderId": "wo-sim-2026-001",
+        "sourceVersion": "2",
+        "replayed": true
+      }
+    },
+    {
+      "caseId": "CT-REST-04",
+      "protocol": "REST",
+      "scenario": "同幂等键不同请求体",
+      "status": "PASS",
+      "durationMs": 1027.81,
+      "details": {
+        "httpStatus": 409,
+        "errorCode": "E_IDEMPOTENCY_CONFLICT"
+      }
+    },
+    {
+      "caseId": "CT-REST-05",
+      "protocol": "REST",
+      "scenario": "TIMEOUT 故障档",
+      "status": "PASS",
+      "durationMs": 40.67,
+      "details": {
+        "httpStatus": 504,
+        "errorCode": "E_TIMEOUT",
+        "idempotencyKey": "ct-rest-05-f2367700",
+        "faultProfile": "ct-timeout-f2367700"
+      }
+    },
+    {
+      "caseId": "CT-REST-06",
+      "protocol": "REST",
+      "scenario": "BUSINESS_REJECT 故障档",
+      "status": "PASS",
+      "durationMs": 29.86,
+      "details": {
+        "httpStatus": 409,
+        "errorCode": "E_BUSINESS_REJECTED",
+        "retryable": false
+      }
+    },
+    {
+      "caseId": "CT-REST-07",
+      "protocol": "REST",
+      "scenario": "AUTH_MISSING / AUTH_EXPIRED",
+      "status": "PASS",
+      "durationMs": 16.81,
+      "details": {
+        "missingCredential": "E_AUTH_MISSING",
+        "expiredCredential": "E_AUTH_EXPIRED"
+      }
+    },
+    {
+      "caseId": "CT-REST-08",
+      "protocol": "REST",
+      "scenario": "reset 后比对 datasetSha256 并清空故障档/幂等缓存",
+      "status": "PASS",
+      "durationMs": 1091.4,
+      "details": {
+        "datasetSha256": "f7895921bd71dbcb71ec42de993e8bd156161b4f0da74403bd352b9899e096ea",
+        "resetIdempotent": true,
+        "idempotencyCleared": true,
+        "faultsCleared": true
+      }
+    },
+    {
+      "caseId": "CT-CAP-01",
+      "protocol": "CONTROL_PLANE",
+      "scenario": "部分插件能力声明与健康检查",
+      "status": "PASS",
+      "durationMs": 2144.35,
+      "details": {
+        "fullCapabilities": [
+          "health",
+          "incremental",
+          "pagination",
+          "read",
+          "write"
+        ],
+        "readonlyCapabilities": [
+          "read"
+        ],
+        "fullHealth": "HEALTHY",
+        "readonlyHealth": "UNHEALTHY"
+      }
+    },
+    {
+      "caseId": "CT-MQTT-01",
+      "protocol": "MQTT",
+      "scenario": "正常事件发布（模拟来源标记与信封契约）",
+      "status": "PASS",
+      "durationMs": 2575.6,
+      "details": {
+        "topic": "test/uns/factory-a/site-x/business/production/WorkOrderReleased/v1",
+        "eventId": "sim-evt-ct01-f2367700",
+        "source": "simulator_mes",
+        "envelopeValidation": "core.envelope",
+        "received": 1
+      }
+    },
+    {
+      "caseId": "CT-MQTT-02",
+      "protocol": "MQTT",
+      "scenario": "重复投递同 eventId",
+      "status": "PASS",
+      "durationMs": 3571.01,
+      "details": {
+        "topic": "test/uns/factory-a/site-x/business/production/WorkOrderReleased/v1",
+        "eventId": "sim-evt-ct02-f2367700",
+        "received": 2,
+        "sameEventId": true,
+        "note": "控制面 consumer_inbox 对同 eventId 的 DUPLICATE_IGNORED 去重由 PC-2 集成测试验证"
+      }
+    },
+    {
+      "caseId": "CT-MQTT-03",
+      "protocol": "MQTT",
+      "scenario": "乱序旧 sourceVersion 事件",
+      "status": "PASS",
+      "durationMs": 3565.79,
+      "details": {
+        "topic": "test/uns/factory-a/site-x/business/production/WorkOrderReleased/v1",
+        "publishedVersions": [
+          "2",
+          "1"
+        ],
+        "eventIds": [
+          "sim-evt-ct03-v2-f2367700",
+          "sim-evt-ct03-v1-f2367700"
+        ],
+        "note": "控制面 T02 对旧版本拒收由集成测试覆盖"
+      }
+    },
+    {
+      "caseId": "CT-MQTT-04",
+      "protocol": "MQTT",
+      "scenario": "DUPLICATE_DELIVERY/DELAY 故障档",
+      "status": "PASS",
+      "durationMs": 4886.37,
+      "details": {
+        "duplicateReceived": 2,
+        "delaySeconds": 1.263,
+        "faultTypes": [
+          "DUPLICATE_DELIVERY",
+          "DELAY"
+        ]
+      }
+    }
+  ]
+}

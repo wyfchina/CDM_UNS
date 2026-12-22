@@ -1,0 +1,255 @@
+{
+  "schemaVersion": "authority-matrix/v1",
+  "matrixId": "candidate-example-v1",
+  "environment": "example",
+  "description": "CDM/UNS 产品候选版权威归属矩阵示例（ADR 0001 Q4 / PC-2-04）。控制面写入与同步边界按本矩阵执行：未声明字段或动作默认拒绝；模拟器仅在模拟契约测试中通过 simulator.overrides 替代外部系统。",
+  "systems": {
+    "ERP": {"displayName": "企业资源计划", "role": "工单主数据权威", "connectorType": "rest"},
+    "MES": {"displayName": "制造执行系统", "role": "工单接收、产品确认、工序执行与物料消耗动作权威", "connectorType": "rest+mqtt"},
+    "PLM": {"displayName": "产品生命周期管理", "role": "工艺路线与工序定义权威", "connectorType": "rest"},
+    "QMS": {"displayName": "质量管理系统", "role": "检验、不合格品与质量放行动作权威", "connectorType": "rest+mqtt"},
+    "WMS": {"displayName": "仓储管理系统", "role": "物料批次与库存权威", "connectorType": "rest"},
+    "CDM_UNS": {"displayName": "CDM/UNS 制造数据平台", "role": "候选版统一账本、规范关系与审计编排", "connectorType": "internal"}
+  },
+  "objectAuthorities": {
+    "WorkOrder": {
+      "authoritativeSystem": "ERP",
+      "readDirection": "inbound",
+      "fieldSources": {
+        "workOrderCode": {"system": "ERP", "field": "workOrderCode", "readDirection": "inbound", "writableByControlPlane": false},
+        "productCode": {"system": "ERP", "field": "productCode", "readDirection": "inbound", "writableByControlPlane": false},
+        "targetQuantity": {"system": "ERP", "field": "targetQuantity", "readDirection": "inbound", "writableByControlPlane": false},
+        "assignedRoleId": {"system": "ERP", "field": "assignedRoleId", "readDirection": "inbound", "writableByControlPlane": false},
+        "adoptedBopRouteRef": {"system": "PLM", "field": "bopRouteRef", "readDirection": "inbound", "writableByControlPlane": false},
+        "adoptedOperationRef": {"system": "PLM", "field": "operationDefRef", "readDirection": "inbound", "writableByControlPlane": false},
+        "frozenToleranceSpecs": {"system": "PLM", "field": "toleranceSpecs", "readDirection": "inbound", "writableByControlPlane": false},
+        "orderStatus": {"system": "MES", "field": "orderStatus", "readDirection": "inbound", "writableByControlPlane": true, "writeActions": ["AdoptWorkOrder"]},
+        "receivedBy": {"system": "MES", "field": "receivedBy", "readDirection": "inbound", "writableByControlPlane": true, "writeActions": ["AdoptWorkOrder"]},
+        "receivedAt": {"system": "CDM_UNS", "field": "recordedAt", "readDirection": "internal", "writableByControlPlane": true, "writeActions": ["AdoptWorkOrder"]},
+        "sourceVersion": {"system": "ERP", "field": "revision", "readDirection": "inbound", "writableByControlPlane": false}
+      },
+      "writeScope": ["orderStatus", "receivedBy", "receivedAt"],
+      "versionSemantics": {
+        "sourceVersionField": "revision",
+        "ordering": "monotonic-revision",
+        "stalePolicy": "reject",
+        "lateEventPolicy": "quarantine",
+        "conflictPolicy": "keep-authoritative-and-issue-queue"
+      }
+    },
+    "ProductSN": {
+      "authoritativeSystem": "MES",
+      "readDirection": "bidirectional",
+      "fieldSources": {
+        "productSn": {"system": "MES", "field": "productSn", "readDirection": "inbound", "writableByControlPlane": false},
+        "productCode": {"system": "ERP", "field": "productCode", "readDirection": "inbound", "writableByControlPlane": false},
+        "workOrderRef": {"system": "MES", "field": "workOrderRef", "readDirection": "inbound", "writableByControlPlane": true, "writeActions": ["ConfirmProduct"]},
+        "lifecycleState": {"system": "MES", "field": "lifecycleState", "readDirection": "bidirectional", "writableByControlPlane": true, "writeActions": ["ConfirmProduct", "RevokeQualityRelease"]},
+        "sourceVersion": {"system": "MES", "field": "revision", "readDirection": "inbound", "writableByControlPlane": false}
+      },
+      "writeScope": ["workOrderRef", "lifecycleState"],
+      "versionSemantics": {
+        "sourceVersionField": "revision",
+        "ordering": "monotonic-revision",
+        "stalePolicy": "reject",
+        "lateEventPolicy": "quarantine",
+        "conflictPolicy": "reject-and-reconcile"
+      }
+    },
+    "OperationExecution": {
+      "authoritativeSystem": "MES",
+      "readDirection": "outbound",
+      "fieldSources": {
+        "executionCode": {"system": "MES", "field": "executionCode", "readDirection": "inbound", "writableByControlPlane": false},
+        "workOrderRef": {"system": "CDM_UNS", "field": "workOrderRef", "readDirection": "internal", "writableByControlPlane": true, "writeActions": ["StartOperation"]},
+        "productSnRef": {"system": "CDM_UNS", "field": "productSnRef", "readDirection": "internal", "writableByControlPlane": true, "writeActions": ["StartOperation"]},
+        "operationDefRef": {"system": "PLM", "field": "operationDefRef", "readDirection": "inbound", "writableByControlPlane": false},
+        "roleRef": {"system": "MES", "field": "roleId", "readDirection": "inbound", "writableByControlPlane": true, "writeActions": ["StartOperation"]},
+        "workPointCode": {"system": "MES", "field": "workPointCode", "readDirection": "inbound", "writableByControlPlane": false},
+        "executionState": {"system": "MES", "field": "executionState", "readDirection": "outbound", "writableByControlPlane": true, "writeActions": ["StartOperation"]},
+        "sourceVersion": {"system": "MES", "field": "revision", "readDirection": "inbound", "writableByControlPlane": false}
+      },
+      "writeScope": ["workOrderRef", "productSnRef", "roleRef", "workPointCode", "executionState"],
+      "versionSemantics": {
+        "sourceVersionField": "revision",
+        "ordering": "monotonic-revision",
+        "stalePolicy": "reject",
+        "lateEventPolicy": "quarantine",
+        "conflictPolicy": "mesh-command-idempotent-confirm"
+      }
+    },
+    "MaterialLot": {
+      "authoritativeSystem": "WMS",
+      "readDirection": "inbound",
+      "fieldSources": {
+        "lotNumber": {"system": "WMS", "field": "lotNumber", "readDirection": "inbound", "writableByControlPlane": false},
+        "materialCode": {"system": "WMS", "field": "materialCode", "readDirection": "inbound", "writableByControlPlane": false},
+        "quantity": {"system": "WMS", "field": "quantity", "readDirection": "inbound", "writableByControlPlane": false},
+        "unitOfMeasure": {"system": "WMS", "field": "unitOfMeasure", "readDirection": "inbound", "writableByControlPlane": false},
+        "lotStatus": {"system": "WMS", "field": "lotStatus", "readDirection": "inbound", "writableByControlPlane": false},
+        "sourceVersion": {"system": "WMS", "field": "revision", "readDirection": "inbound", "writableByControlPlane": false}
+      },
+      "writeScope": [],
+      "versionSemantics": {
+        "sourceVersionField": "revision",
+        "ordering": "monotonic-revision",
+        "stalePolicy": "reject",
+        "lateEventPolicy": "quarantine",
+        "conflictPolicy": "authoritative-system-wins"
+      }
+    },
+    "InspectionRecord": {
+      "authoritativeSystem": "QMS",
+      "readDirection": "outbound",
+      "fieldSources": {
+        "inspectionType": {"system": "QMS", "field": "inspectionType", "readDirection": "outbound", "writableByControlPlane": true, "writeActions": ["RequestInspection"]},
+        "executionRef": {"system": "MES", "field": "executionRef", "readDirection": "inbound", "writableByControlPlane": true, "writeActions": ["RequestInspection"]},
+        "productSnRef": {"system": "MES", "field": "productSnRef", "readDirection": "inbound", "writableByControlPlane": true, "writeActions": ["RequestInspection"]},
+        "inspectorId": {"system": "QMS", "field": "inspectorId", "readDirection": "outbound", "writableByControlPlane": true, "writeActions": ["RequestInspection"]},
+        "inspectionResult": {"system": "QMS", "field": "inspectionResult", "readDirection": "inbound", "writableByControlPlane": false},
+        "summaryNote": {"system": "QMS", "field": "summaryNote", "readDirection": "outbound", "writableByControlPlane": true, "writeActions": ["RequestInspection"]},
+        "sourceVersion": {"system": "QMS", "field": "revision", "readDirection": "inbound", "writableByControlPlane": false}
+      },
+      "writeScope": ["inspectionType", "executionRef", "productSnRef", "inspectorId", "summaryNote"],
+      "versionSemantics": {
+        "sourceVersionField": "sourceVersion",
+        "ordering": "monotonic-source-version",
+        "stalePolicy": "reject",
+        "lateEventPolicy": "quarantine",
+        "conflictPolicy": "authoritative-ack-required"
+      }
+    },
+    "QualityGateRelease": {
+      "authoritativeSystem": "QMS",
+      "readDirection": "bidirectional",
+      "fieldSources": {
+        "gateCode": {"system": "QMS", "field": "gateCode", "readDirection": "outbound", "writableByControlPlane": true, "writeActions": ["RequestQualityRelease"]},
+        "productSnRef": {"system": "MES", "field": "productSnRef", "readDirection": "inbound", "writableByControlPlane": true, "writeActions": ["RequestQualityRelease"]},
+        "decision": {"system": "QMS", "field": "decision", "readDirection": "inbound", "writableByControlPlane": true, "writeActions": ["RevokeQualityRelease"]},
+        "approverId": {"system": "QMS", "field": "approverId", "readDirection": "outbound", "writableByControlPlane": true, "writeActions": ["RequestQualityRelease"]},
+        "evidenceRefs": {"system": "CDM_UNS", "field": "evidenceRefs", "readDirection": "internal", "writableByControlPlane": true, "writeActions": ["RequestQualityRelease"]},
+        "summaryNote": {"system": "QMS", "field": "summaryNote", "readDirection": "outbound", "writableByControlPlane": true, "writeActions": ["RevokeQualityRelease"]},
+        "sourceVersion": {"system": "QMS", "field": "revision", "readDirection": "inbound", "writableByControlPlane": false}
+      },
+      "writeScope": ["gateCode", "productSnRef", "decision", "approverId", "evidenceRefs", "summaryNote"],
+      "versionSemantics": {
+        "sourceVersionField": "sourceVersion",
+        "ordering": "monotonic-source-version",
+        "stalePolicy": "reject",
+        "lateEventPolicy": "quarantine",
+        "conflictPolicy": "revoke-supersedes-release"
+      }
+    },
+    "Nonconformance": {
+      "authoritativeSystem": "QMS",
+      "readDirection": "bidirectional",
+      "fieldSources": {
+        "ncrStatus": {"system": "QMS", "field": "ncrStatus", "readDirection": "bidirectional", "writableByControlPlane": true, "writeActions": ["DisposeNonconformance"]},
+        "disposition": {"system": "QMS", "field": "disposition", "readDirection": "bidirectional", "writableByControlPlane": true, "writeActions": ["DisposeNonconformance"]},
+        "summaryNote": {"system": "QMS", "field": "summaryNote", "readDirection": "bidirectional", "writableByControlPlane": true, "writeActions": ["DisposeNonconformance"]},
+        "sourceVersion": {"system": "QMS", "field": "revision", "readDirection": "inbound", "writableByControlPlane": false}
+      },
+      "writeScope": ["ncrStatus", "disposition", "summaryNote"],
+      "versionSemantics": {
+        "sourceVersionField": "revision",
+        "ordering": "monotonic-revision",
+        "stalePolicy": "reject",
+        "lateEventPolicy": "quarantine",
+        "conflictPolicy": "authoritative-ack-required"
+      }
+    },
+    "ProcessParameterRecord": {
+      "authoritativeSystem": "CDM_UNS",
+      "readDirection": "internal",
+      "fieldSources": {
+        "measuredValue": {"system": "CDM_UNS", "field": "measuredValue", "readDirection": "internal", "writableByControlPlane": true, "writeActions": ["RecordParameter"]},
+        "pointId": {"system": "CDM_UNS", "field": "pointId", "readDirection": "internal", "writableByControlPlane": true, "writeActions": ["RecordParameter"]},
+        "workOrderRef": {"system": "ERP", "field": "workOrderRef", "readDirection": "inbound", "writableByControlPlane": false},
+        "executionRef": {"system": "MES", "field": "executionRef", "readDirection": "inbound", "writableByControlPlane": false},
+        "sourceVersion": {"system": "CDM_UNS", "field": "revision", "readDirection": "internal", "writableByControlPlane": false}
+      },
+      "writeScope": ["measuredValue", "pointId", "workPointCode", "standardRef", "engineeringUnit"],
+      "versionSemantics": {
+        "sourceVersionField": "revision",
+        "ordering": "append-only-occurred-at",
+        "stalePolicy": "reject-late-arrival-as-current",
+        "lateEventPolicy": "quarantine",
+        "conflictPolicy": "append-only-no-overwrite"
+      }
+    },
+    "BOPRoute": {
+      "authoritativeSystem": "PLM",
+      "readDirection": "inbound",
+      "fieldSources": {
+        "routeCode": {"system": "PLM", "field": "routeId", "readDirection": "inbound", "writableByControlPlane": false},
+        "productCode": {"system": "PLM", "field": "productCode", "readDirection": "inbound", "writableByControlPlane": false},
+        "operations": {"system": "PLM", "field": "operations", "readDirection": "inbound", "writableByControlPlane": false},
+        "workPoints": {"system": "PLM", "field": "workPoints", "readDirection": "inbound", "writableByControlPlane": false},
+        "sourceVersion": {"system": "PLM", "field": "revision", "readDirection": "inbound", "writableByControlPlane": false}
+      },
+      "writeScope": [],
+      "versionSemantics": {
+        "sourceVersionField": "sourceVersion",
+        "ordering": "monotonic-revision",
+        "stalePolicy": "reject",
+        "lateEventPolicy": "quarantine",
+        "conflictPolicy": "authoritative-system-wins"
+      }
+    },
+    "OperationDefinition": {
+      "authoritativeSystem": "PLM",
+      "readDirection": "inbound",
+      "fieldSources": {
+        "operationCode": {"system": "PLM", "field": "operationCode", "readDirection": "inbound", "writableByControlPlane": false},
+        "displayName": {"system": "PLM", "field": "displayName", "readDirection": "inbound", "writableByControlPlane": false},
+        "workPointCode": {"system": "PLM", "field": "workPointCode", "readDirection": "inbound", "writableByControlPlane": false},
+        "requiredRoleId": {"system": "PLM", "field": "requiredRoleId", "readDirection": "inbound", "writableByControlPlane": false},
+        "sourceVersion": {"system": "PLM", "field": "revision", "readDirection": "inbound", "writableByControlPlane": false}
+      },
+      "writeScope": [],
+      "versionSemantics": {
+        "sourceVersionField": "sourceVersion",
+        "ordering": "monotonic-revision",
+        "stalePolicy": "reject",
+        "lateEventPolicy": "quarantine",
+        "conflictPolicy": "authoritative-system-wins"
+      }
+    }
+  },
+  "actionAuthorities": {
+    "AdoptWorkOrder": {"authoritativeSystem": "MES", "allowedRoles": ["operator", "team-lead"], "targetObjects": ["WorkOrder"], "writeScope": ["orderStatus", "receivedBy", "receivedAt"], "confirmation": "sync-response"},
+    "ConfirmProduct": {"authoritativeSystem": "MES", "allowedRoles": ["operator", "team-lead"], "targetObjects": ["ProductSN"], "writeScope": ["workOrderRef", "lifecycleState"], "confirmation": "sync-response"},
+    "StartOperation": {"authoritativeSystem": "MES", "allowedRoles": ["operator", "team-lead"], "targetObjects": ["OperationExecution"], "writeScope": ["workOrderRef", "productSnRef", "roleRef", "workPointCode", "executionState"], "confirmation": "sync-response"},
+    "ConsumeMaterial": {"authoritativeSystem": "WMS", "allowedRoles": ["operator", "team-lead"], "targetObjects": ["MaterialLot", "ProductSN"], "writeScope": ["materialConsumption"], "confirmation": "sync-response"},
+    "RecordParameter": {"authoritativeSystem": "CDM_UNS", "allowedRoles": ["equipment-engineer"], "targetObjects": ["ProcessParameterRecord"], "writeScope": ["measuredValue", "pointId", "workPointCode", "standardRef", "engineeringUnit"], "confirmation": "local-ledger"},
+    "RequestInspection": {"authoritativeSystem": "QMS", "allowedRoles": ["quality-engineer"], "targetObjects": ["InspectionRecord"], "writeScope": ["inspectionType", "executionRef", "productSnRef", "inspectorId", "summaryNote"], "confirmation": "async-event"},
+    "RequestQualityRelease": {"authoritativeSystem": "QMS", "allowedRoles": ["quality-engineer"], "targetObjects": ["QualityGateRelease"], "writeScope": ["gateCode", "productSnRef", "decision", "approverId", "evidenceRefs"], "confirmation": "sync-response"},
+    "ApproveQualityRelease": {"authoritativeSystem": "QMS", "allowedRoles": ["quality-engineer"], "targetObjects": ["QualityGateRelease"], "writeScope": ["decision", "approverId"], "confirmation": "sync-response"},
+    "RevokeQualityRelease": {"authoritativeSystem": "QMS", "allowedRoles": ["quality-engineer"], "targetObjects": ["QualityGateRelease", "ProductSN"], "writeScope": ["decision", "summaryNote", "lifecycleState"], "confirmation": "sync-response"},
+    "DisposeNonconformance": {"authoritativeSystem": "QMS", "allowedRoles": ["quality-engineer"], "targetObjects": ["Nonconformance"], "writeScope": ["ncrStatus", "disposition", "summaryNote"], "confirmation": "sync-response"},
+    "CreateNonconformance": {"authoritativeSystem": "QMS", "allowedRoles": ["quality-engineer"], "targetObjects": ["Nonconformance"], "writeScope": ["ncrStatus", "triggerRef"], "confirmation": "sync-response"},
+    "ApproveChangeRequest": {"authoritativeSystem": "CDM_UNS", "allowedRoles": ["governance-approver"], "targetObjects": ["ChangeRequest"], "writeScope": ["status", "approvedBy", "approvedAt", "effectiveFrom"], "confirmation": "local-ledger"},
+    "ApplyChangeRequest": {"authoritativeSystem": "CDM_UNS", "allowedRoles": ["governance-approver"], "targetObjects": ["ChangeRequest", "SiteConfiguration"], "writeScope": ["status", "appliedAt"], "confirmation": "local-ledger"},
+    "RollbackChangeRequest": {"authoritativeSystem": "CDM_UNS", "allowedRoles": ["governance-approver"], "targetObjects": ["ChangeRequest", "SiteConfiguration"], "writeScope": ["status", "rollbackBackup", "rolledBackAt", "rolledBackBy"], "confirmation": "local-ledger"}
+  },
+  "versionSemantics": {
+    "defaultSourceVersionField": "sourceVersion",
+    "defaultOrdering": "monotonic-revision",
+    "defaultStalePolicy": "reject",
+    "defaultLateEventPolicy": "quarantine",
+    "defaultConflictPolicy": "reject-and-reconcile",
+    "sourceVersionRequiredForExternalWrites": true,
+    "historyRule": "源系统后续修订仅生成新修订，不得静默改写已发生产品履历"
+  },
+  "simulator": {
+    "sourceMarker": "simulated",
+    "dataOrigin": "simulation",
+    "authorityStatus": "candidate_not_approved",
+    "publisherIdPattern": "simulator_{system}",
+    "overrides": {
+      "environment": "test",
+      "systems": {"ERP": "simulator", "MES": "simulator", "PLM": "simulator", "QMS": "simulator", "WMS": "simulator"},
+      "note": "仅用于模拟契约测试与演示环境；切换到客户测试环境时必须移除 override 并改用真实系统连接配置。"
+    }
+  }
+}
