@@ -13,6 +13,19 @@
     MAPPING_VALIDATION: '映射字段校验未通过',
     MAPPING_EXECUTE: '映射转换未通过',
     CANDIDATE_PROMOTE: '候选提升被拒绝',
+    ASSEMBLY_COMPUTED_READONLY: '自动计算字段只读拦截',
+    ASSEMBLY_AUTHORITY: '字段权威范围拦截',
+    ASSEMBLY_GROUP_INCOMPLETE: '字段组必填内容不完整',
+    ASSEMBLY_CONFLICT_LOCK: '对象存在待裁决冲突',
+    ASSEMBLY_TERMINAL_STATE: '终态对象禁止改版',
+    ASSEMBLY_VERSION_FORMAT: '来源版本格式不符合要求',
+    ASSEMBLY_STALE_VERSION: '来源版本过旧被拦截',
+    ASSEMBLY_CONTENT_CONFLICT: '同版本内容冲突已隔离',
+    ASSEMBLY_ORIGIN_MIX: '生产与仿真数据混拼被拦截',
+    ASSEMBLY_BASELINE_CONFLICT: '与既有正式对象不一致',
+    ASSEMBLY_PROMOTION_VALIDATION: '正式修订落库校验未通过',
+    ASSEMBLY_COMPUTED_EVAL: '自动计算字段求值失败',
+    ASSEMBLY_RESOLVE_CONFLICT: '冲突裁决未完成',
   };
   const QUARANTINE_STATUS_LABELS = { OPEN: '待处理', RESOLVED: '已处理', CLOSED: '已关闭' };
   const DATASET_IDENTITY_LABELS = { ACCEPTED: '已接收', DUPLICATE: '重复已拦截', REJECTED: '已拒绝', CONFLICT: '冲突已隔离' };
@@ -40,6 +53,17 @@
     datasets: [],
     mappings: [],
     candidates: [],
+    assemblies: [],
+    selectedAssemblyKey: '',
+    selectedAssemblyDetail: null,
+    assemblyDetailError: null,
+    assemblyReason: '',
+    assemblyResolveKey: '',
+    assemblyBusy: false,
+    assemblyActionError: null,
+    assemblyActionMessage: '',
+    candidateActionMessage: '',
+    candidateQuarantineId: '',
     quarantine: [],
     batches: [],
     analysis: null,
@@ -178,6 +202,36 @@
 
   function datasetIdentityLabel(value) {
     return DATASET_IDENTITY_LABELS[String(value || '').toUpperCase()] || '已接收';
+  }
+
+  function assemblyGroupReady(assembly, groupId) {
+    const present = Array.isArray(assembly && assembly.presentGroups) ? assembly.presentGroups : [];
+    return present.includes(groupId);
+  }
+
+  function assemblyValueText(value) {
+    if (value == null || value === '') return '—';
+    if (Array.isArray(value)) return `共 ${value.length} 项`;
+    if (typeof value === 'object') return '业务对象（见技术详情）';
+    if (typeof value === 'boolean') return value ? '是' : '否';
+    return String(value);
+  }
+
+  function assemblyFieldValue(detail, fieldName) {
+    const prov = detail && detail.latestProvenance ? detail.latestProvenance : null;
+    const computed = (detail && detail.latestComputedFields) || {};
+    if (Object.prototype.hasOwnProperty.call(computed, fieldName)) return computed[fieldName];
+    const contributions = Array.isArray(detail && detail.contributions) ? detail.contributions : [];
+    for (const item of contributions) {
+      if (item.status !== 'ACTIVE') continue;
+      const fields = item.fields && typeof item.fields === 'object' ? item.fields : {};
+      if (Object.prototype.hasOwnProperty.call(fields, fieldName)) return fields[fieldName];
+    }
+    if (prov && prov.fieldProvenance && prov.fieldProvenance[fieldName]) {
+      const source = prov.fieldProvenance[fieldName];
+      return source.sourceValue != null ? source.sourceValue : '以正式修订为准';
+    }
+    return '以正式修订为准';
   }
 
   function validationSummaryHtml(validation, fallbackError = null) {
@@ -900,7 +954,10 @@
     if (state.candidateError) return `<div class="card">${UI.errorBox(state.candidateError)}</div>`;
     const candidate = state.selectedCandidate;
     if (!candidate) return '';
-    const canPromote = String(candidate.status || '').toUpperCase() === 'READ_ONLY_CANDIDATE' || !candidate.promotedAt;
+    const canPromote = String(candidate.status || '').toUpperCase() === 'READ_ONLY_CANDIDATE';
+    const quarantineNotice = state.candidateQuarantineId
+      ? `<div class="kv-box danger-box" style="margin-top:8px;"><strong>本次数据已进入隔离区：</strong>隔离编号 <code>${esc(state.candidateQuarantineId)}</code>。系统没有覆盖已生效数据，请由治理审批人在「多源拼装进度与血缘」中裁决。</div>`
+      : '';
     return `<div class="card" id="candidateDetailCard">
       <div class="card-head">
         <h3>只读候选详情 <span class="tech-only"><code>${esc(candidate.candidateId || '')}</code></span></h3>
@@ -915,14 +972,132 @@
         <div><strong>数据来源：</strong>${esc(dataOriginLabel(candidate.dataOrigin))} · <strong>权威状态：</strong>${esc(zhAuthority(candidate.authorityStatus || 'candidate_not_approved'))}</div>
         <div><strong>生成时间：</strong>${esc(UI.fmtTime(candidate.createdAt))}${candidate.promotedAt ? ` · 提升时间：${esc(UI.fmtTime(candidate.promotedAt))}（${esc(candidate.promotedBy || '-')}）` : ''}</div>
       </div>
-      <div class="hint" style="margin-top:8px;">候选对象处于只读状态，不能直接进入正式事实。提升时会校验权威归属矩阵，冲突会被拒绝并保留原候选状态。</div>
+      <div class="hint" style="margin-top:8px;">候选对象处于只读状态，不能直接进入正式事实。提升时会校验权威归属矩阵与字段组归属，冲突会被隔离并保留原候选状态。</div>
+      ${state.candidateActionMessage ? `<div class="kv-box ok-box" style="margin-top:8px;">${esc(state.candidateActionMessage)}</div>` : ''}
+      ${quarantineNotice}
       ${candidate.validation && candidate.validation.passed === false ? `<div class="kv-box danger-box" style="margin-top:8px;"><strong>候选校验存在问题：</strong>${esc((candidate.validation.errors || []).map((e) => e.message).join('；') || '请查看技术明细')}</div>` : ''}
       ${state.candidateBusy ? `<div class="hint" style="margin-top:8px;">正在处理候选操作…</div>` : ''}
       <div class="actions-inline" style="margin-top:10px;">
-        ${canPromote ? `<button type="button" class="btn primary" id="btnCandidatePromote" data-candidate-id="${esc(candidate.candidateId)}" ${state.candidateBusy ? 'disabled' : ''}>转为正式对象</button>` : `<span class="hint">该候选已完成提升或不再处于可提升状态。</span>`}
+        ${canPromote ? `<button type="button" class="btn primary" id="btnCandidatePromote" data-candidate-id="${esc(candidate.candidateId)}" ${state.candidateBusy ? 'disabled' : ''}>提升为正式对象 / 送入拼装</button>` : `<span class="hint">该候选已完成提升或不再处于可提升状态。</span>`}
       </div>
       ${UI.tech('查看候选对象原始数据与校验明细', UI.techJson('候选详情', candidate))}
     </div>`;
+  }
+
+  function renderAssemblyDetail() {
+    if (state.assemblyDetailError) return `<div class="card">${UI.errorBox(state.assemblyDetailError)}</div>`;
+    const detail = state.selectedAssemblyDetail;
+    if (!detail) return '';
+    const assembly = detail.assembly || {};
+    const prov = detail.latestProvenance || null;
+    const fieldProv = (prov && prov.fieldProvenance) || {};
+    const computedProv = (prov && prov.computedProvenance) || {};
+    const computedFields = detail.latestComputedFields || {};
+    const rows = [];
+    Object.entries(fieldProv).forEach(([field, meta]) => {
+      if (Object.prototype.hasOwnProperty.call(computedFields, field)) return;
+      const source = meta && meta.originMode ? zhAssemblyOriginMode(meta.originMode) : '来源待确认';
+      rows.push(`<tr>
+        <td><strong>${esc(zhAssemblyField(field))}</strong><div class="tech-only"><code>${esc(field)}</code></div></td>
+        <td>${esc(assemblyValueText(assemblyFieldValue(detail, field)))}</td>
+        <td>${esc(source)}</td>
+        <td>${esc((meta && meta.sourceVersion) || '—')}</td>
+        <td>${esc(UI.fmtTime(meta && (meta.recordedAt || meta.observedAt)))}</td>
+      </tr>`);
+    });
+    Object.entries(computedFields).forEach(([field, value]) => {
+      const cmeta = computedProv[field] || {};
+      rows.push(`<tr>
+        <td><strong>${esc(zhAssemblyField(field))}</strong><div class="tech-only"><code>${esc(field)}</code></div></td>
+        <td>${esc(assemblyValueText(value))}</td>
+        <td>${esc(zhAssemblyOriginMode('ASSEMBLY_COMPUTED'))}</td>
+        <td>${esc(cmeta.formulaVersion || '—')}</td>
+        <td>${esc(UI.fmtTime(prov && prov.recordedAt))}</td>
+      </tr>`);
+    });
+    const fieldTable = rows.length ? `<div class="table-wrap"><table class="data-table">
+      <thead><tr><th>字段中文名</th><th>当前值</th><th>权威来源或计算依据</th><th>来源版本</th><th>更新时间</th></tr></thead>
+      <tbody>${rows.join('')}</tbody>
+    </table></div>` : `<div class="hint">当前修订尚未生成逐字段血缘，待拼齐生成正式修订后展示。</div>`;
+
+    let conflictCard = '';
+    if (String(assembly.status || '').toUpperCase() === 'CONFLICTED') {
+      const conflictContribution = (Array.isArray(detail.contributions) ? detail.contributions : [])
+        .find((item) => item.status === 'CONFLICTED') || {};
+      const originBlocked = assembly.conflictReason === 'E_ASSEMBLY_ORIGIN_MIX_FORBIDDEN';
+      conflictCard = `<div class="kv-box danger-box" style="margin:10px 0;">
+        <div><strong>存在冲突待裁决：</strong>${esc(zhAssemblyError(assembly.conflictReason))}</div>
+        <div style="margin-top:8px;"><strong>什么时候触发</strong></div>
+        <div>同一对象收到与已生效版本不一致的内容，或首次拼装值与既有正式对象不一致时触发；生产数据与仿真演示数据混拼属于不可放行红线。</div>
+        <div style="margin-top:6px;"><strong>系统会做什么</strong></div>
+        <div>系统隔离本次冲突片段并锁定该对象，不会覆盖已生效的正式数据，所有裁决都会写入审计。</div>
+        <div style="margin-top:6px;"><strong>现场怎么处理</strong></div>
+        <div>请治理审批人在下方选择「保留现有有效版本」或填写理由后「确认以本次片段生成新修订」；来源混拼红线只能保留现有版本。</div>
+        <div style="margin-top:8px;">
+          <label for="assemblyResolveReason"><strong>裁决理由：</strong></label>
+          <input type="text" id="assemblyResolveReason" value="${esc(state.assemblyReason)}" placeholder="确认以本次片段生成新修订时必填" style="min-width:280px;" ${state.assemblyBusy ? 'disabled' : ''}>
+        </div>
+        ${originBlocked ? `<div class="hint" style="margin-top:6px;color:var(--danger-text);">当前冲突为生产数据与仿真演示数据混拼，禁止确认生成新修订。</div>` : ''}
+        <div class="actions-inline" style="margin-top:10px;">
+          <button type="button" class="btn primary" data-assembly-resolve="KEEP_CURRENT_ACTIVE" data-assembly-kind="${esc(assembly.targetKind)}" data-assembly-id="${esc(assembly.targetId)}" data-contribution-id="${esc(conflictContribution.contributionId || '')}" ${state.assemblyBusy ? 'disabled' : ''}>保留现有有效版本（驳回本次冲突片段）</button>
+          <button type="button" class="btn secondary" data-assembly-resolve="ACCEPT_INCOMING_AS_NEXT_REVISION" data-assembly-kind="${esc(assembly.targetKind)}" data-assembly-id="${esc(assembly.targetId)}" data-contribution-id="${esc(conflictContribution.contributionId || '')}" ${state.assemblyBusy || originBlocked ? 'disabled' : ''}>确认以本次片段生成新修订（须填写裁决理由）</button>
+        </div>
+      </div>`;
+    }
+    const groupMap = (typeof I18N_ZH !== 'undefined' && I18N_ZH.assemblyGroup)
+      ? I18N_ZH.assemblyGroup
+      : { erp_plan: 'ERP 工单计划信息', plm_process: 'PLM 工艺路线与冻结公差', mes_execution: '生产执行状态（现场受控动作）' };
+    const groupChips = Object.keys(groupMap)
+      .map((gid) => `<span class="badge ${assemblyGroupReady(assembly, gid) ? 'ok' : 'warn'}">${esc(zhAssemblyGroup(gid))}：${assemblyGroupReady(assembly, gid) ? '已就绪' : '待到达'}</span>`)
+      .join(' ');
+    return `<div class="card" id="assemblyDetailCard">
+      <div class="card-head">
+        <h3>拼装血缘详情 · ${esc(assembly.targetId || '-')}</h3>
+        <div class="actions-inline">
+          ${UI.badge(zhAssemblyStatus(assembly.status), UI.statusTone(assembly.status))}
+          <button type="button" class="btn secondary sm" id="btnAssemblyClose">收起</button>
+        </div>
+      </div>
+      <div class="kv-box">
+        <div><strong>目标对象：</strong>${esc(objectKindLabel(assembly.targetKind))} · <strong>业务标识：</strong>${esc(assembly.targetId || '-')}</div>
+        <div><strong>拼装方式：</strong>多源字段互斥拼装 · <strong>最新正式修订：</strong>${esc(assembly.lastPromotedRevision || '尚未生成')}</div>
+        <div class="chip-row" style="margin-top:6px;">${groupChips}</div>
+      </div>
+      ${state.assemblyActionError ? `<div style="margin-top:8px;">${UI.errorBox(state.assemblyActionError)}</div>` : ''}
+      ${state.assemblyActionMessage ? `<div class="kv-box ok-box" style="margin-top:8px;">${esc(state.assemblyActionMessage)}</div>` : ''}
+      ${conflictCard}
+      <div style="margin-top:10px;">${fieldTable}</div>
+      ${UI.tech('查看技术契约（规范字段 / 接口路由 / 错误码 / 代码位置）', UI.techJson('拼装详情与技术血缘', detail))}
+    </div>`;
+  }
+
+  function renderAssemblyPanel() {
+    const assemblies = state.assemblies || [];
+    const rows = assemblies.length ? `<div class="table-wrap"><table class="data-table">
+      <thead><tr><th>目标对象 / 业务标识</th><th>拼装状态</th><th>字段组就绪情况</th><th>最新正式修订</th><th>操作</th></tr></thead>
+      <tbody>${assemblies.map((assembly) => {
+        const present = Array.isArray(assembly.presentGroups) ? assembly.presentGroups : [];
+        const missing = Array.isArray(assembly.missingRequiredGroups) ? assembly.missingRequiredGroups : [];
+        const groupIds = Array.from(new Set([...present, ...missing]));
+        const chips = groupIds.length
+          ? groupIds.map((gid) => `<span class="badge ${present.includes(gid) ? 'ok' : 'warn'}">${esc(zhAssemblyGroup(gid))}：${present.includes(gid) ? '已就绪' : '待到达'}</span>`).join(' ')
+          : '<span class="hint">尚未收到字段组</span>';
+        const key = `${assembly.targetKind}:${assembly.targetId}`;
+        return `<tr class="${state.selectedAssemblyKey === key ? 'row-selected' : ''}">
+          <td><strong>${esc(assembly.targetId || '-')}</strong><div class="hint">${esc(objectKindLabel(assembly.targetKind))}</div></td>
+          <td>${UI.badge(zhAssemblyStatus(assembly.status), UI.statusTone(assembly.status))}</td>
+          <td><div class="chip-row">${chips}</div></td>
+          <td>${esc(assembly.lastPromotedRevision || '尚未生成')}</td>
+          <td><button type="button" class="btn secondary sm" data-assembly-detail="${esc(key)}" data-assembly-kind="${esc(assembly.targetKind)}" data-assembly-id="${esc(assembly.targetId)}">查看血缘与冲突</button></td>
+        </tr>`;
+      }).join('')}</tbody>
+    </table></div>` : UI.empty('暂无跨系统拼装对象', '当来源系统分批推送同一业务对象的不同字段组时，拼装进度会显示在这里。');
+    return `<div class="card">
+      <div class="card-head"><h3>多源拼装进度与血缘</h3><div class="actions-inline"><span class="hint">跨系统字段分组拼齐后生成正式修订</span><span class="hint">共 ${assemblies.length} 条</span></div></div>
+      ${integrationErrorBox('assemblies')}
+      ${rows}
+    </div>
+    ${renderAssemblyDetail()}`;
   }
 
   function renderCandidatesTab() {
@@ -958,6 +1133,7 @@
       ${candidateRows}
     </div>
     ${renderCandidateDetail()}
+    ${renderAssemblyPanel()}
     <div class="card">
       <div class="card-head"><h3>隔离区记录</h3><span class="hint">共 ${quarantine.length} 条</span></div>
       ${quarantineRows}
@@ -1039,9 +1215,10 @@
         const data = await apiJson('/api/v1/integrations/mappings');
         state.mappings = Array.isArray(data.items) ? data.items : [];
       } else if (section === 'candidates') {
-        const [candResult, quarResult] = await Promise.allSettled([
+        const [candResult, quarResult, assemblyResult] = await Promise.allSettled([
           apiJson('/api/v1/integrations/candidates'),
           apiJson('/api/v1/integrations/quarantine'),
+          apiJson('/api/v1/integrations/assemblies'),
         ]);
         if (candResult.status === 'fulfilled') {
           state.candidates = Array.isArray(candResult.value.items) ? candResult.value.items : [];
@@ -1050,6 +1227,8 @@
         }
         state.quarantine = quarResult.status === 'fulfilled' && Array.isArray(quarResult.value.items) ? quarResult.value.items : [];
         if (quarResult.status === 'rejected') errors.quarantine = quarResult.reason;
+        state.assemblies = assemblyResult.status === 'fulfilled' && Array.isArray(assemblyResult.value.items) ? assemblyResult.value.items : [];
+        if (assemblyResult.status === 'rejected') errors.assemblies = assemblyResult.reason;
       } else if (section === 'analysis') {
         const data = await apiJson('/api/v1/integrations/instant-analysis');
         state.analysis = data;
@@ -1513,6 +1692,8 @@
     if (!candidateId) return;
     state.selectedCandidateId = candidateId;
     state.candidateError = null;
+    state.candidateActionMessage = '';
+    state.candidateQuarantineId = '';
     try {
       state.selectedCandidate = await apiJson(`/api/v1/integrations/candidates/${encodeURIComponent(candidateId)}`);
     } catch (err) {
@@ -1522,11 +1703,95 @@
     renderIntegrations();
   }
 
+  function promoteOutcomeMessage(result) {
+    const outcome = String((result && result.outcome) || '').toUpperCase();
+    const missing = Array.isArray(result && result.assembly && result.assembly.missingRequiredGroups)
+      ? result.assembly.missingRequiredGroups
+      : [];
+    if (outcome === 'STAGED_INCOMPLETE') {
+      const missingText = missing.length ? `（缺少：${missing.map((gid) => zhAssemblyGroup(gid)).join('、')}）` : '';
+      return `已送入拼装区，当前等待缺失来源补齐${missingText}`;
+    }
+    if (outcome === 'BASELINE_ADOPTED') return '已与现有正式对象对齐并完成基线接管（未新增空修订）';
+    if (outcome === 'IDEMPOTENT_REPLAY') return '内容与当前生效版本一致，已幂等忽略';
+    if (outcome === 'PROMOTED') return '已拼齐并生成正式修订';
+    return zhAssemblyOutcome(outcome || 'PROMOTED');
+  }
+
+  async function loadAssemblyDetail(targetKind, targetId) {
+    if (!targetKind || !targetId) return;
+    state.selectedAssemblyKey = `${targetKind}:${targetId}`;
+    state.assemblyDetailError = null;
+    state.assemblyActionError = null;
+    state.assemblyActionMessage = '';
+    state.assemblyReason = '';
+    state.assemblyResolveKey = `assembly-resolve-${targetKind}-${targetId}-${Date.now()}`;
+    try {
+      state.selectedAssemblyDetail = await apiJson(
+        `/api/v1/integrations/assemblies/${encodeURIComponent(targetKind)}/${encodeURIComponent(targetId)}`
+      );
+    } catch (err) {
+      state.selectedAssemblyDetail = null;
+      state.assemblyDetailError = err;
+    }
+    renderIntegrations();
+  }
+
+  async function resolveAssemblyConflict(targetKind, targetId, decision, contributionId) {
+    if (!targetKind || !targetId || !decision) return;
+    const reason = String(state.assemblyReason || '').trim();
+    if (decision === 'ACCEPT_INCOMING_AS_NEXT_REVISION' && !reason) {
+      state.assemblyActionError = new Error('确认以本次片段生成新修订时，必须填写裁决理由。');
+      state.assemblyActionMessage = '';
+      renderIntegrations();
+      return;
+    }
+    state.assemblyBusy = true;
+    state.assemblyActionError = null;
+    state.assemblyActionMessage = '';
+    renderIntegrations();
+    try {
+      const result = await apiJson(
+        `/api/v1/integrations/assemblies/${encodeURIComponent(targetKind)}/${encodeURIComponent(targetId)}/resolve-conflict`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(actorPayload({
+            decision,
+            contributionId: contributionId || undefined,
+            reason: reason || (decision === 'KEEP_CURRENT_ACTIVE' ? '保留当前有效版本' : ''),
+            idempotencyKey: state.assemblyResolveKey || `assembly-resolve-${Date.now()}`,
+          })),
+        }
+      );
+      state.assemblyActionMessage = zhAssemblyOutcome(result.outcome || decision);
+      const successMessage = state.assemblyActionMessage;
+      state.assemblyReason = '';
+      state.assemblyResolveKey = `assembly-resolve-${targetKind}-${targetId}-${Date.now()}`;
+      window.showToast?.(successMessage);
+      state.assemblyBusy = false;
+      await Promise.allSettled([
+        loadAssemblyDetail(targetKind, targetId),
+        loadIntegrationSection('candidates'),
+        loadIntegrationSection('analysis'),
+      ]);
+      state.assemblyActionMessage = successMessage;
+      renderIntegrations();
+    } catch (err) {
+      state.assemblyBusy = false;
+      state.assemblyActionError = err;
+      window.showToast?.(`冲突裁决未完成：${zhAssemblyError(err && err.errorCode) || err.message}`, true);
+      renderIntegrations();
+    }
+  }
+
   async function promoteCandidate(candidateId) {
     if (!candidateId) return;
-    if (!window.confirm('确认将该只读候选转为正式对象？系统将校验权威归属矩阵，冲突时会被拒绝。')) return;
+    if (!window.confirm('确认将该只读候选提升为正式对象或送入多源拼装区？系统将校验权威归属矩阵与字段组归属，冲突时不会覆盖已生效数据。')) return;
     state.candidateBusy = true;
     state.candidateError = null;
+    state.candidateActionMessage = '';
+    state.candidateQuarantineId = '';
     state.actionError = null;
     state.actionMessage = '';
     renderIntegrations();
@@ -1536,16 +1801,26 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(actorPayload({})),
       });
-      state.selectedCandidate = result.candidate || { ...(state.selectedCandidate || {}), status: 'PROMOTED' };
-      state.actionMessage = '只读候选已转为正式对象并记录审计。';
-      window.showToast?.(state.actionMessage);
+      const outcome = String(result.outcome || '').toUpperCase();
+      state.selectedCandidate = result.candidate || { ...(state.selectedCandidate || {}), status: outcome === 'PROMOTED' ? 'PROMOTED' : 'STAGED_IN_ASSEMBLY' };
+      state.candidateActionMessage = promoteOutcomeMessage(result);
+      state.actionMessage = state.candidateActionMessage;
+      window.showToast?.(state.candidateActionMessage);
       state.candidateBusy = false;
       await Promise.allSettled([loadIntegrationSection('candidates'), loadIntegrationSection('analysis')]);
+      if (result.assembly && result.assembly.targetKind && result.assembly.targetId) {
+        state.selectedAssemblyKey = `${result.assembly.targetKind}:${result.assembly.targetId}`;
+      }
       renderIntegrations();
     } catch (err) {
       state.candidateBusy = false;
       state.candidateError = err;
-      window.showToast?.(`候选提升未完成：${err.message}`, true);
+      const quarantineId = err && err.body && err.body.quarantineId ? err.body.quarantineId : '';
+      state.candidateQuarantineId = quarantineId;
+      state.candidateActionMessage = '';
+      state.actionMessage = '';
+      const friendly = zhAssemblyError(err && err.errorCode) || err.message;
+      window.showToast?.(`候选提升未完成：${friendly}`, true);
       renderIntegrations();
     }
   }
@@ -1661,7 +1936,27 @@
         return;
       }
       const promoteBtn = event.target.closest('#btnCandidatePromote');
-      if (promoteBtn) { promoteCandidate(promoteBtn.dataset.candidateId); }
+      if (promoteBtn) { promoteCandidate(promoteBtn.dataset.candidateId); return; }
+      const assemblyBtn = event.target.closest('[data-assembly-detail]');
+      if (assemblyBtn) { loadAssemblyDetail(assemblyBtn.dataset.assemblyKind, assemblyBtn.dataset.assemblyId); return; }
+      if (event.target.closest('#btnAssemblyClose')) {
+        state.selectedAssemblyKey = '';
+        state.selectedAssemblyDetail = null;
+        state.assemblyDetailError = null;
+        state.assemblyActionError = null;
+        state.assemblyActionMessage = '';
+        renderIntegrations();
+        return;
+      }
+      const resolveBtn = event.target.closest('[data-assembly-resolve]');
+      if (resolveBtn) {
+        resolveAssemblyConflict(
+          resolveBtn.dataset.assemblyKind,
+          resolveBtn.dataset.assemblyId,
+          resolveBtn.dataset.assemblyResolve,
+          resolveBtn.dataset.contributionId || ''
+        );
+      }
     });
     root.addEventListener('input', (event) => {
       const target = event.target;
@@ -1690,6 +1985,8 @@
         else if (target.name === 'response') state.callReconcileResponse = target.value;
       } else if (target.id === 'mappingExecVersion') {
         state.mappingExecuteForm.mappingVersion = target.value;
+      } else if (target.id === 'assemblyResolveReason') {
+        state.assemblyReason = target.value;
       }
     });
     root.addEventListener('change', (event) => {

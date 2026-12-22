@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from control_plane.assembly import AssemblyEngine, AssemblyPromoteError
+from control_plane.authorization import authorize_action
 from core.errors import (
     E_ASSEMBLY_COMPUTED_CYCLE_DETECTED,
     E_ASSEMBLY_COMPUTED_FIELD_READONLY,
@@ -3125,8 +3126,15 @@ class IntegrationService:
         actor: str = "data-steward",
         action: str | None = None,
         assembly_extra_fields: dict[str, Any] | None = None,
+        role: str | None = None,
+        enforce_authorization: bool = False,
     ) -> dict[str, Any]:
         """将只读候选按权威矩阵校验后提升为经校验的正式对象。"""
+        if enforce_authorization:
+            auth_report = authorize_action(role, "PromoteIntegrationCandidate", actor=actor)
+            if not auth_report.passed:
+                detail = auth_report.issues[0].message if auth_report.issues else "未授权提升集成候选"
+                raise PermissionError(f"E_AUTH_ROLE_FORBIDDEN: {detail}")
         # v0.6：多源互斥字段对象走受控拼装引擎（暂存/拼齐晋升/基线接管/内容与来源冲突隔离）。
         pre_row = self.ledger.conn.execute(
             "SELECT * FROM integration_candidates WHERE candidate_id = ?", (candidate_id,)
@@ -3372,6 +3380,28 @@ class IntegrationService:
         with self.ledger.conn:
             return AssemblyEngine(self).get_revision_provenance(target_kind, target_id, revision)
 
+    def resolve_assembly_conflict(
+        self,
+        target_kind: str,
+        target_id: str,
+        *,
+        decision: str,
+        contribution_id: str | None = None,
+        reason: str = "",
+        actor: str = "governance-approver",
+        idempotency_key: str | None = None,
+    ) -> dict[str, Any]:
+        """人工裁决拼装冲突：保留当前生效 or 接受新值作为下一正式修订。"""
+        return AssemblyEngine(self).resolve_conflict(
+            target_kind,
+            target_id,
+            decision=decision,
+            contribution_id=contribution_id,
+            reason=reason,
+            actor=actor,
+        )
+
+    
     # ------------------------------------------------------------------
     # 接入即分析（只读候选；非完整 Ontology 分析）
     # ------------------------------------------------------------------

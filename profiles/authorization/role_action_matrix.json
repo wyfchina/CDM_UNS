@@ -20,11 +20,11 @@
     },
     "governance-approver": {
       "displayName": "治理审批人",
-      "actions": ["ApproveChangeRequest", "ApplyChangeRequest", "RollbackChangeRequest", "ApplySourceRevision"]
+      "actions": ["ApproveChangeRequest", "ApplyChangeRequest", "RollbackChangeRequest", "ApplySourceRevision", "PromoteIntegrationCandidate", "ResolveAssemblyConflict"]
     },
     "platform-admin": {
       "displayName": "平台管理员",
-      "actions": ["ManageCredentials", "ViewSecurity", "ManageDeployment", "ViewDeployment", "BackupLedger", "RestoreLedger", "RunClosedLoop", "ResumeClosedLoop", "IngestAsyncEvent", "ApplySourceRevision"]
+      "actions": ["ManageCredentials", "ViewSecurity", "ManageDeployment", "ViewDeployment", "BackupLedger", "RestoreLedger", "RunClosedLoop", "ResumeClosedLoop", "IngestAsyncEvent", "ApplySourceRevision", "PromoteIntegrationCandidate", "ResolveAssemblyConflict"]
     },
     "auditor": {
       "displayName": "只读审计",

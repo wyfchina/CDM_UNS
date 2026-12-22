@@ -43,6 +43,8 @@
     ApplyChangeRequest: '应用变更单',
     RollbackChangeRequest: '回滚已生效变更',
     ApplySourceRevision: '应用来源修订',
+    PromoteIntegrationCandidate: '确认外部候选转为正式对象',
+    ResolveAssemblyConflict: '裁决多源拼装冲突',
     ManageCredentials: '管理凭据',
     ViewSecurity: '查看凭据清单（已脱敏）',
     ManageDeployment: '管理部署信息',

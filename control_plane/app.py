@@ -14,6 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from control_plane.assembly import AssemblyPromoteError
 from control_plane.authorization import authorize_action, list_roles
 from control_plane.connections import protocol_catalog
 from control_plane.closed_loop import ClosedLoopService
@@ -218,6 +219,16 @@ class IntegrationMappingExecuteRequest(BaseModel):
 class IntegrationCandidatePromoteRequest(BaseModel):
     actor: str = "data-steward"
     action: str | None = None
+    role: str | None = None
+
+
+class AssemblyConflictResolveRequest(BaseModel):
+    decision: str
+    contributionId: str | None = None
+    reason: str = ""
+    actor: str | None = None
+    role: str | None = None
+    idempotencyKey: str | None = None
 
 
 class IntegrationSyncRequest(BaseModel):
@@ -1239,15 +1250,146 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
             return JSONResponse(status_code=404, content={"passed": False, "error": str(exc)})
 
     @app.post("/api/v1/integrations/candidates/{candidate_id}/promote")
-    async def promote_integration_candidate(candidate_id: str, req: IntegrationCandidatePromoteRequest) -> JSONResponse:
+    async def promote_integration_candidate(
+        candidate_id: str, req: IntegrationCandidatePromoteRequest, request: Request
+    ) -> JSONResponse:
+        denied = _require_api_action(request, "PromoteIntegrationCandidate")
+        if denied is not None:
+            return denied
+        actor, role = _resolve_request_identity(
+            request, actor_fallback=req.actor, role_fallback=req.role
+        )
         try:
-            result = svc.integrations.promote_candidate(candidate_id, actor=req.actor, action=req.action)
+            result = svc.integrations.promote_candidate(
+                candidate_id,
+                actor=actor,
+                action=req.action,
+                role=role,
+                enforce_authorization=True,
+            )
+        except PermissionError as exc:
+            return JSONResponse(
+                status_code=403,
+                content={"passed": False, "errorCode": "E_AUTH_ROLE_FORBIDDEN", "error": str(exc)},
+            )
+        except AssemblyPromoteError as exc:
+            return JSONResponse(
+                status_code=409,
+                content={
+                    "passed": False,
+                    "errorCode": exc.error_code,
+                    "error": exc.message,
+                    "quarantineId": exc.quarantine_id,
+                    "assembly": exc.assembly,
+                },
+            )
         except KeyError as exc:
             return JSONResponse(status_code=404, content={"passed": False, "error": str(exc)})
         except ValueError as exc:
             status_code = 409 if "权威归属矩阵" in str(exc) else 400
             return JSONResponse(status_code=status_code, content={"passed": False, "error": str(exc)})
-        return JSONResponse(content={"passed": True, "candidate": result})
+        return JSONResponse(
+            content={
+                "passed": True,
+                "outcome": result.get("outcome"),
+                "candidate": result,
+                "assembly": result.get("assembly"),
+            }
+        )
+
+    @app.get("/api/v1/integrations/assemblies")
+    async def list_integration_assemblies(
+        targetKind: str | None = Query(default=None), status: str | None = Query(default=None)
+    ) -> dict[str, Any]:
+        return svc.integrations.list_assemblies(target_kind=targetKind, status=status)
+
+    @app.get("/api/v1/integrations/assemblies/{target_kind}/{target_id}")
+    async def get_integration_assembly(target_kind: str, target_id: str) -> JSONResponse:
+        try:
+            return JSONResponse(content=svc.integrations.get_assembly(target_kind, target_id))
+        except KeyError as exc:
+            return JSONResponse(status_code=404, content={"passed": False, "error": str(exc)})
+
+    @app.post("/api/v1/integrations/assemblies/{target_kind}/{target_id}/resolve-conflict")
+    async def resolve_integration_assembly_conflict(
+        target_kind: str,
+        target_id: str,
+        req: AssemblyConflictResolveRequest,
+        request: Request,
+    ) -> JSONResponse:
+        denied = _require_api_action(request, "ResolveAssemblyConflict")
+        if denied is not None:
+            return denied
+        actor, role = _resolve_request_identity(
+            request,
+            actor_fallback=req.actor or "governance-approver",
+            role_fallback=req.role,
+        )
+        idempotency_key = req.idempotencyKey or f"resolve-{target_kind}-{target_id}-{uuid.uuid4().hex[:12]}"
+        try:
+            action_result = svc.business_actions.execute(
+                "ResolveAssemblyConflict",
+                actor=actor,
+                idempotency_key=idempotency_key,
+                role=role,
+                request={
+                    "targetKind": target_kind,
+                    "targetId": target_id,
+                    "decision": req.decision,
+                    "contributionId": req.contributionId,
+                    "reason": req.reason,
+                },
+                operation=lambda: svc.integrations.resolve_assembly_conflict(
+                    target_kind,
+                    target_id,
+                    decision=req.decision,
+                    contribution_id=req.contributionId,
+                    reason=req.reason,
+                    actor=actor,
+                    idempotency_key=idempotency_key,
+                ),
+            )
+        except AssemblyPromoteError as exc:
+            return JSONResponse(
+                status_code=409,
+                content={
+                    "passed": False,
+                    "errorCode": exc.error_code,
+                    "error": exc.message,
+                    "quarantineId": exc.quarantine_id,
+                    "assembly": exc.assembly,
+                },
+            )
+        except KeyError as exc:
+            return JSONResponse(status_code=404, content={"passed": False, "error": str(exc)})
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"passed": False, "error": str(exc)})
+        if action_result.status == "REJECTED":
+            report = (action_result.result or {}).get("report") if isinstance(action_result.result, dict) else None
+            first = (report or {}).get("issues", [{}])[0] if isinstance(report, dict) else {}
+            return JSONResponse(
+                status_code=403,
+                content={
+                    "passed": False,
+                    "errorCode": first.get("code", "E_AUTH_ROLE_FORBIDDEN"),
+                    "error": first.get("message", "未授权裁决拼装冲突"),
+                    "report": report,
+                },
+            )
+        payload = action_result.result if isinstance(action_result.result, dict) else {"passed": True, "result": action_result.result}
+        payload = dict(payload)
+        payload["actionId"] = action_result.action_id
+        payload["replayed"] = action_result.replayed
+        return JSONResponse(status_code=200, content=payload)
+
+    @app.get("/api/v1/ledger/objects/{target_kind}/{target_id}/revisions/{revision}/provenance")
+    async def get_object_revision_provenance(target_kind: str, target_id: str, revision: str) -> JSONResponse:
+        try:
+            return JSONResponse(
+                content=svc.integrations.get_revision_provenance(target_kind, target_id, revision)
+            )
+        except KeyError as exc:
+            return JSONResponse(status_code=404, content={"passed": False, "error": str(exc)})
 
     @app.get("/api/v1/integrations/quarantine")
     async def list_integration_quarantine(connectorId: str | None = None, status: str | None = None) -> dict[str, Any]:

@@ -8,6 +8,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi.testclient import TestClient
+
+from control_plane.app import create_app
 
 from control_plane.assembly import (
     AssemblyPromoteError,
@@ -828,3 +831,304 @@ def test_a23_five_hashes_are_independently_recomputable(tmp_path: Path) -> None:
     )
     assert obj["contentSha256"] == recomputed_content
     assert _official(integration, WO_ID, rev)["contentSha256"] == recomputed_content
+
+
+# ----------------------------------------------------------------------
+# Stage 3：A11 人工冲突仲裁 / A19 HTTP 权限与查询接口
+# ----------------------------------------------------------------------
+def test_a11_conflict_resolution_keep_active_accept_next_revision_and_origin_guard(tmp_path: Path) -> None:
+    service, integration = _setup(tmp_path)
+    first = _assemble(service, integration)
+    assert first["object"]["revision"] == "rev-001"
+    assert first["object"]["targetQuantity"] == 10
+
+    # 同版本不同内容 → 冲突隔离
+    keep_candidate = _candidate(
+        integration,
+        ERP_CONN,
+        _erp_payload(version="1", quantity=999),
+        source_record_id="resolve-keep-conflict",
+    )
+    with pytest.raises(AssemblyPromoteError) as excinfo:
+        integration.promote_candidate(keep_candidate["candidateId"], actor="steward-1")
+    assert excinfo.value.error_code == ERRORS["CONFLICT"]
+    assert integration.get_candidate(keep_candidate["candidateId"])["status"] == "QUARANTINED"
+
+    kept = integration.resolve_assembly_conflict(
+        "WorkOrder", WO_ID, decision="KEEP_CURRENT_ACTIVE", reason="以已生效数据为准", actor="governance-approver"
+    )
+    assert kept["outcome"] == "KEEP_CURRENT_ACTIVE"
+    assert kept["assembly"]["status"] == "PROMOTED"
+    assert kept["assembly"]["lastPromotedRevision"] == "rev-001"
+    assert kept["candidate"]["status"] == "REJECTED"
+    assert _official(integration, WO_ID, "rev-001")["targetQuantity"] == 10
+    assert integration.ledger.conn.execute(
+        "SELECT COUNT(*) FROM cdm_objects WHERE kind = 'WorkOrder' AND id = ?", (WO_ID,)
+    ).fetchone()[0] == 1
+
+    # 再次同版本不同内容 → 接受为下一正式修订
+    accept_candidate = _candidate(
+        integration,
+        ERP_CONN,
+        _erp_payload(version="1", quantity=777),
+        source_record_id="resolve-accept-conflict",
+    )
+    with pytest.raises(AssemblyPromoteError) as excinfo2:
+        integration.promote_candidate(accept_candidate["candidateId"], actor="steward-1")
+    assert excinfo2.value.error_code == ERRORS["CONFLICT"]
+    accepted = integration.resolve_assembly_conflict(
+        "WorkOrder",
+        WO_ID,
+        decision="ACCEPT_INCOMING_AS_NEXT_REVISION",
+        reason="经审批采用新数量",
+        actor="governance-approver",
+    )
+    assert accepted["outcome"] == "ACCEPT_INCOMING_AS_NEXT_REVISION"
+    assert accepted["revision"] == "rev-002"
+    assert accepted["object"]["targetQuantity"] == 777
+    assert accepted["candidate"]["status"] == "PROMOTED"
+    assert accepted["assembly"]["status"] == "PROMOTED"
+    assert accepted["assembly"]["lastPromotedRevision"] == "rev-002"
+    assert _official(integration, WO_ID, "rev-002")["targetQuantity"] == 777
+    prov = integration.get_revision_provenance("WorkOrder", WO_ID, "rev-002")
+    assert prov["sourceAction"] == "RESOLVE_ASSEMBLY_CONFLICT"
+    assert prov["fieldProvenance"]["targetQuantity"]["groupId"] == "erp_plan"
+
+    # 来源混拼红线：禁止 ACCEPT，但允许 KEEP 回退到未冲突状态
+    mixed_id = "wo-ms-origin-resolve"
+    erp_candidate = _candidate(
+        integration,
+        ERP_CONN,
+        _erp_payload(wo_id=mixed_id, origin="production", authority="field_verified", version="1"),
+        source_record_id="mixed-erp-1",
+    )
+    assert integration.promote_candidate(erp_candidate["candidateId"], actor="steward-1")["outcome"] == "STAGED_INCOMPLETE"
+    plm_candidate = _candidate(
+        integration,
+        PLM_CONN,
+        _plm_payload(wo_id=mixed_id, origin="simulation", version="1"),
+        source_record_id="mixed-plm-1",
+    )
+    with pytest.raises(AssemblyPromoteError):
+        integration.promote_candidate(plm_candidate["candidateId"], actor="steward-1")
+    with pytest.raises(AssemblyPromoteError) as origin_exc:
+        integration.resolve_assembly_conflict(
+            "WorkOrder", mixed_id, decision="ACCEPT_INCOMING_AS_NEXT_REVISION", reason="尝试强接", actor="governance-approver"
+        )
+    assert origin_exc.value.error_code == ERRORS["ORIGIN"]
+    assert integration.get_assembly("WorkOrder", mixed_id)["assembly"]["status"] == "CONFLICTED"
+    rejected = integration.resolve_assembly_conflict(
+        "WorkOrder", mixed_id, decision="KEEP_CURRENT_ACTIVE", reason="拒绝仿真来源混入生产", actor="governance-approver"
+    )
+    assert rejected["outcome"] == "KEEP_CURRENT_ACTIVE"
+    assert rejected["assembly"]["status"] == "INCOMPLETE"
+    assert rejected["assembly"]["missingRequiredGroups"] == ["plm_process"]
+    assert rejected["candidate"]["status"] == "REJECTED"
+
+    # 需要 reason 的非空校验与错误决策校验
+    with pytest.raises(ValueError, match="reason"):
+        integration.resolve_assembly_conflict(
+            "WorkOrder", WO_ID, decision="ACCEPT_INCOMING_AS_NEXT_REVISION", reason="", actor="governance-approver"
+        )
+    with pytest.raises(ValueError, match="未知冲突裁决动作"):
+        integration.resolve_assembly_conflict("WorkOrder", WO_ID, decision="UNKNOWN", actor="governance-approver")
+
+
+def test_a11_baseline_conflict_keep_restores_baseline_and_reject_decision(tmp_path: Path) -> None:
+    service, integration = _setup(tmp_path)
+    baseline_id = "wo-excel-baseline-resolve"
+    baseline = _seed_baseline(service, integration, tmp_path, baseline_id)
+    conflict = _candidate(
+        integration,
+        ERP_CONN,
+        _erp_payload(
+            wo_id=baseline_id,
+            code=baseline["workOrderCode"],
+            product=baseline["productCode"],
+            quantity=999,
+            role=baseline["assignedRoleId"],
+            version="2",
+        ),
+        source_record_id="baseline-resolve-conflict",
+    )
+    with pytest.raises(AssemblyPromoteError) as excinfo:
+        integration.promote_candidate(conflict["candidateId"], actor="steward-1")
+    assert excinfo.value.error_code == ERRORS["BASELINE"]
+    kept = integration.resolve_assembly_conflict(
+        "WorkOrder", baseline_id, decision="KEEP_CURRENT_ACTIVE", reason="保留既有正式工单", actor="governance-approver"
+    )
+    assert kept["outcome"] == "KEEP_CURRENT_ACTIVE"
+    assert kept["assembly"]["status"] == "PROMOTED"
+    assert kept["assembly"]["lastPromotedRevision"] == "rev-001"
+    assert kept["candidate"]["status"] == "REJECTED"
+    assert _official(integration, baseline_id, "rev-001")["targetQuantity"] == baseline["targetQuantity"]
+    prov = integration.get_revision_provenance("WorkOrder", baseline_id, "rev-001")
+    assert prov["fieldProvenance"]["workOrderCode"]["originMode"] in ("EXISTING_OFFICIAL_BASELINE",)
+
+
+def test_a19_http_promote_resolve_permissions_and_provenance_endpoints(tmp_path: Path) -> None:
+    app = create_app(runtime_dir=tmp_path / "runtime", initial_env="test")
+    svc = app.state.service
+    integration = svc.integrations
+    _register(integration, ERP_CONN, "ERP")
+    _register(integration, PLM_CONN, "PLM")
+    _save_mappings(
+        integration,
+        ERP_CONN,
+        [
+            ("workOrderId", "workOrderId", {"trim": True}),
+            ("workOrderCode", "workOrderCode", {"trim": True}),
+            ("productCode", "productCode", {"trim": True}),
+            ("targetQuantity", "targetQuantity", {"number": True}),
+            ("assignedRoleId", "assignedRoleId", {"trim": True}),
+        ],
+    )
+    _save_mappings(
+        integration,
+        PLM_CONN,
+        [
+            ("adoptedBopRouteRef", "adoptedBopRouteRef", {}),
+            ("adoptedOperationRef", "adoptedOperationRef", {}),
+            ("adoptedProcessStandards", "adoptedProcessStandards", {}),
+            ("frozenToleranceSpecs", "frozenToleranceSpecs", {}),
+        ],
+    )
+    erp_candidate = _candidate(integration, ERP_CONN, _erp_payload(version="1"))
+    plm_candidate = _candidate(integration, PLM_CONN, _plm_payload(version="1"))
+    gov_headers = {"X-Actor-Id": "governance-approver", "X-Actor-Role": "governance-approver"}
+    operator_headers = {"X-Actor-Id": "operator-1", "X-Actor-Role": "operator"}
+    auditor_headers = {"X-Actor-Id": "auditor-1", "X-Actor-Role": "auditor"}
+
+    with TestClient(app) as client:
+        # 无身份 / operator 均不得提升候选
+        assert client.post(f"/api/v1/integrations/candidates/{erp_candidate['candidateId']}/promote", json={}).status_code == 403
+        assert client.post(
+            f"/api/v1/integrations/candidates/{erp_candidate['candidateId']}/promote", json={}, headers=operator_headers
+        ).status_code == 403
+        # governance-approver 可提升：ERP 暂存，PLM 补齐后晋升 rev-001
+        resp = client.post(
+            f"/api/v1/integrations/candidates/{erp_candidate['candidateId']}/promote", json={}, headers=gov_headers
+        )
+        assert resp.status_code == 200 and resp.json()["outcome"] == "STAGED_INCOMPLETE"
+        resp = client.post(
+            f"/api/v1/integrations/candidates/{plm_candidate['candidateId']}/promote", json={}, headers=gov_headers
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["outcome"] == "PROMOTED"
+        assert body["candidate"]["object"]["revision"] == "rev-001"
+        assert body["assembly"]["status"] == "PROMOTED"
+
+        # 查询接口
+        listed = client.get("/api/v1/integrations/assemblies?targetKind=WorkOrder").json()
+        assert any(item["targetId"] == WO_ID for item in listed["items"])
+        detail = client.get(f"/api/v1/integrations/assemblies/WorkOrder/{WO_ID}")
+        assert detail.status_code == 200 and detail.json()["assembly"]["status"] == "PROMOTED"
+        prov = client.get(f"/api/v1/ledger/objects/WorkOrder/{WO_ID}/revisions/rev-001/provenance")
+        assert prov.status_code == 200 and prov.json()["revision"] == "rev-001"
+
+        # 生成冲突并验证 409 结构
+        conflict = _candidate(
+            integration, ERP_CONN, _erp_payload(version="1", quantity=999), source_record_id="http-conflict-1"
+        )
+        resp = client.post(
+            f"/api/v1/integrations/candidates/{conflict['candidateId']}/promote", json={}, headers=gov_headers
+        )
+        assert resp.status_code == 409
+        conflict_body = resp.json()
+        assert conflict_body["errorCode"] == ERRORS["CONFLICT"]
+        assert conflict_body["quarantineId"]
+        assert conflict_body["assembly"]["status"] == "CONFLICTED"
+
+        # 冲突裁决鉴权：无身份/auditor/operator 均 403
+        resolve_url = f"/api/v1/integrations/assemblies/WorkOrder/{WO_ID}/resolve-conflict"
+        assert client.post(resolve_url, json={"decision": "KEEP_CURRENT_ACTIVE", "reason": "x"}).status_code == 403
+        assert client.post(
+            resolve_url, json={"decision": "KEEP_CURRENT_ACTIVE", "reason": "x"}, headers=auditor_headers
+        ).status_code == 403
+        assert client.post(
+            resolve_url, json={"decision": "KEEP_CURRENT_ACTIVE", "reason": "x"}, headers=operator_headers
+        ).status_code == 403
+        ok = client.post(
+            resolve_url,
+            json={"decision": "KEEP_CURRENT_ACTIVE", "reason": "保留当前生效", "idempotencyKey": "http-resolve-keep-1"},
+            headers=gov_headers,
+        )
+        assert ok.status_code == 200
+        ok_body = ok.json()
+        assert ok_body["outcome"] == "KEEP_CURRENT_ACTIVE"
+        assert ok_body["actionId"].startswith("act-")
+        # 同幂等键重放
+        replay = client.post(
+            resolve_url,
+            json={"decision": "KEEP_CURRENT_ACTIVE", "reason": "保留当前生效", "idempotencyKey": "http-resolve-keep-1"},
+            headers=gov_headers,
+        )
+        assert replay.status_code == 200 and replay.json()["replayed"] is True
+
+        # 接受新值作为下一修订（ACCEPT_INCOMING_AS_NEXT_REVISION）
+        conflict2 = _candidate(
+            integration, ERP_CONN, _erp_payload(version="1", quantity=888), source_record_id="http-conflict-2"
+        )
+        assert client.post(
+            f"/api/v1/integrations/candidates/{conflict2['candidateId']}/promote", json={}, headers=gov_headers
+        ).status_code == 409
+        accepted = client.post(
+            resolve_url,
+            json={"decision": "ACCEPT_INCOMING_AS_NEXT_REVISION", "reason": "经审批采用新值"},
+            headers=gov_headers,
+        )
+        assert accepted.status_code == 200
+        acc_body = accepted.json()
+        assert acc_body["outcome"] == "ACCEPT_INCOMING_AS_NEXT_REVISION"
+        assert acc_body["revision"] == "rev-002"
+        assert acc_body["candidate"]["status"] == "PROMOTED"
+        assert client.get(f"/api/v1/ledger/objects/WorkOrder/{WO_ID}/revisions/rev-002/provenance").status_code == 200
+
+
+def test_a21_frontend_business_copy_and_assembly_panels_contract() -> None:
+    static = Path(__file__).resolve().parents[1] / "control_plane" / "static"
+    gov_js = (static / "governance-integration-v2.js").read_text(encoding="utf-8")
+    i18n_js = (static / "i18n.js").read_text(encoding="utf-8")
+    index_html = (static / "index.html").read_text(encoding="utf-8")
+    identity_js = (static / "identity.js").read_text(encoding="utf-8")
+
+    # 仅 READ_ONLY_CANDIDATE 展示提升按钮，不再用 promotedAt 兜底
+    assert "const canPromote = String(candidate.status || '').toUpperCase() === 'READ_ONLY_CANDIDATE';" in gov_js
+    assert "|| !candidate.promotedAt" not in gov_js
+
+    # 提升分支、409/403 统一错误体与拼装/裁决接口
+    for needle in (
+        "STAGED_INCOMPLETE", "BASELINE_ADOPTED", "IDEMPOTENT_REPLAY", "PROMOTED",
+        "已送入拼装区，当前等待缺失来源补齐", "已与现有正式对象对齐并完成基线接管（未新增空修订）",
+        "内容与当前生效版本一致，已幂等忽略", "已拼齐并生成正式修订",
+        "/api/v1/integrations/assemblies", "/resolve-conflict", "errorCode", "quarantineId",
+        "KEEP_CURRENT_ACTIVE", "ACCEPT_INCOMING_AS_NEXT_REVISION",
+        "多源拼装进度与血缘", "什么时候触发", "系统会做什么", "现场怎么处理",
+        "保留现有有效版本（驳回本次冲突片段）", "确认以本次片段生成新修订（须填写裁决理由）",
+        "E_ASSEMBLY_ORIGIN_MIX_FORBIDDEN", "zhAssemblyOriginMode", "zhAssemblyStatus", "zhAssemblyGroup",
+    ):
+        assert needle in gov_js, f"governance-integration-v2.js 缺少 {needle}"
+
+    # 集中词典覆盖全部新增枚举与 12 个错误码
+    for needle in (
+        "STAGED_IN_ASSEMBLY", "INCOMPLETE", "CONFLICTED", "ACTIVE", "SUPERSEDED",
+        "BASELINE_ADOPTED", "STAGED_INCOMPLETE", "IDEMPOTENT_REPLAY",
+        "KEEP_CURRENT_ACTIVE", "ACCEPT_INCOMING_AS_NEXT_REVISION",
+        "assembly_computed", "dynamic_derived_view", "INITIAL_CONTROLLED_DEFAULT",
+        "EXISTING_OFFICIAL_BASELINE",
+        "E_ASSEMBLY_INCOMPLETE", "E_ASSEMBLY_GROUP_INCOMPLETE", "E_ASSEMBLY_GROUP_VIOLATION",
+        "E_ASSEMBLY_STALE_SOURCE_VERSION", "E_ASSEMBLY_VERSION_CONTENT_CONFLICT",
+        "E_ASSEMBLY_BASELINE_CONFLICT", "E_ASSEMBLY_ORIGIN_MIX_FORBIDDEN",
+        "E_ASSEMBLY_TERMINAL_STATE_BLOCKED", "E_ASSEMBLY_CONFLICT_UNRESOLVED",
+        "E_ASSEMBLY_COMPUTED_FIELD_READONLY", "E_ASSEMBLY_COMPUTED_CYCLE_DETECTED",
+        "E_ASSEMBLY_COMPUTED_EVAL_FAILED",
+        "外部系统权威写入", "现场受控动作写入", "系统自动计算（只读）",
+    ):
+        assert needle in i18n_js, f"i18n.js 缺少 {needle}"
+    assert "PromoteIntegrationCandidate" in identity_js and "ResolveAssemblyConflict" in identity_js
+
+    # 缓存版本同步更新
+    assert "i18n.js?v=20261222d" in index_html
+    assert "identity.js?v=20261222d" in index_html
+    assert "governance-integration-v2.js?v=20261222d" in index_html

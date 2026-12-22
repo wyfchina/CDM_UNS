@@ -173,6 +173,8 @@ const I18N_ZH = {
     EXECUTE_INTEGRATION_MAPPING: '执行映射转换',
     PROMOTE_INTEGRATION_CANDIDATE: '外部候选转正式记录',
     PROMOTE_INTEGRATION_CANDIDATE_REJECTED: '候选提升被拒绝',
+    RESOLVE_ASSEMBLY_CONFLICT: '裁决多源拼装冲突',
+    PROMOTE_ASSEMBLED_OBJECT: '拼装生成正式修订',
     LOT_STATUS_INITIALIZED: '初始化批次状态',
     LOT_IMPACT_ASSESSMENT_OPENED: '打开批次影响评估',
     SYNC_LOT_IMPACT_FACT: '同步批次影响事实',
@@ -357,6 +359,74 @@ const I18N_ZH = {
     PROMOTED: '已转为正式对象',
     REJECTED: '已拒绝',
     QUARANTINED: '已隔离',
+    STAGED_IN_ASSEMBLY: '已送入拼装待补齐',
+  },
+  assemblyStatus: {
+    INCOMPLETE: '待拼齐',
+    PROMOTED: '已拼齐生效',
+    CONFLICTED: '存在冲突待裁决',
+  },
+  contributionStatus: {
+    ACTIVE: '当前生效',
+    SUPERSEDED: '已被新版本替代',
+    CONFLICTED: '冲突待裁决',
+    REJECTED: '已驳回',
+  },
+  assemblyGroup: {
+    erp_plan: 'ERP 工单计划信息',
+    plm_process: 'PLM 工艺路线与冻结公差',
+    mes_execution: '生产执行状态（现场受控动作）',
+  },
+  assemblyField: {
+    workOrderId: '工单业务标识',
+    workOrderCode: '生产工单号',
+    productCode: '产品编码',
+    targetQuantity: '计划数量',
+    assignedRoleId: '执行岗位',
+    adoptedBopRouteRef: '采用工艺路线',
+    adoptedOperationRef: '采用标准工序',
+    adoptedProcessStandards: '采用工艺标准',
+    frozenToleranceSpecs: '冻结公差规格',
+    orderStatus: '工单状态',
+    receivedBy: '接收人',
+    receivedAt: '接收时间',
+    toleranceSpecCount: '公差规格数量',
+    governedPointIds: '受控测点清单',
+    frozenToleranceSha256: '冻结公差指纹',
+    productSnId: '单件产品标识',
+    productSn: '单件产品编码',
+  },
+  assemblyOriginMode: {
+    INBOUND_CONTRIBUTION: '外部系统权威写入',
+    CONTROLLED_ACTION: '现场受控动作写入',
+    ASSEMBLY_METADATA: '系统拼装元数据',
+    INITIAL_CONTROLLED_DEFAULT: '系统受控初始默认',
+    EXISTING_OFFICIAL_BASELINE: '既有正式对象基线',
+    ASSEMBLY_COMPUTED: '系统自动计算（只读）',
+    assembly_computed: '系统自动计算（只读）',
+    dynamic_derived_view: '动态派生视图（只读）',
+  },
+  assemblyOutcome: {
+    STAGED_INCOMPLETE: '已送入拼装区，当前等待缺失来源补齐',
+    BASELINE_ADOPTED: '已与现有正式对象对齐并完成基线接管（未新增空修订）',
+    IDEMPOTENT_REPLAY: '内容与当前生效版本一致，已幂等忽略',
+    PROMOTED: '已拼齐并生成正式修订',
+    KEEP_CURRENT_ACTIVE: '已保留当前有效版本，本次冲突片段已驳回',
+    ACCEPT_INCOMING_AS_NEXT_REVISION: '已确认以本次片段生成新的正式修订',
+  },
+  assemblyError: {
+    E_ASSEMBLY_INCOMPLETE: '多源字段尚未拼齐，暂不能生成正式修订',
+    E_ASSEMBLY_GROUP_INCOMPLETE: '当前来源缺少该字段组的必填内容',
+    E_ASSEMBLY_GROUP_VIOLATION: '当前来源携带了不属于其权威范围的字段',
+    E_ASSEMBLY_STALE_SOURCE_VERSION: '来源版本过旧或版本格式不符合要求',
+    E_ASSEMBLY_VERSION_CONTENT_CONFLICT: '同一版本号下的内容与已生效版本不一致',
+    E_ASSEMBLY_BASELINE_CONFLICT: '首次拼装值与既有正式对象不一致',
+    E_ASSEMBLY_ORIGIN_MIX_FORBIDDEN: '生产数据与仿真演示数据禁止混合拼装',
+    E_ASSEMBLY_TERMINAL_STATE_BLOCKED: '对象已处于完工或取消终态，禁止自动改版',
+    E_ASSEMBLY_CONFLICT_UNRESOLVED: '当前没有可裁决的冲突，或冲突尚未处理',
+    E_ASSEMBLY_COMPUTED_FIELD_READONLY: '系统自动计算字段只读，不能由外部来源写入',
+    E_ASSEMBLY_COMPUTED_CYCLE_DETECTED: '自动计算字段存在循环依赖，配置不可用',
+    E_ASSEMBLY_COMPUTED_EVAL_FAILED: '自动计算字段求值失败，请检查输入数据',
   },
   connectorHealth: {
     HEALTHY: '连接正常',
@@ -566,6 +636,16 @@ function zhGapCode(v) { return zhMap('gapCode', v, '待核对缺口'); }
 function zhIntegrationStatus(v) { return zhMap('integrationStatus', v, '未知状态'); }
 function zhMappingStatus(v) { return zhMap('mappingStatus', v, '待确认'); }
 function zhCandidateStatus(v) { return zhMap('candidateStatus', v, '只读候选'); }
+function _zhAssemblyMap(group, value, fallback) {
+  if (value == null || value === '') return fallback;
+  return (I18N_ZH[group] || {})[value] || fallback;
+}
+function zhAssemblyStatus(v) { return _zhAssemblyMap('assemblyStatus', v, '状态待确认'); }
+function zhAssemblyGroup(v) { return _zhAssemblyMap('assemblyGroup', v, '待确认字段组'); }
+function zhAssemblyField(v) { return _zhAssemblyMap('assemblyField', v, '业务字段'); }
+function zhAssemblyOriginMode(v) { return _zhAssemblyMap('assemblyOriginMode', v, '来源待确认'); }
+function zhAssemblyOutcome(v) { return _zhAssemblyMap('assemblyOutcome', v, '处理完成'); }
+function zhAssemblyError(v) { return _zhAssemblyMap('assemblyError', v, '拼装处理未完成，请查看技术细节或联系管理员。'); }
 function zhConnectorHealth(v) { return zhMap('connectorHealth', v, '尚未检查'); }
 function zhSyncBatchStatus(v) { return zhMap('syncBatchStatus', v, '未知状态'); }
 function zhCredentialStatus(v) { return zhMap('credentialStatus', v, '未知状态'); }

@@ -2124,3 +2124,488 @@ class AssemblyEngine:
             actor=actor,
             updated_at=now,
         )
+
+    # ------------------------------------------------------------------
+    # 人工冲突仲裁（ResolveAssemblyConflict）
+    # ------------------------------------------------------------------
+    def _insert_baseline_placeholders(
+        self,
+        *,
+        target_kind: str,
+        target_id: str,
+        required_groups: list[str],
+        groups: dict[str, Any],
+        baseline: dict[str, Any],
+        active_group_ids: set[str],
+        actor: str,
+        now: str,
+    ) -> None:
+        for gid in required_groups:
+            if gid in active_group_ids:
+                continue
+            group = groups[gid]
+            fields = {name: copy.deepcopy(baseline[name]) for name in self._group_fields(group) if name in baseline}
+            if any(not _present(baseline.get(name)) for name in (group.get("requiredFields") or [])):
+                continue
+            self._insert_contribution(
+                target_kind=target_kind,
+                target_id=target_id,
+                group_id=gid,
+                source_system=str(baseline.get("sourceSystem") or "UNKNOWN"),
+                connector_id=None,
+                candidate_id=None,
+                dataset_id=None,
+                source_record_id=str(baseline.get("sourceRecordId") or target_id),
+                source_version=str(baseline.get("sourceVersion") or "0"),
+                data_origin=str(baseline.get("dataOrigin") or "synthetic_demo"),
+                authority_status=str(baseline.get("authorityStatus") or "candidate_not_approved"),
+                origin_mode="EXISTING_OFFICIAL_BASELINE",
+                fields=fields,
+                content_sha256=canonical_sha256(fields),
+                status="ACTIVE",
+                observed_at=str(baseline.get("occurredAt") or now),
+                recorded_at=now,
+                recorded_by=actor,
+            )
+
+    def _baseline_provenance_payload(
+        self,
+        *,
+        target_kind: str,
+        target_id: str,
+        baseline: dict[str, Any],
+        active: list[dict[str, Any]],
+        actor: str,
+        now: str,
+    ) -> tuple[str, dict[str, Any], dict[str, str], dict[str, Any], dict[str, Any]]:
+        groups = self._groups(target_kind)
+        controlled_map = self._group_for_field(target_kind)
+        group_hashes = {item["group_id"]: item["content_sha256"] for item in active}
+        for gid, group in groups.items():
+            if group.get("writeMode") != "controlled_action_only":
+                continue
+            sub = {name: baseline[name] for name in self._group_fields(group) if name in baseline}
+            group_hashes[gid] = canonical_sha256(sub)
+        field_provenance: dict[str, Any] = {}
+        for item in active:
+            fields = _json_loads(item["fields_json"], {}) or {}
+            for field_name in fields:
+                field_provenance[field_name] = {
+                    "groupId": item["group_id"],
+                    "sourceSystem": item["source_system"],
+                    "sourceRecordId": item["source_record_id"],
+                    "sourceVersion": item["source_version"],
+                    "contributionId": item["contribution_id"],
+                    "originMode": item["origin_mode"],
+                    "contentSha256": item["content_sha256"],
+                    "observedAt": item["observed_at"],
+                    "recordedAt": item["recorded_at"],
+                }
+        for field_name in baseline:
+            if field_name in _BASE_META_FIELDS or field_name in field_provenance:
+                continue
+            field_provenance[field_name] = {
+                "groupId": controlled_map.get(field_name),
+                "sourceSystem": str(baseline.get("sourceSystem") or "UNKNOWN"),
+                "sourceRecordId": baseline.get("sourceRecordId"),
+                "sourceVersion": str(baseline.get("sourceVersion") or "0"),
+                "originMode": "EXISTING_OFFICIAL_BASELINE",
+                "observedAt": baseline.get("occurredAt"),
+                "recordedAt": now,
+            }
+        computed_cfg = self.computed_config(target_kind)
+        try:
+            computed_fields, computed_prov = evaluate_computed_fields(computed_cfg, baseline)
+        except ComputedEvalError:
+            computed_fields, computed_prov = {}, {}
+        prov_sha = provenance_sha256("multi_source_disjoint", group_hashes, computed_prov)
+        return prov_sha, field_provenance, group_hashes, computed_fields, computed_prov
+
+    def resolve_conflict(
+        self,
+        target_kind: str,
+        target_id: str,
+        *,
+        decision: str,
+        contribution_id: str | None = None,
+        reason: str = "",
+        actor: str,
+    ) -> dict[str, Any]:
+        state_row = self._state_row(target_kind, target_id)
+        if state_row is None:
+            raise AssemblyPromoteError(
+                E_ASSEMBLY_CONFLICT_UNRESOLVED,
+                f"对象 {target_kind}:{target_id} 不存在拼装状态",
+                stage="ASSEMBLY_RESOLVE_CONFLICT",
+            )
+        if decision not in ("KEEP_CURRENT_ACTIVE", "ACCEPT_INCOMING_AS_NEXT_REVISION"):
+            raise ValueError(f"未知冲突裁决动作: {decision}")
+        if decision == "ACCEPT_INCOMING_AS_NEXT_REVISION" and not str(reason or "").strip():
+            raise ValueError("ACCEPT_INCOMING_AS_NEXT_REVISION 必须提供非空 reason")
+        if state_row["status"] != "CONFLICTED":
+            raise AssemblyPromoteError(
+                E_ASSEMBLY_CONFLICT_UNRESOLVED,
+                f"对象 {target_kind}:{target_id} 当前状态 {state_row['status']} 无待裁决冲突",
+                assembly=self.public_assembly(target_kind, target_id),
+                stage="ASSEMBLY_RESOLVE_CONFLICT",
+            )
+
+        quarantine_id = state_row.get("conflict_quarantine_id")
+        quarantine_row = (
+            self.conn.execute("SELECT * FROM integration_quarantine WHERE quarantine_id = ?", (quarantine_id,)).fetchone()
+            if quarantine_id
+            else None
+        )
+        payload = _json_loads(quarantine_row["payload_json"], {}) if quarantine_row else {}
+        conflict_cid = contribution_id or payload.get("conflictContributionId") or payload.get("contributionId")
+        conflict_row = None
+        if conflict_cid:
+            row = self.conn.execute(
+                "SELECT * FROM object_field_contributions WHERE contribution_id = ? AND target_kind = ? AND target_id = ?",
+                (conflict_cid, target_kind, target_id),
+            ).fetchone()
+            if row is not None:
+                conflict_row = dict(row)
+        if conflict_row is None:
+            row = self.conn.execute(
+                "SELECT * FROM object_field_contributions WHERE target_kind = ? AND target_id = ? AND status = 'CONFLICTED' "
+                "ORDER BY recorded_at DESC, rowid DESC LIMIT 1",
+                (target_kind, target_id),
+            ).fetchone()
+            conflict_row = dict(row) if row else None
+        if conflict_row is None or conflict_row["status"] != "CONFLICTED":
+            raise AssemblyPromoteError(
+                E_ASSEMBLY_CONFLICT_UNRESOLVED,
+                "未找到处于 CONFLICTED 状态的冲突片段，无法裁决",
+                assembly=self.public_assembly(target_kind, target_id),
+                stage="ASSEMBLY_RESOLVE_CONFLICT",
+            )
+        conflict_reason = str(state_row.get("conflict_reason") or "")
+        if decision == "ACCEPT_INCOMING_AS_NEXT_REVISION" and conflict_reason == E_ASSEMBLY_ORIGIN_MIX_FORBIDDEN:
+            raise AssemblyPromoteError(
+                E_ASSEMBLY_ORIGIN_MIX_FORBIDDEN,
+                "来源混拼（生产数据和仿真/演示数据）属于不可强接红线，禁止 ACCEPT_INCOMING_AS_NEXT_REVISION",
+                assembly=self.public_assembly(target_kind, target_id),
+                stage="ASSEMBLY_RESOLVE_CONFLICT",
+            )
+
+        now = utc_now()
+        groups = self._groups(target_kind)
+        required_groups = self._required_groups(target_kind)
+        candidate_id = conflict_row.get("candidate_id")
+        candidate_row = None
+        if candidate_id:
+            crow = self.conn.execute(
+                "SELECT * FROM integration_candidates WHERE candidate_id = ?", (candidate_id,)
+            ).fetchone()
+            candidate_row = dict(crow) if crow else None
+
+        if quarantine_row is not None:
+            self.conn.execute(
+                "UPDATE integration_quarantine SET status = 'RESOLVED', resolved_at = ?, resolved_by = ?, resolution_note = ? "
+                "WHERE quarantine_id = ?",
+                (now, actor, f"{decision}: {reason}".strip(), quarantine_id),
+            )
+
+        if decision == "KEEP_CURRENT_ACTIVE":
+            self.conn.execute(
+                "UPDATE object_field_contributions SET status = 'REJECTED' WHERE contribution_id = ?",
+                (conflict_row["contribution_id"],),
+            )
+            if candidate_row is not None:
+                self.conn.execute(
+                    "UPDATE integration_candidates SET status = 'REJECTED' WHERE candidate_id = ?",
+                    (candidate_row["candidate_id"],),
+                )
+            baseline = self._current_official(target_kind, target_id)
+            last_promoted = state_row.get("last_promoted_revision") or (baseline.get("revision") if baseline else None)
+            active = self._active_contributions(target_kind, target_id)
+            present_groups = [item["group_id"] for item in active]
+            missing_groups = [gid for gid in required_groups if gid not in present_groups]
+            if baseline is not None and last_promoted == baseline.get("revision") and missing_groups:
+                baseline_complete = True
+                for gid in missing_groups:
+                    grp = groups[gid]
+                    if any(not _present(baseline.get(name)) for name in (grp.get("requiredFields") or [])):
+                        baseline_complete = False
+                        break
+                if baseline_complete:
+                    self._insert_baseline_placeholders(
+                        target_kind=target_kind,
+                        target_id=target_id,
+                        required_groups=required_groups,
+                        groups=groups,
+                        baseline=baseline,
+                        active_group_ids=set(present_groups),
+                        actor=actor,
+                        now=now,
+                    )
+                    active = self._active_contributions(target_kind, target_id)
+                    present_groups = [item["group_id"] for item in active]
+                    missing_groups = [gid for gid in required_groups if gid not in present_groups]
+            if active and not missing_groups:
+                if not conflict_reason or conflict_reason == E_ASSEMBLY_BASELINE_CONFLICT or not self._get_provenance_row(
+                    target_kind, target_id, str(last_promoted or baseline.get("revision") if baseline else "rev-001")
+                ):
+                    if baseline is not None:
+                        prov_sha, field_prov, group_hashes, computed_fields, computed_prov = self._baseline_provenance_payload(
+                            target_kind=target_kind,
+                            target_id=target_id,
+                            baseline=baseline,
+                            active=active,
+                            actor=actor,
+                            now=now,
+                        )
+                        self._write_provenance(
+                            target_kind=target_kind,
+                            target_id=target_id,
+                            revision=str(baseline["revision"]),
+                            assembly_mode=str(state_row["assembly_mode"]),
+                            field_provenance=field_prov,
+                            group_hashes=group_hashes,
+                            computed_fields=computed_fields,
+                            computed_provenance=computed_prov,
+                            contribution_ids=[item["contribution_id"] for item in active],
+                            source_action="KEEP_CURRENT_ACTIVE",
+                            actor=actor,
+                            now=now,
+                        )
+                    else:
+                        prov_sha = state_row.get("provenance_sha256")
+                else:
+                    prov_sha = state_row.get("provenance_sha256")
+                self._upsert_state(
+                    target_kind=target_kind,
+                    target_id=target_id,
+                    assembly_mode=str(state_row["assembly_mode"]),
+                    status="PROMOTED",
+                    present_groups=present_groups,
+                    missing_required_groups=[],
+                    active_contributions={item["group_id"]: item["contribution_id"] for item in active},
+                    conflict_quarantine_id=None,
+                    conflict_reason=None,
+                    last_promoted_revision=last_promoted,
+                    provenance_sha256_value=prov_sha,
+                    actor=actor,
+                    updated_at=now,
+                )
+            else:
+                self._upsert_state(
+                    target_kind=target_kind,
+                    target_id=target_id,
+                    assembly_mode=str(state_row["assembly_mode"]),
+                    status="INCOMPLETE",
+                    present_groups=present_groups,
+                    missing_required_groups=missing_groups,
+                    active_contributions={item["group_id"]: item["contribution_id"] for item in active},
+                    conflict_quarantine_id=None,
+                    conflict_reason=None,
+                    last_promoted_revision=last_promoted,
+                    provenance_sha256_value=None,
+                    actor=actor,
+                    updated_at=now,
+                )
+            write_audit_record(
+                self.conn,
+                tx_id=f"tx-assembly-{uuid.uuid4().hex[:16]}",
+                action="RESOLVE_ASSEMBLY_CONFLICT",
+                actor=actor,
+                target_kind=target_kind,
+                target_id=target_id,
+                target_revision=str(last_promoted or "unpublished"),
+                before_state={"status": "CONFLICTED", "conflictQuarantineId": quarantine_id},
+                after_state={"decision": decision, "reason": reason, "candidateId": candidate_id},
+                recorded_at=now,
+            )
+            return {
+                "passed": True,
+                "outcome": "KEEP_CURRENT_ACTIVE",
+                "assembly": self.public_assembly(target_kind, target_id),
+                "candidate": self.integration.get_candidate(candidate_id) if candidate_id else None,
+            }
+
+        # ACCEPT_INCOMING_AS_NEXT_REVISION
+        baseline = self._current_official(target_kind, target_id)
+        conflict_group = conflict_row["group_id"]
+        self.conn.execute(
+            "UPDATE object_field_contributions SET status = 'SUPERSEDED' "
+            "WHERE target_kind = ? AND target_id = ? AND group_id = ? AND status = 'ACTIVE' AND contribution_id <> ?",
+            (target_kind, target_id, conflict_group, conflict_row["contribution_id"]),
+        )
+        self.conn.execute(
+            "UPDATE object_field_contributions SET status = 'ACTIVE' WHERE contribution_id = ?",
+            (conflict_row["contribution_id"],),
+        )
+        active = self._active_contributions(target_kind, target_id)
+        present_groups = {item["group_id"] for item in active}
+        missing_groups = [gid for gid in required_groups if gid not in present_groups]
+        if baseline is not None and missing_groups:
+            baseline_fill = []
+            for gid in missing_groups:
+                grp = groups[gid]
+                if all(_present(baseline.get(name)) for name in (grp.get("requiredFields") or [])):
+                    baseline_fill.append(gid)
+            if len(baseline_fill) == len(missing_groups):
+                self._insert_baseline_placeholders(
+                    target_kind=target_kind,
+                    target_id=target_id,
+                    required_groups=required_groups,
+                    groups=groups,
+                    baseline=baseline,
+                    active_group_ids=present_groups,
+                    actor=actor,
+                    now=now,
+                )
+                active = self._active_contributions(target_kind, target_id)
+                present_groups = {item["group_id"] for item in active}
+                missing_groups = [gid for gid in required_groups if gid not in present_groups]
+
+        if missing_groups:
+            last_promoted = state_row.get("last_promoted_revision") or (baseline.get("revision") if baseline else None)
+            self._upsert_state(
+                target_kind=target_kind,
+                target_id=target_id,
+                assembly_mode=str(state_row["assembly_mode"]),
+                status="INCOMPLETE",
+                present_groups=[item["group_id"] for item in active],
+                missing_required_groups=missing_groups,
+                active_contributions={item["group_id"]: item["contribution_id"] for item in active},
+                conflict_quarantine_id=None,
+                conflict_reason=None,
+                last_promoted_revision=last_promoted,
+                provenance_sha256_value=None,
+                actor=actor,
+                updated_at=now,
+            )
+            if candidate_id:
+                self.conn.execute(
+                    "UPDATE integration_candidates SET status = 'STAGED_IN_ASSEMBLY' WHERE candidate_id = ?",
+                    (candidate_id,),
+                )
+            write_audit_record(
+                self.conn,
+                tx_id=f"tx-assembly-{uuid.uuid4().hex[:16]}",
+                action="RESOLVE_ASSEMBLY_CONFLICT",
+                actor=actor,
+                target_kind=target_kind,
+                target_id=target_id,
+                target_revision=str(last_promoted or "unpublished"),
+                before_state={"status": "CONFLICTED", "conflictQuarantineId": quarantine_id},
+                after_state={"decision": decision, "reason": reason, "missingGroups": missing_groups},
+                recorded_at=now,
+            )
+            return {
+                "passed": True,
+                "outcome": "ACCEPT_INCOMING_AS_NEXT_REVISION",
+                "assembly": self.public_assembly(target_kind, target_id),
+                "candidate": self.integration.get_candidate(candidate_id) if candidate_id else None,
+            }
+
+        try:
+            assembled = self._assemble_object(
+                target_kind=target_kind,
+                target_id=target_id,
+                assembly_mode=str(state_row["assembly_mode"]),
+                active=active,
+                baseline=baseline,
+                actor=actor,
+                now=now,
+            )
+        except _InnerReject as exc:
+            raise AssemblyPromoteError(
+                exc.code,
+                exc.message,
+                assembly=self.public_assembly(target_kind, target_id),
+                stage=exc.stage,
+            ) from exc
+        obj = assembled["object"]
+        upsert_kwargs: dict[str, Any] = {
+            "obj": obj,
+            "actor": actor,
+            "action": f"RESOLVE_ASSEMBLY_CONFLICT:{target_kind}:{target_id}",
+        }
+        relation_registry = getattr(self.integration, "_relation_registry", None)
+        site_config = getattr(self.integration, "_site_config", None)
+        if target_kind == "WorkOrder" and obj.get("adoptedBopRouteRef") and relation_registry is not None:
+            upsert_kwargs["canonical_edges"] = [
+                {
+                    "relationFamily": "WORK_ORDER_ADOPTS_BOP",
+                    "source": {"kind": "WorkOrder", "id": target_id, "revision": obj["revision"]},
+                    "target": obj["adoptedBopRouteRef"],
+                }
+            ]
+            upsert_kwargs["relation_registry"] = relation_registry
+            if site_config is not None:
+                upsert_kwargs["site_config"] = site_config
+        report = self.ledger.upsert_cdm_object_and_outbox(**upsert_kwargs)
+        if not report.passed:
+            raise AssemblyPromoteError(
+                "E_PROMOTION_VALIDATION",
+                "冲突裁决生成的新修订被账本拒绝: " + "; ".join(issue.message for issue in report.issues[:3]),
+                assembly=self.public_assembly(target_kind, target_id),
+                stage="ASSEMBLY_RESOLVE_CONFLICT",
+            )
+        computed_hashes = {k: str(v.get("inputsSha256") or "") for k, v in assembled["computedProvenance"].items()}
+        prov_sha = canonical_sha256(
+            {
+                "assemblyMode": str(state_row["assembly_mode"]),
+                "groupHashes": assembled["groupHashes"],
+                "computedHashes": computed_hashes,
+            }
+        )
+        self._write_provenance(
+            target_kind=target_kind,
+            target_id=target_id,
+            revision=obj["revision"],
+            assembly_mode=str(state_row["assembly_mode"]),
+            field_provenance=assembled["fieldProvenance"],
+            group_hashes=assembled["groupHashes"],
+            computed_fields=assembled["computedFields"],
+            computed_provenance=assembled["computedProvenance"],
+            contribution_ids=[item["contribution_id"] for item in active],
+            source_action="RESOLVE_ASSEMBLY_CONFLICT",
+            actor=actor,
+            now=now,
+        )
+        present_all = list(dict.fromkeys([*[item["group_id"] for item in active], *assembled["controlledGroupIds"]]))
+        self._upsert_state(
+            target_kind=target_kind,
+            target_id=target_id,
+            assembly_mode=str(state_row["assembly_mode"]),
+            status="PROMOTED",
+            present_groups=present_all,
+            missing_required_groups=[],
+            active_contributions={item["group_id"]: item["contribution_id"] for item in active},
+            conflict_quarantine_id=None,
+            conflict_reason=None,
+            last_promoted_revision=obj["revision"],
+            provenance_sha256_value=prov_sha,
+            actor=actor,
+            updated_at=now,
+        )
+        if candidate_id:
+            self.conn.execute(
+                "UPDATE integration_candidates SET status = 'PROMOTED', promoted_at = ?, promoted_by = ?, official_revision = ? "
+                "WHERE candidate_id = ?",
+                (now, actor, obj["revision"], candidate_id),
+            )
+        write_audit_record(
+            self.conn,
+            tx_id=f"tx-assembly-{uuid.uuid4().hex[:16]}",
+            action="RESOLVE_ASSEMBLY_CONFLICT",
+            actor=actor,
+            target_kind=target_kind,
+            target_id=target_id,
+            target_revision=obj["revision"],
+            before_state={"status": "CONFLICTED", "conflictQuarantineId": quarantine_id},
+            after_state={"decision": decision, "reason": reason, "revision": obj["revision"]},
+            recorded_at=now,
+        )
+        return {
+            "passed": True,
+            "outcome": "ACCEPT_INCOMING_AS_NEXT_REVISION",
+            "revision": obj["revision"],
+            "object": obj,
+            "assembly": self.public_assembly(target_kind, target_id),
+            "candidate": self.integration.get_candidate(candidate_id) if candidate_id else None,
+        }
