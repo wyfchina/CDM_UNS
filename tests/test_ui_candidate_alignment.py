@@ -91,6 +91,22 @@ def test_ui_roles_helper_endpoints_and_role_headers(tmp_path, monkeypatch):
     assert ok_run.json()["runId"] == "run-ui-auth-001"
 
 
+def test_sample_work_order_import_is_idempotent(tmp_path):
+    app = create_app(runtime_dir=tmp_path / "runtime", initial_env="test")
+    client = TestClient(app)
+
+    first = client.post("/api/v1/workbench/work-orders/import")
+    assert first.status_code == 200, first.text
+    assert first.json()["imported"] == 1
+    second = client.post("/api/v1/workbench/work-orders/import")
+    assert second.status_code == 200, second.text
+    assert second.json()["imported"] == 1
+
+    station = client.get("/api/v1/workbench/station/role-tightening-03")
+    assert station.status_code == 200
+    assert station.json()["activeWorkOrder"]["workOrderCode"] == "WO-202612-001"
+
+
 def test_candidate_ui_html_and_scripts_alignment():
     index = (STATIC / "index.html").read_text(encoding="utf-8")
     for needle in (

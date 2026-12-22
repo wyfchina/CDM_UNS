@@ -215,10 +215,6 @@ def import_work_orders_from_excel(
         if not report.passed:
             return imported_orders, report
 
-        # 先入账 ProductSN
-        sn_rep = ledger.upsert_cdm_object_and_outbox(obj=sn_obj, actor=actor, action="IMPORT_PRODUCT_SN")
-        report.merge(sn_rep)
-
         edges = [
             {
                 "relationFamily": "WORK_ORDER_ADOPTS_BOP",
@@ -235,8 +231,61 @@ def import_work_orders_from_excel(
                 }
             )
 
+        # 同一份样例工单重复导入时按业务幂等处理：对象与规范关系未变化则直接视为已导入；
+        # 若对象已存在但缺少部分关系边，只补齐缺失关系且不重复写入 Outbox。
+        existing_wo_row = ledger.conn.execute(
+            "SELECT payload_json FROM cdm_objects WHERE kind = 'WorkOrder' AND id = ? AND revision = ?",
+            (wo_id, wo_rev),
+        ).fetchone()
+        if existing_wo_row is not None:
+            existing_edge_rows = ledger.conn.execute(
+                """
+                SELECT relation_family, source_kind, source_id, source_revision,
+                       target_kind, target_id, target_revision
+                FROM canonical_relations
+                WHERE source_kind = 'WorkOrder' AND source_id = ? AND source_revision = ?
+                """,
+                (wo_id, wo_rev),
+            ).fetchall()
+            existing_edge_keys = {
+                (
+                    row["relation_family"],
+                    row["source_kind"], row["source_id"], row["source_revision"],
+                    row["target_kind"], row["target_id"], row["target_revision"],
+                )
+                for row in existing_edge_rows
+            }
+            edge_keys = {
+                (
+                    edge["relationFamily"],
+                    edge["source"]["kind"], edge["source"]["id"], edge["source"]["revision"],
+                    edge["target"]["kind"], edge["target"]["id"], edge["target"]["revision"],
+                )
+                for edge in edges
+            }
+            if edge_keys <= existing_edge_keys:
+                imported_orders.append(json.loads(existing_wo_row["payload_json"]))
+                continue
+            edges = [
+                edge for edge in edges
+                if (
+                    edge["relationFamily"],
+                    edge["source"]["kind"], edge["source"]["id"], edge["source"]["revision"],
+                    edge["target"]["kind"], edge["target"]["id"], edge["target"]["revision"],
+                ) not in existing_edge_keys
+            ]
+
+        # 先入账 ProductSN
+        existing_sn_row = ledger.conn.execute(
+            "SELECT 1 FROM cdm_objects WHERE kind = 'ProductSN' AND id = ? AND revision = ?",
+            (product_sn_id, sn_obj["revision"]),
+        ).fetchone()
+        if existing_sn_row is None:
+            sn_rep = ledger.upsert_cdm_object_and_outbox(obj=sn_obj, actor=actor, action="IMPORT_PRODUCT_SN")
+            report.merge(sn_rep)
+
         outbox_ev = None
-        if release_topic:
+        if release_topic and existing_wo_row is None:
             evt_id = f"evt-{uuid.uuid4().hex[:12]}"
             event_payload = {
                 "eventType": "WorkOrderReleased",

@@ -386,6 +386,8 @@ const I18N_ZH = {
     PLM: '产品生命周期管理系统',
     WMS: '仓储管理系统',
     SCADA: '监控采集系统',
+    DEVICE_GATEWAY: '设备接入网关',
+    TIME_SERIES: '时序数据库',
     SIMULATOR: '模拟器',
     PDM: '产品数据管理系统',
     CMMS: '设备维护系统',
@@ -421,6 +423,9 @@ const I18N_ZH = {
     CONTROL_PLANE: '控制面服务',
     MANUAL_UI: '人工录入',
     SIMULATOR: '模拟器',
+    EXCEL_ADAPTER: '受控表格导入',
+    DEVICE_GATEWAY: '设备接入网关',
+    TIME_SERIES: '时序数据库',
     UNKNOWN: '来源系统待确认',
   },
   executionStatus: {
