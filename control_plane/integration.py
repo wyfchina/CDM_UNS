@@ -24,6 +24,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from control_plane.assembly import AssemblyEngine, AssemblyPromoteError
 from core.errors import (
     E_ASSEMBLY_COMPUTED_CYCLE_DETECTED,
     E_ASSEMBLY_COMPUTED_FIELD_READONLY,
@@ -2578,6 +2579,8 @@ class IntegrationService:
             "workPoints",
             "frozenToleranceSpecs",
             "adoptedProcessStandards",
+            "adoptedBopRouteRef",
+            "adoptedOperationRef",
         ):
             raise ValueError(f"字段 {target_field} 不接受嵌套对象或数组作为标量值")
 
@@ -3121,8 +3124,34 @@ class IntegrationService:
         *,
         actor: str = "data-steward",
         action: str | None = None,
+        assembly_extra_fields: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """将只读候选按权威矩阵校验后提升为经校验的正式对象。"""
+        # v0.6：多源互斥字段对象走受控拼装引擎（暂存/拼齐晋升/基线接管/内容与来源冲突隔离）。
+        pre_row = self.ledger.conn.execute(
+            "SELECT * FROM integration_candidates WHERE candidate_id = ?", (candidate_id,)
+        ).fetchone()
+        if pre_row is None:
+            raise KeyError(f"候选不存在: {candidate_id}")
+        pre_candidate_row = dict(pre_row)
+        if self._assembly_mode(pre_candidate_row["target_kind"]) == "multi_source_disjoint" and action is None:
+            pre_obj = _json_loads(pre_candidate_row.get("candidate_json"), {}) or {}
+            pre_fields = {key: value for key, value in pre_obj.items() if key not in _CANDIDATE_META_KEYS}
+            assembly_error: AssemblyPromoteError | None = None
+            assembly_result: dict[str, Any] | None = None
+            with self.ledger.conn:
+                try:
+                    assembly_result = AssemblyEngine(self).promote(
+                        pre_candidate_row, pre_obj, pre_fields, actor=actor,
+                        extra_fields=assembly_extra_fields,
+                    )
+                except AssemblyPromoteError as exc:
+                    assembly_error = exc
+            if assembly_error is not None:
+                raise assembly_error
+            assert assembly_result is not None
+            return assembly_result
+
         error_to_raise: Exception | None = None
         result_payload: dict[str, Any] | None = None
         with self.ledger.conn:
@@ -3327,6 +3356,21 @@ class IntegrationService:
         result["authority"] = result_payload["authority"]
         result["alreadyPromoted"] = False
         return result
+
+    # ------------------------------------------------------------------
+    # v0.6 多源拼装：查询与审计读取
+    # ------------------------------------------------------------------
+    def list_assemblies(self, *, target_kind: str | None = None, status: str | None = None) -> dict[str, Any]:
+        with self.ledger.conn:
+            return AssemblyEngine(self).list_assemblies(target_kind=target_kind, status=status)
+
+    def get_assembly(self, target_kind: str, target_id: str) -> dict[str, Any]:
+        with self.ledger.conn:
+            return AssemblyEngine(self).get_assembly(target_kind, target_id)
+
+    def get_revision_provenance(self, target_kind: str, target_id: str, revision: str) -> dict[str, Any]:
+        with self.ledger.conn:
+            return AssemblyEngine(self).get_revision_provenance(target_kind, target_id, revision)
 
     # ------------------------------------------------------------------
     # 接入即分析（只读候选；非完整 Ontology 分析）

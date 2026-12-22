@@ -591,9 +591,11 @@ class ClosedLoopService:
                         if candidate is None:
                             raise RuntimeError(f"未生成工单候选: {executed.get('quarantined')}")
                         promoted = integration.promote_candidate(candidate["candidateId"], actor=steward)
+                        promoted_object = promoted.get("object") or {}
                         record_step("read_work_order", "SUCCEEDED", external_call_id=calls.get("callId"),
                                     result={"datasetId": dataset["datasetId"], "candidateId": candidate["candidateId"],
-                                            "officialRevision": promoted["object"]["revision"],
+                                            "officialRevision": promoted_object.get("revision") or promoted.get("officialRevision"),
+                                            "assemblyOutcome": promoted.get("outcome"),
                                             "sourceVersion": payload["sourceVersion"],
                                             "quarantinedCount": len(executed["quarantined"]),
                                             "readSource": "ERP", "mappingConfirmed": True})
@@ -1080,10 +1082,12 @@ class ClosedLoopService:
         wo = self.service._current_object("WorkOrder", work_order_id)
         route = self.service._current_object("BOPRoute", route_id)
         if wo is None:
-            raise ValueError(f"未找到正式工单 {work_order_id}")
+            assembly_state = self.service.integrations.get_assembly("WorkOrder", work_order_id).get("assembly") or {}
+            if assembly_state.get("status") not in ("INCOMPLETE",):
+                raise ValueError(f"未找到可补齐的暂存工单 {work_order_id}")
         if route is None:
             raise ValueError(f"未找到正式工艺路线 {route_id}")
-        if route.get("productCode") and wo.get("productCode") and route["productCode"] != wo["productCode"]:
+        if wo and route.get("productCode") and wo.get("productCode") and route["productCode"] != wo["productCode"]:
             raise ValueError("工艺路线 productCode 与工单不一致")
         op_objs = []
         for op_id in operation_ids:
@@ -1096,36 +1100,48 @@ class ClosedLoopService:
             raise ValueError(f"主工序定义 {primary_operation_id} 不在工序定义集合中")
         if primary_op.get("workPointCode") and primary_op["workPointCode"] not in (self.service._scenario_work_points() or [primary_op["workPointCode"]]):
             raise ValueError("主工序定义的工作点位不在场景配置中")
-        now = utc_now_rfc3339()
-        next_obj = dict(wo)
-        next_obj["revision"] = self.ledger._next_revision(str(wo.get("revision") or "rev-001"))
-        next_obj["adoptedBopRouteRef"] = {"kind": "BOPRoute", "id": route_id, "revision": route.get("revision", "rev-001")}
-        next_obj["adoptedOperationRef"] = {"kind": "OperationDefinition", "id": primary_operation_id,
-                                           "revision": primary_op.get("revision", "rev-001")}
-        next_obj["adoptedProcessStandards"] = [
-            spec["standardRef"] for spec in tolerance_specs if isinstance(spec, dict) and spec.get("standardRef")
-        ]
-        next_obj["frozenToleranceSpecs"] = tolerance_specs
-        next_obj["routingSource"] = {
-            "system": "PLM", "bopRouteRef": next_obj["adoptedBopRouteRef"],
-            "operationRefs": [{"kind": "OperationDefinition", "id": op["id"], "revision": op.get("revision", "rev-001")}
-                              for op in op_objs],
+        connectors = self._ensure_connectors()
+        integration = self.service.integrations
+        plm_source_version = str(route.get("sourceVersion") or "1")
+        assembly_info = integration.get_assembly("WorkOrder", work_order_id)
+        existing_contributions = assembly_info.get("contributions") or []
+        assembly_origin = str(existing_contributions[0].get("dataOrigin")) if existing_contributions else "synthetic_demo"
+        payload = {
+            "dataOrigin": assembly_origin,
+            "kind": "WorkOrder",
+            "objectKind": "WorkOrder",
+            "workOrderId": work_order_id,
+            "adoptedBopRouteRef": {"kind": "BOPRoute", "id": route_id, "revision": route.get("revision", "rev-001")},
+            "adoptedOperationRef": {"kind": "OperationDefinition", "id": primary_operation_id,
+                                    "revision": primary_op.get("revision", "rev-001")},
+            "adoptedProcessStandards": [
+                spec["standardRef"] for spec in tolerance_specs if isinstance(spec, dict) and spec.get("standardRef")
+            ],
+            "frozenToleranceSpecs": tolerance_specs,
+            "sourceVersion": plm_source_version,
         }
-        next_obj["formedByAction"] = "ATTACH_WORK_ORDER_PROCESS"
-        next_obj["recordedAt"] = now
-        edges = [
-            {"relationFamily": "WORK_ORDER_ADOPTS_BOP",
-             "source": {"kind": "WorkOrder", "id": work_order_id, "revision": next_obj["revision"]},
-             "target": next_obj["adoptedBopRouteRef"]},
-        ]
-        rep = self.ledger.upsert_cdm_object_and_outbox(
-            obj=next_obj, actor=actor, action="ATTACH_WORK_ORDER_PROCESS",
-            canonical_edges=edges, relation_registry=self.service.relation_registry,
-            site_config=self.service.site_config,
+        dataset = integration.ingest_dataset(
+            connector_id=connectors["PLM"],
+            source_record_id=f"{work_order_id}:plm-process",
+            payload=payload,
+            source_version=plm_source_version,
         )
-        if not rep.passed:
-            raise ValueError("；".join(issue.message for issue in rep.issues))
-        return {"object": next_obj, "actionId": None}
+        executed = integration.execute_mapping(
+            connectors["PLM"], mapping_version="v1", actor=actor, dataset_ids=[dataset["datasetId"]]
+        )
+        candidate = next(
+            (c for c in executed["candidates"] if c["targetKind"] == "WorkOrder" and c["targetId"] == work_order_id),
+            None,
+        )
+        if candidate is None:
+            raise ValueError(f"PLM 工艺片段未生成工单候选: {executed.get('quarantined')}")
+        promoted = integration.promote_candidate(
+            candidate["candidateId"], actor=actor,
+            assembly_extra_fields={"formedByAction": "ATTACH_WORK_ORDER_PROCESS"},
+        )
+        if promoted.get("outcome") != "PROMOTED" or not promoted.get("object"):
+            raise ValueError(f"工单拼装未晋升: outcome={promoted.get('outcome')}, assembly={promoted.get('assembly')}")
+        return {"object": promoted["object"], "actionId": None}
 
     def apply_work_order_source_revision(self, work_order_id: str, payload: dict[str, Any], *,
                                          source_version: str, actor: str = "data-steward") -> dict[str, Any]:
@@ -1421,6 +1437,20 @@ class ClosedLoopService:
         route_fact = self._fact(route_obj) if route_obj else None
         operation_facts = []
         op_refs = ((wo_snapshot or {}).get("routingSource") or {}).get("operationRefs") or []
+        if not op_refs and route_obj:
+            for entry in route_obj.get("operations") or []:
+                if isinstance(entry, dict) and entry.get("operationDefId"):
+                    op_id = str(entry["operationDefId"])
+                    op_current = self.service._current_object("OperationDefinition", op_id) if hasattr(self, "service") else None
+                    # 工序采用时快照：取当前正式修订即可（BOP 路线在闭环前已冻结）
+                    if op_current is None:
+                        op_current = self._fetch_object("OperationDefinition", op_id)
+                    if op_current:
+                        op_refs.append({"kind": "OperationDefinition", "id": op_id, "revision": op_current.get("revision")})
+                elif isinstance(entry, str):
+                    op_current = self._fetch_object("OperationDefinition", entry)
+                    if op_current:
+                        op_refs.append({"kind": "OperationDefinition", "id": entry, "revision": op_current.get("revision")})
         if not op_refs and (wo_snapshot or {}).get("adoptedOperationRef"):
             op_refs = [(wo_snapshot or {}).get("adoptedOperationRef")]
         for op_ref in op_refs:

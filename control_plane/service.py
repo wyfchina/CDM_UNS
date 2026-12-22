@@ -28,8 +28,9 @@ from adapters.store_and_forward import StoreAndForwardQueue
 from adapters.vc_replay import replay_vc_export_bundle
 from control_plane import connections as conn_lib
 from control_plane import device_profiles as dp_lib
+from control_plane.assembly import AssemblyEngine
 from control_plane import governance_catalog as gov_cat
-from control_plane.business_actions import BusinessActionService
+from control_plane.business_actions import BusinessActionService, current_action_id
 from control_plane.credentials import CredentialVault
 from control_plane.integration import IntegrationService
 from control_plane.observability import log_path
@@ -479,6 +480,9 @@ class ControlPlaneService:
             environment=self.current_env,
             config_version=str(self.site_config.get("configVersion", "unknown")),
         )
+        # 供多源拼装引擎写入规范关系边（如 WORK_ORDER_ADOPTS_BOP）时复用统一现场配置。
+        service._relation_registry = self.relation_registry
+        service._site_config = self.site_config
         # 适配器在第五阶段统一暴露为连接器目录。真实端点由连接配置或密钥引用提供。
         service.register_connector("excel-import", system_kind="MES", connector_type="batch-file",
                                   handler=lambda operation, payload: {"operation": operation, "accepted": True},
@@ -573,6 +577,16 @@ class ControlPlaneService:
                 relation_registry=self.relation_registry, site_config=self.site_config)
             if not rep.passed:
                 return None, rep
+            # v0.6：受控动作后同步修订血缘、MES 组哈希与拼装状态指针
+            AssemblyEngine(self.integrations).sync_after_controlled_action(
+                obj,
+                next_obj,
+                action="AdoptWorkOrder",
+                action_id=current_action_id() or idempotency_key or f"AdoptWorkOrder:{work_order_id}:{next_obj['revision']}",
+                actor=actor,
+                source_version=next_obj.get("sourceVersion"),
+                now=now,
+            )
             response = dict(next_obj)
             response["adoptionOutcome"] = "ADOPTED"
             return response, rep

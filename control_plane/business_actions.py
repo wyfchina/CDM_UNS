@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime, timezone
 import hashlib
@@ -12,6 +13,13 @@ import uuid
 from control_plane.authorization import authorize_action, resolve_actor_role
 from ledger.audit import write_audit_record
 from ledger.store import UnifiedLedgerStore
+
+_CURRENT_ACTION_ID: ContextVar[str | None] = ContextVar("cdm_current_action_id", default=None)
+
+
+def current_action_id() -> str | None:
+    """返回当前业务动作执行上下文中的 actionId，供同事务血缘记录读取。"""
+    return _CURRENT_ACTION_ID.get()
 
 
 @dataclass
@@ -91,6 +99,7 @@ class BusinessActionService:
             else:
                 status = "SUCCEEDED"
                 payload = None
+                token = _CURRENT_ACTION_ID.set(action_id)
                 try:
                     with self.ledger.conn:  # 保存点：拒绝或异常时回滚操作内半成品写入
                         result = operation()
@@ -107,6 +116,8 @@ class BusinessActionService:
                     status = "FAILED"
                     payload = {"business": None, "error": str(exc), "errorType": type(exc).__name__}
                     failure_exc = exc
+                finally:
+                    _CURRENT_ACTION_ID.reset(token)
 
             encoded = json.dumps(payload, ensure_ascii=False, default=str)
             error_json = None if status != "FAILED" else json.dumps(

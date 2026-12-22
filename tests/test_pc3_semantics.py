@@ -510,6 +510,7 @@ def test_pc3_simulator_rest_connector_roundtrip_and_fault_classification(tmp_pat
         ("workOrderCode", "WorkOrder", "workOrderCode", {"trim": True}),
         ("productCode", "WorkOrder", "productCode", {"trim": True}),
         ("targetQuantity", "WorkOrder", "targetQuantity", {"number": True}),
+        ("assignedRoleId", "WorkOrder", "assignedRoleId", {"trim": True}),
     ]:
         saved = service.save_mapping(
             connector_id="sim-erp", source_path=source_path, target_kind=target_kind,
@@ -521,14 +522,57 @@ def test_pc3_simulator_rest_connector_roundtrip_and_fault_classification(tmp_pat
     candidate = execution["candidates"][0]
     assert "orderStatus" not in candidate["candidate"]
     assert candidate["authorityStatus"] == "candidate_not_approved"
-    # v0.6 Stage 1：ERP 已移除越界 orderStatus 映射；拼装引擎接入前暂沿用整对象路径，
-    # Stage 2 将此处迁移为 STAGED_IN_ASSEMBLY / STAGED_INCOMPLETE 与 PLM 拼齐断言。
-    promoted = service.promote_candidate(candidate["candidateId"], actor="steward-1")
+    # v0.6 Stage 2：ERP 单组先暂存，待 PLM 组补齐后拼装为正式工单
+    staged = service.promote_candidate(candidate["candidateId"], actor="steward-1")
+    assert staged["outcome"] == "STAGED_INCOMPLETE"
+    assert staged["status"] == "STAGED_IN_ASSEMBLY"
+    assert staged["assembly"]["missingRequiredGroups"] == ["plm_process"]
+    with ledger.conn:
+        assert ledger.conn.execute(
+            "SELECT COUNT(*) FROM cdm_objects WHERE kind = 'WorkOrder' AND id = ?", ("wo-sim-2026-001",)
+        ).fetchone()[0] == 0
+
+    service.register_plugin("sim-plm", plugin, system_kind="PLM", connector_type="rest")
+    for source_path, target_field in [
+        ("adoptedBopRouteRef", "adoptedBopRouteRef"),
+        ("adoptedOperationRef", "adoptedOperationRef"),
+        ("adoptedProcessStandards", "adoptedProcessStandards"),
+        ("frozenToleranceSpecs", "frozenToleranceSpecs"),
+    ]:
+        saved = service.save_mapping(
+            connector_id="sim-plm", source_path=source_path, target_kind="WorkOrder",
+            target_field=target_field, transform={},
+        )
+        service.confirm_mapping(saved["mappingId"], actor="steward-1")
+    plm_dataset = service.ingest_dataset(
+        connector_id="sim-plm",
+        source_record_id="wo-sim-2026-001:plm-process",
+        payload={
+            "kind": "WorkOrder", "objectKind": "WorkOrder", "workOrderId": "wo-sim-2026-001",
+            "adoptedBopRouteRef": {"kind": "BOPRoute", "id": "bop-sim-thruster-01", "revision": "rev-001"},
+            "adoptedOperationRef": {"kind": "OperationDefinition", "id": "op-torque-seal-10", "revision": "rev-001"},
+            "adoptedProcessStandards": [{"kind": "ProcessStandard", "id": "std-sim-torque-01", "revision": "rev-001"}],
+            "frozenToleranceSpecs": [{
+                "pointId": "pt-torque-nm", "workPointCode": "WP-FLANGE-BOLT-01",
+                "standardRef": {"kind": "ProcessStandard", "id": "std-sim-torque-01", "revision": "rev-001"},
+                "targetValue": 32.5, "lowerLimit": 30.0, "upperLimit": 35.0, "engineeringUnit": "N·m",
+            }],
+            "dataOrigin": "simulation", "sourceVersion": "1",
+        },
+        source_version="1",
+    )
+    plm_exec = service.execute_mapping(
+        "sim-plm", mapping_version="v1", actor="steward-1", dataset_ids=[plm_dataset["datasetId"]]
+    )
+    plm_candidate = next(c for c in plm_exec["candidates"] if c["targetKind"] == "WorkOrder")
+    promoted = service.promote_candidate(plm_candidate["candidateId"], actor="steward-1")
+    assert promoted["outcome"] == "PROMOTED"
     assert promoted["status"] == "PROMOTED"
     assert promoted["object"]["dataOrigin"] == "simulation"
     assert promoted["object"]["authorityStatus"] == "candidate_not_approved"
     assert promoted["object"]["kind"] == "WorkOrder"
     assert promoted["object"]["id"] == "wo-sim-2026-001"
+    assert promoted["object"]["orderStatus"] == "RELEASED"
     with ledger.conn:
         official = ledger.conn.execute(
             "SELECT payload_json FROM cdm_objects WHERE kind = 'WorkOrder' AND id = ? AND revision = ?",
@@ -536,6 +580,10 @@ def test_pc3_simulator_rest_connector_roundtrip_and_fault_classification(tmp_pat
         ).fetchone()
     assert official is not None
     assert json.loads(official[0])["authorityStatus"] == "candidate_not_approved"
+    provenance = service.get_revision_provenance("WorkOrder", "wo-sim-2026-001", promoted["object"]["revision"])
+    assert provenance["fieldProvenance"]["targetQuantity"]["sourceSystem"] == "ERP"
+    assert provenance["fieldProvenance"]["frozenToleranceSpecs"]["sourceSystem"] == "PLM"
+    assert provenance["computedFields"]["toleranceSpecCount"] == 1
     ledger.close()
 
 
@@ -659,5 +707,5 @@ def test_pc3_migration3_upgrades_legacy_integration_tables(tmp_path: Path) -> No
         for table in ("integration_sync_batches", "integration_sync_cursors", "integration_quarantine", "integration_mapping_executions", "integration_candidates", "integration_call_reconciliations"):
             assert ledger.conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
         applied = [row[0] for row in ledger.conn.execute("SELECT version FROM schema_migrations ORDER BY version")]
-        assert applied == [1, 2, 3, 4, 5, 6]
+        assert applied == [1, 2, 3, 4, 5, 6, 7]
     ledger.close()

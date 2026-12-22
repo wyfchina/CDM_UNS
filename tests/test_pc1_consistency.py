@@ -114,10 +114,10 @@ def test_change_request_activate_and_rollback_have_audit_and_actor_fields(tmp_pa
 def test_migrations_recorded_and_idempotent(tmp_path: Path) -> None:
     db_path = tmp_path / "ledger.db"
     store = UnifiedLedgerStore(db_path)
-    assert store.applied_migrations == [1, 2, 3, 4, 5, 6]
+    assert store.applied_migrations == [1, 2, 3, 4, 5, 6, 7]
     assert store.conn.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal"
     versions = [r[0] for r in store.conn.execute("SELECT version FROM schema_migrations ORDER BY version").fetchall()]
-    assert versions == [1, 2, 3, 4, 5, 6]
+    assert versions == [1, 2, 3, 4, 5, 6, 7]
     store.close()
 
     reopened = UnifiedLedgerStore(db_path)
@@ -164,7 +164,7 @@ def test_backup_restore_and_verify(tmp_path: Path) -> None:
 
     backup = backup_database(db_path, tmp_path / "backups", label="pc1")
     assert backup["integrity"] == "ok"
-    assert backup["migrationCount"] == 6
+    assert backup["migrationCount"] == 7
     assert verify_database(db_path)["ok"] is True
 
     # 备份后变更数据，再恢复应回到备份时点

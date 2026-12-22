@@ -309,6 +309,92 @@ def _migrate_pc6_lot_impact(conn: SerializedConnection, _schema_sql_path: Path) 
     conn.execute("CREATE INDEX IF NOT EXISTS ix_lot_impact_findings_lot ON lot_impact_findings(lot_id)")
 
 
+def _migrate_multi_source_field_assembly(conn: SerializedConnection, _schema_sql_path: Path) -> None:
+    """v0.6：多源字段拼装贡献、对象拼装状态与修订字段级血缘。"""
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS object_field_contributions (
+            contribution_id TEXT PRIMARY KEY,
+            target_kind TEXT NOT NULL,
+            target_id TEXT NOT NULL,
+            group_id TEXT NOT NULL,
+            source_system TEXT NOT NULL,
+            connector_id TEXT,
+            candidate_id TEXT,
+            dataset_id TEXT,
+            source_record_id TEXT NOT NULL,
+            source_version TEXT NOT NULL,
+            data_origin TEXT NOT NULL CHECK (data_origin IN ('production', 'synthetic_demo', 'simulation')),
+            authority_status TEXT NOT NULL CHECK (authority_status IN ('approved', 'field_verified', 'candidate_not_approved')),
+            origin_mode TEXT NOT NULL DEFAULT 'INBOUND_CONTRIBUTION'
+                CHECK (origin_mode IN ('INBOUND_CONTRIBUTION', 'EXISTING_OFFICIAL_BASELINE')),
+            fields_json TEXT NOT NULL,
+            content_sha256 TEXT NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('ACTIVE', 'SUPERSEDED', 'CONFLICTED', 'REJECTED')),
+            observed_at TEXT NOT NULL,
+            recorded_at TEXT NOT NULL,
+            recorded_by TEXT NOT NULL,
+            CHECK (
+                (origin_mode = 'INBOUND_CONTRIBUTION' AND connector_id IS NOT NULL AND candidate_id IS NOT NULL AND dataset_id IS NOT NULL)
+                OR (origin_mode = 'EXISTING_OFFICIAL_BASELINE' AND connector_id IS NULL AND candidate_id IS NULL AND dataset_id IS NULL)
+            )
+        )"""
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS ix_ofc_target_group_status
+           ON object_field_contributions(target_kind, target_id, group_id, status)"""
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS ix_ofc_candidate ON object_field_contributions(candidate_id)"
+    )
+    conn.execute(
+        """CREATE UNIQUE INDEX IF NOT EXISTS ux_ofc_active_group
+           ON object_field_contributions(target_kind, target_id, group_id)
+           WHERE status = 'ACTIVE'"""
+    )
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS object_assembly_states (
+            target_kind TEXT NOT NULL,
+            target_id TEXT NOT NULL,
+            assembly_mode TEXT NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('INCOMPLETE', 'PROMOTED', 'CONFLICTED')),
+            present_groups_json TEXT NOT NULL DEFAULT '[]',
+            missing_required_groups_json TEXT NOT NULL DEFAULT '[]',
+            active_contributions_json TEXT NOT NULL DEFAULT '{}',
+            conflict_quarantine_id TEXT,
+            conflict_reason TEXT,
+            last_promoted_revision TEXT,
+            provenance_sha256 TEXT,
+            updated_at TEXT NOT NULL,
+            updated_by TEXT NOT NULL,
+            PRIMARY KEY (target_kind, target_id),
+            CHECK (
+                (status = 'CONFLICTED' AND conflict_quarantine_id IS NOT NULL)
+                OR (status <> 'CONFLICTED' AND conflict_quarantine_id IS NULL)
+            )
+        )"""
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS ix_oas_status ON object_assembly_states(status, updated_at DESC)"
+    )
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS object_revision_provenance (
+            target_kind TEXT NOT NULL,
+            target_id TEXT NOT NULL,
+            revision TEXT NOT NULL,
+            assembly_mode TEXT NOT NULL,
+            field_provenance_json TEXT NOT NULL,
+            group_hashes_json TEXT NOT NULL,
+            computed_fields_json TEXT NOT NULL DEFAULT '{}',
+            computed_provenance_json TEXT NOT NULL DEFAULT '{}',
+            contribution_ids_json TEXT NOT NULL DEFAULT '[]',
+            source_action TEXT NOT NULL,
+            recorded_by TEXT NOT NULL,
+            recorded_at TEXT NOT NULL,
+            PRIMARY KEY (target_kind, target_id, revision)
+        )"""
+    )
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "base_schema", _migrate_base_schema, transactional=False),
     Migration(2, "pc1_consistency_columns", _migrate_pc1_columns),
@@ -316,6 +402,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(4, "pc4_closed_loop_execution", _migrate_pc4_closed_loop),
     Migration(5, "pc5_security_ops", _migrate_pc5_security_ops),
     Migration(6, "pc6_lot_impact", _migrate_pc6_lot_impact),
+    Migration(7, "pc7_multi_source_field_assembly", _migrate_multi_source_field_assembly),
 )
 
 

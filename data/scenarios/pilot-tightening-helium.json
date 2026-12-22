@@ -101,6 +101,10 @@
       ],
       "sim-plm": [
         {"sourcePath": "routeId", "targetKind": "BOPRoute", "targetField": "id", "transform": {"trim": true}},
+        {"sourcePath": "adoptedBopRouteRef", "targetKind": "WorkOrder", "targetField": "adoptedBopRouteRef"},
+        {"sourcePath": "adoptedOperationRef", "targetKind": "WorkOrder", "targetField": "adoptedOperationRef"},
+        {"sourcePath": "adoptedProcessStandards", "targetKind": "WorkOrder", "targetField": "adoptedProcessStandards"},
+        {"sourcePath": "frozenToleranceSpecs", "targetKind": "WorkOrder", "targetField": "frozenToleranceSpecs"},
         {"sourcePath": "routeId", "targetKind": "BOPRoute", "targetField": "routeCode", "transform": {"trim": true}},
         {"sourcePath": "productCode", "targetKind": "BOPRoute", "targetField": "productCode", "transform": {"trim": true}},
         {"sourcePath": "operations", "targetKind": "BOPRoute", "targetField": "operations"},

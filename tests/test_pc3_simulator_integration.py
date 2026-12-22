@@ -99,6 +99,7 @@ def test_pc3_live_simulator_connector_faults_and_mapping_flow(tmp_path: Path) ->
             ("workOrderCode", "WorkOrder", "workOrderCode", {"trim": True}),
             ("productCode", "WorkOrder", "productCode", {"trim": True}),
             ("targetQuantity", "WorkOrder", "targetQuantity", {"number": True}),
+            ("assignedRoleId", "WorkOrder", "assignedRoleId", {"trim": True}),
         ]:
             saved = service.save_mapping(
                 connector_id="sim-live-erp", source_path=source_path, target_kind=target_kind,
@@ -111,8 +112,50 @@ def test_pc3_live_simulator_connector_faults_and_mapping_flow(tmp_path: Path) ->
         assert "orderStatus" not in candidate["candidate"]
         assert candidate["status"] == "READ_ONLY_CANDIDATE"
         assert candidate["authorityStatus"] == "candidate_not_approved"
-        # v0.6 Stage 1：ERP orderStatus 映射已移除；Stage 2 接入拼装后将迁移为字段组暂存/拼齐断言。
-        promoted = service.promote_candidate(candidate["candidateId"], actor="steward-1")
+        # v0.6 Stage 2：ERP 单组先暂存，补齐 PLM 工艺片段后拼装晋升
+        staged = service.promote_candidate(candidate["candidateId"], actor="steward-1")
+        assert staged["outcome"] == "STAGED_INCOMPLETE"
+        assert staged["status"] == "STAGED_IN_ASSEMBLY"
+        assert staged["assembly"]["missingRequiredGroups"] == ["plm_process"]
+        with ledger.conn:
+            assert ledger.conn.execute(
+                "SELECT COUNT(*) FROM cdm_objects WHERE kind = 'WorkOrder' AND id = ?",
+                (work_order["workOrderId"],),
+            ).fetchone()[0] == 0
+        service.register_plugin("sim-live-plm", plugin, system_kind="PLM", connector_type="rest")
+        for source_path, target_field in [
+            ("adoptedBopRouteRef", "adoptedBopRouteRef"),
+            ("adoptedOperationRef", "adoptedOperationRef"),
+            ("adoptedProcessStandards", "adoptedProcessStandards"),
+            ("frozenToleranceSpecs", "frozenToleranceSpecs"),
+        ]:
+            saved = service.save_mapping(
+                connector_id="sim-live-plm", source_path=source_path, target_kind="WorkOrder",
+                target_field=target_field, transform={},
+            )
+            service.confirm_mapping(saved["mappingId"], actor="steward-1")
+        plm_dataset = service.ingest_dataset(
+            connector_id="sim-live-plm",
+            source_record_id=f"{work_order['workOrderId']}:plm-process",
+            payload={
+                "kind": "WorkOrder", "objectKind": "WorkOrder", "workOrderId": work_order["workOrderId"],
+                "adoptedBopRouteRef": {"kind": "BOPRoute", "id": "bop-sim-thruster-01", "revision": "rev-001"},
+                "adoptedOperationRef": {"kind": "OperationDefinition", "id": "op-torque-seal-10", "revision": "rev-001"},
+                "adoptedProcessStandards": [{"kind": "ProcessStandard", "id": "std-sim-torque-01", "revision": "rev-001"}],
+                "frozenToleranceSpecs": [{
+                    "pointId": "pt-torque-nm", "workPointCode": "WP-FLANGE-BOLT-01",
+                    "standardRef": {"kind": "ProcessStandard", "id": "std-sim-torque-01", "revision": "rev-001"},
+                    "targetValue": 32.5, "lowerLimit": 30.0, "upperLimit": 35.0, "engineeringUnit": "N·m",
+                }],
+                "dataOrigin": "simulation", "sourceVersion": "1",
+            },
+            source_version="1",
+        )
+        plm_exec = service.execute_mapping(
+            "sim-live-plm", mapping_version="v1", actor="steward-1", dataset_ids=[plm_dataset["datasetId"]]
+        )
+        plm_candidate = next(c for c in plm_exec["candidates"] if c["targetKind"] == "WorkOrder")
+        promoted = service.promote_candidate(plm_candidate["candidateId"], actor="steward-1")
         assert promoted["status"] == "PROMOTED"
         assert promoted["object"]["dataOrigin"] == "simulation"
         assert promoted["object"]["authorityStatus"] == "candidate_not_approved"
@@ -124,6 +167,8 @@ def test_pc3_live_simulator_connector_faults_and_mapping_flow(tmp_path: Path) ->
             ).fetchone()
         assert official is not None
         assert json.loads(official[0])["authorityStatus"] == "candidate_not_approved"
+        provenance = service.get_revision_provenance("WorkOrder", promoted["object"]["id"], promoted["object"]["revision"])
+        assert provenance["computedFields"]["toleranceSpecCount"] == 1
     finally:
         _admin("POST", "/sim/v1/admin/reset", {})
         plugin.close()

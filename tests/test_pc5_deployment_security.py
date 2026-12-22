@@ -140,7 +140,7 @@ def test_pc5_clean_install_repeat_install_upgrade_and_downgrade_guard(tmp_path):
     assert upgraded["status"] == "UPGRADED" and upgraded["changed"] is True
     assert upgraded["fromVersion"] == "0.2.0" and upgraded["toVersion"] == "0.3.0"
     assert upgraded["upgradeCount"] == 1
-    assert upgraded["migrationCount"] == 6
+    assert upgraded["migrationCount"] == 7
     assert upgraded["verification"]["ok"] is True
     assert Path(upgraded["backupPath"]).exists() and Path(upgraded["backupPath"]).is_file()
     svc = open_deployment_service(root)
@@ -454,7 +454,7 @@ def test_pc5_api_role_authorization_health_and_structured_logs(tmp_path):
     assert health.headers.get("X-Request-Id") == "pc5-health-req"
     h = health.json()
     assert h["status"] == "ok" and h["version"] == "0.2.0" and h["auditChainValid"] is True
-    assert h["checks"]["database"]["integrity"] == "ok" and h["checks"]["database"]["migrationCount"] == 6
+    assert h["checks"]["database"]["integrity"] == "ok" and h["checks"]["database"]["migrationCount"] == 7
     assert h["checks"]["storage"]["engine"] == "sqlite" and h["checks"]["storage"]["singleInstance"] is True
     assert h["checks"]["logs"]["ok"] is True
     assert client.get("/api/v1/health/live").json()["status"] == "ok"
@@ -507,7 +507,7 @@ def test_pc5_api_role_authorization_health_and_structured_logs(tmp_path):
     backup = client.post("/api/v1/ops/ledger-backups", json={"label": "api-test"}, headers=admin)
     assert backup.status_code == 200, backup.text
     bj = backup.json()
-    assert bj["integrity"] == "ok" and bj["migrationCount"] == 6 and Path(bj["backupPath"]).exists()
+    assert bj["integrity"] == "ok" and bj["migrationCount"] == 7 and Path(bj["backupPath"]).exists()
     actions = [r["action"] for r in app.state.service.ledger.conn.execute("SELECT action FROM audit_log ORDER BY rowid").fetchall()]
     assert "BACKUP_LEDGER" in actions and "BACKUP_DEPLOYMENT" not in actions
 
@@ -564,7 +564,7 @@ def test_pc5_deployment_backup_restore_drill_same_and_clean_root(tmp_path):
     backup = backup_deployment(root, label="drill", actor="platform-admin")
     assert backup["status"] == "BACKED_UP" and backup["changed"] is True
     assert backup["masterKeyIncluded"] is False
-    assert backup["integrity"] == "ok" and backup["migrationCount"] == 6
+    assert backup["integrity"] == "ok" and backup["migrationCount"] == 7
     backup_dir = Path(backup["backupDir"])
     assert backup["ledgerBackupPath"].endswith("ledger.sqlite")
     assert (backup_dir / "backup-meta.json").exists()
