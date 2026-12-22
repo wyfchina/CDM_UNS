@@ -522,7 +522,13 @@ async function loadWorkbench() {
           await apiJson(`/api/v1/workbench/ncr/${encodeURIComponent(ncrId)}/dispose`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ disposition: disp, ncrStatus: 'CLOSED', summaryNote: '试点工作台复检闭环' }),
+            body: JSON.stringify({
+              disposition: disp,
+              ncrStatus: 'CLOSED',
+              summaryNote: '试点工作台复检闭环',
+              actor: _currentApiIdentity().actorId,
+              role: _currentApiIdentity().role,
+            }),
           });
           showToast(`已处置关闭异常单 ${ncrId}`);
           await refreshAll();
@@ -996,6 +1002,8 @@ document.addEventListener('DOMContentLoaded', async () => {
           productSnId: document.getElementById('qgrSnInput').value.trim(),
           approverId: document.getElementById('qgrApproverInput').value.trim(),
           publisherId: document.getElementById('qgrPublisherSelect').value,
+          actor: _currentApiIdentity().actorId,
+          role: _currentApiIdentity().role,
         }),
       });
       document.getElementById('qualityPkgPreview').innerHTML = `

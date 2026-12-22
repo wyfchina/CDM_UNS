@@ -24,7 +24,7 @@ from control_plane.observability import append_structured_log, read_structured_l
 from control_plane.service import ControlPlaneService
 from control_plane.validation import build_validation_status
 from control_plane.version import APP_VERSION
-from core.errors import E_CONFIG_DELETE_BLOCKED
+from core.errors import E_CONFIG_DELETE_BLOCKED, E_REV_CONTENT_CONFLICT, E_REV_STALE_REVISION
 from ledger.audit import verify_audit_chain, write_audit_record
 from ledger.backup import backup_database
 from pipeline.conditions import ConditionEngineError
@@ -99,9 +99,24 @@ class QualityGateReleaseRequest(BaseModel):
     productSnId: str = "sn-thruster-0009"
     gateCode: str = "GATE-AIT-STATION3"
     approverId: str = "qa-lead-wang"
+    actor: str | None = None
     role: str | None = None
     publisherId: str = "qms_publisher"
     idempotencyKey: str | None = None
+
+
+def _resolve_request_identity(
+    request: Request,
+    *,
+    actor_fallback: str,
+    role_fallback: str | None,
+) -> tuple[str, str | None]:
+    """请求头身份优先，缺失时回退请求体/历史默认值，保证与顶栏角色切换一致。"""
+    header_actor = (request.headers.get("X-Actor-Id") or "").strip()
+    header_role = (request.headers.get("X-Actor-Role") or "").strip()
+    actor = header_actor or actor_fallback
+    role = header_role or ((role_fallback or "").strip() or None)
+    return actor, role
 
 
 class IntegrationCallRequest(BaseModel):
@@ -961,7 +976,13 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
             orders, rep = svc.import_sample_work_order_excel()
 
         if not rep.passed:
-            return JSONResponse(status_code=400, content={"passed": False, "report": rep.to_dict()})
+            report_data = rep.to_dict()
+            issue_codes = {item.get("code") for item in report_data.get("issues", [])}
+            status_code = 409 if issue_codes & {E_REV_CONTENT_CONFLICT, E_REV_STALE_REVISION} else 400
+            payload: dict[str, Any] = {"passed": False, "report": report_data}
+            if report_data.get("issues"):
+                payload["errorCode"] = report_data["issues"][0].get("code")
+            return JSONResponse(status_code=status_code, content=payload)
         await hub.broadcast("work_order_imported", {"count": len(orders), "orders": orders})
         return JSONResponse(status_code=200, content={"passed": True, "imported": len(orders), "workOrders": orders})
 
@@ -995,13 +1016,14 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
         return JSONResponse(status_code=200, content=res)
 
     @app.post("/api/v1/workbench/ncr/{ncr_id}/dispose")
-    async def dispose_ncr(ncr_id: str, req: DisposeNcrRequest) -> JSONResponse:
+    async def dispose_ncr(ncr_id: str, req: DisposeNcrRequest, request: Request) -> JSONResponse:
+        actor, role = _resolve_request_identity(request, actor_fallback=req.actor, role_fallback=req.role)
         action = svc.business_actions.execute(
-            "DisposeNonconformance", actor=req.actor, idempotency_key=req.idempotencyKey, role=req.role,
+            "DisposeNonconformance", actor=actor, idempotency_key=req.idempotencyKey, role=role,
             request={"ncrId": ncr_id, "disposition": req.disposition, "ncrStatus": req.ncrStatus, "summaryNote": req.summaryNote},
             operation=lambda: svc.ledger.dispose_nonconformance(
                 ncr_id=ncr_id, disposition=req.disposition, ncr_status=req.ncrStatus,
-                actor=req.actor, summary_note=req.summaryNote,
+                actor=actor, summary_note=req.summaryNote,
             ),
         )
         if isinstance(action.result, dict) and "business" in action.result:
@@ -1023,9 +1045,14 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
         return JSONResponse(status_code=200, content={"passed": True, "nonconformance": updated, "actionId": action.action_id, "replayed": action.replayed})
 
     @app.post("/api/v1/workbench/quality-gate/release")
-    async def release_quality_gate(req: QualityGateReleaseRequest) -> JSONResponse:
+    async def release_quality_gate(req: QualityGateReleaseRequest, request: Request) -> JSONResponse:
+        actor, role = _resolve_request_identity(
+            request,
+            actor_fallback=req.actor or req.approverId,
+            role_fallback=req.role,
+        )
         action = svc.business_actions.execute(
-            "RequestQualityRelease", actor=req.approverId, idempotency_key=req.idempotencyKey, role=req.role,
+            "RequestQualityRelease", actor=actor, idempotency_key=req.idempotencyKey, role=role,
             request={"productSnId": req.productSnId, "gateCode": req.gateCode, "publisherId": req.publisherId},
             operation=lambda: svc.ledger.release_quality_gate_and_as_built(
                 product_sn_id=req.productSnId, gate_code=req.gateCode, approver_id=req.approverId,

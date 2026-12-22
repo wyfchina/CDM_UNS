@@ -15,10 +15,50 @@ import uuid
 
 from openpyxl import load_workbook
 
+from core.errors import E_REV_CONTENT_CONFLICT
 from core.governance import validate_governance
 from core.report import ValidationReport
 from core.schema_loader import SchemaRegistryValidator
 from ledger.store import UnifiedLedgerStore, utc_now_rfc3339
+
+
+_WORK_ORDER_BUSINESS_FIELDS = (
+    "kind",
+    "id",
+    "revision",
+    "dataOrigin",
+    "authorityStatus",
+    "temporalGroup",
+    "workOrderCode",
+    "productCode",
+    "targetQuantity",
+    "orderStatus",
+    "assignedRoleId",
+    "productSnId",
+    "productSn",
+    "adoptedBopRouteRef",
+    "adoptedOperationRef",
+    "adoptedProcessStandards",
+    "frozenToleranceSpecs",
+)
+
+
+def _business_snapshot(obj: dict[str, Any], fields: tuple[str, ...]) -> dict[str, Any]:
+    """提取排除时间戳与导入溯源信息后的核心业务内容，用于同修订幂等比对。"""
+    return {field: obj.get(field) for field in fields}
+
+
+def _conflict_fields(
+    incoming: dict[str, Any],
+    existing: dict[str, Any],
+    fields: tuple[str, ...],
+) -> list[str]:
+    return [
+        field
+        for field in fields
+        if json.dumps(incoming.get(field), sort_keys=True, ensure_ascii=False, default=str)
+        != json.dumps(existing.get(field), sort_keys=True, ensure_ascii=False, default=str)
+    ]
 
 
 def compute_file_sha256(file_path: Path) -> str:
@@ -231,13 +271,32 @@ def import_work_orders_from_excel(
                 }
             )
 
-        # 同一份样例工单重复导入时按业务幂等处理：对象与规范关系未变化则直接视为已导入；
-        # 若对象已存在但缺少部分关系边，只补齐缺失关系且不重复写入 Outbox。
+        # 同一份样例工单重复导入时按业务幂等处理：同 id + revision 必须先校验核心业务内容一致；
+        # 内容一致且规范关系未变化则直接视为已导入；若对象已存在但缺少部分关系边，只补齐缺失关系
+        # 且不重复写入 Outbox；同修订号内容发生变化必须拒绝，要求提升 revision 后重新导入。
         existing_wo_row = ledger.conn.execute(
             "SELECT payload_json FROM cdm_objects WHERE kind = 'WorkOrder' AND id = ? AND revision = ?",
             (wo_id, wo_rev),
         ).fetchone()
         if existing_wo_row is not None:
+            existing_wo = json.loads(existing_wo_row["payload_json"])
+            conflict_fields = _conflict_fields(
+                wo_obj, existing_wo, _WORK_ORDER_BUSINESS_FIELDS
+            ) if _business_snapshot(wo_obj, _WORK_ORDER_BUSINESS_FIELDS) != _business_snapshot(existing_wo, _WORK_ORDER_BUSINESS_FIELDS) else []
+            if conflict_fields:
+                report.add_error(
+                    E_REV_CONTENT_CONFLICT,
+                    f"工单 {wo_id} 修订 {wo_rev} 已存在且业务内容不一致，拒绝静默覆盖；请提升修订号后重新导入",
+                    path=f"$.{wo_id}.revision",
+                    context={
+                        "kind": "WorkOrder",
+                        "id": wo_id,
+                        "revision": wo_rev,
+                        "conflictFields": conflict_fields,
+                    },
+                )
+                return imported_orders, report
+
             existing_edge_rows = ledger.conn.execute(
                 """
                 SELECT relation_family, source_kind, source_id, source_revision,
@@ -275,7 +334,7 @@ def import_work_orders_from_excel(
                 ) not in existing_edge_keys
             ]
 
-        # 先入账 ProductSN
+        # 先入账 ProductSN（工单业务内容已在上方按同修订比对；单件对象已存在时不重复 upsert）
         existing_sn_row = ledger.conn.execute(
             "SELECT 1 FROM cdm_objects WHERE kind = 'ProductSN' AND id = ? AND revision = ?",
             (product_sn_id, sn_obj["revision"]),

@@ -51,7 +51,6 @@
   }
 
   function refreshTechDetails() {
-    if (typeof renderTechDetails === 'function') renderTechDetails();
     const mode = document.documentElement.getAttribute('data-view-mode') || 'business';
     document.querySelectorAll('details.tech-details').forEach((details) => { details.open = mode === 'engineering'; });
   }

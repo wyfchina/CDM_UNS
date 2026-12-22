@@ -135,11 +135,12 @@
     if (state.credentialsError) return UI.errorBox(state.credentialsError);
     if (!state.credentials.length) return UI.empty('还没有登记连接器凭据', '可在下方新增第一条凭据；列表只显示脱敏元数据，不显示密钥明文。');
     return `<div class="table-wrap"><table class="data-table">
-      <thead><tr><th>凭据编号</th><th>连接器编号</th><th>外部系统</th><th>凭据类型</th><th>状态</th><th>到期时间</th><th>最近更新</th><th>操作</th></tr></thead>
+      <thead><tr><th>凭据</th><th>连接器编号</th><th>外部系统</th><th>凭据类型</th><th>状态</th><th>到期时间</th><th>最近更新</th><th>操作</th></tr></thead>
       <tbody>${state.credentials.map((cred) => {
         const selected = cred.credentialId === state.selectedCredentialId;
+        const primary = cred.label || cred.credentialId;
         return `<tr class="${selected ? 'row-selected' : ''}">
-          <td><strong>${esc(cred.credentialId)}</strong>${cred.label ? `<div class="hint">${esc(cred.label)}</div>` : ''}</td>
+          <td><strong>${esc(primary)}</strong>${cred.label ? ` <span class="tech-only">· <code>${esc(cred.credentialId)}</code></span>` : ''}</td>
           <td>${esc(cred.connectorId || '-')}</td>
           <td>${esc(zhSystemKind(cred.systemKind))}</td>
           <td>${esc(zhCredentialType(cred.credentialType))}</td>
@@ -158,7 +159,7 @@
     const typeOptions = CREDENTIAL_TYPES.map((type) => `<option value="${esc(type)}">${esc(zhCredentialType(type))}</option>`).join('');
     const actionPanel = selected ? `
       <div class="card" id="credentialActionPanel">
-        <div class="card-head"><h3>轮换或吊销凭据：${esc(selected.credentialId)}</h3>${UI.badge(zhCredentialStatus(selected.status), UI.statusTone(selected.status))}</div>
+        <div class="card-head"><h3>轮换或吊销凭据：${esc(selected.label || selected.credentialId)}</h3>${UI.badge(zhCredentialStatus(selected.status), UI.statusTone(selected.status))}</div>
         <p class="hint">轮换会生成新的加密记录并使旧密钥失效；吊销后连接器将无法再使用该凭据。操作回执和列表都不会显示密钥明文。</p>
         <form id="formCredentialRotate" class="form-grid">
           <label>新密钥值

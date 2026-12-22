@@ -77,4 +77,4 @@ CDM_UNS/
 - 离线单元与 Phase 2 控制面/工作台测试：`.venv\Scripts\python.exe -m pytest tests -m "not integration" -v`；前端 JS 语法检查：`node --check control_plane\static\app.js`
 - 启动本地验证容器栈（EMQX 5.8 + Apache IoTDB 1.3.3）：`docker compose up -d`
 - 本地容器 T01–T10 集成测试与实跑报告：`.venv\Scripts\python.exe -m pytest tests -m integration -v`；`.venv\Scripts\python.exe scripts\run_local_e2e.py`（输出 `output/phase1_e2e_report.json`）
-- 启动 Phase 2 轻量配置运维控制面与试点防错工作台（本地 `127.0.0.1:8090`）：`.venv\Scripts\python.exe scripts\run_control_plane.py`（注意：需由用户浏览器打开时须在沙箱外运行）
+- 启动 Phase 2 轻量配置运维控制面与试点防错工作台（本地 `127.0.0.1:8092`）：`.venv\Scripts\python.exe scripts\run_control_plane.py`（注意：需由用户浏览器打开时须在沙箱外运行）
