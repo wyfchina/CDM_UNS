@@ -24,10 +24,373 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from core.errors import (
+    E_ASSEMBLY_COMPUTED_CYCLE_DETECTED,
+    E_ASSEMBLY_COMPUTED_FIELD_READONLY,
+    E_ASSEMBLY_INCOMPLETE,
+    E_COND_CUSTOM_SCRIPT_FORBIDDEN,
+    E_CONFIG_INVALID,
+)
 from core.governance import AuthorityStatus, DataOrigin, validate_governance
-from core.identity import validate_identity
+from core.identity import compare_revisions, validate_identity
 from core.report import ValidationReport
 from ledger.audit import write_audit_record
+
+_ALLOWED_ASSEMBLY_MODES = frozenset({"single_source", "multi_source_disjoint"})
+_ALLOWED_WRITE_MODES = frozenset({"inbound_contribution", "controlled_action_only"})
+_ALLOWED_SOURCE_VERSION_FORMATS = frozenset({"integer", "rev_dash", "v_prefix"})
+_ALLOWED_MERGE_STRATEGIES = frozenset(
+    {
+        "SINGLE_AUTHORITY_ONLY",
+        "DISJOINT_FIELD_MERGE",
+        "CONTROLLED_ACTION_APPEND",
+        "CONFLICT_QUARANTINE",
+    }
+)
+_ALLOWED_COMPUTED_STORAGE_TARGETS = frozenset({"core_schema_field", "revision_computed_extension"})
+_BASE_ENTITY_METADATA_FIELDS = frozenset(
+    {
+        "kind",
+        "id",
+        "revision",
+        "dataOrigin",
+        "authorityStatus",
+        "sourceSystem",
+        "sourceRecordId",
+        "occurredAt",
+        "receivedAt",
+        "recordedAt",
+        "temporalGroup",
+        "standardMapping",
+    }
+)
+_PLATFORM_CONTROLLED_STATE_FIELDS = frozenset(
+    {"orderStatus", "receivedBy", "receivedAt", "lifecycleState", "executionState", "decision", "ncrStatus"}
+)
+_BUILTIN_COMPUTED_OPERATORS: dict[str, dict[str, Any]] = {
+    "array_length": {"params": {}, "minInputs": 1, "maxInputs": 1},
+    "distinct_extract": {
+        "params": {"itemField": {"required": True, "type": str}, "sort": {"type": bool}},
+        "minInputs": 1,
+        "maxInputs": 1,
+    },
+    "canonical_sha256": {"params": {}, "minInputs": 1, "maxInputs": 1},
+    "add": {"params": {"roundDigits": {"type": int}}, "minInputs": 2, "maxInputs": None},
+    "sub": {"params": {"roundDigits": {"type": int}}, "minInputs": 2, "maxInputs": None},
+    "mul": {"params": {"roundDigits": {"type": int}}, "minInputs": 2, "maxInputs": None},
+    "safe_ratio": {
+        "params": {"roundDigits": {"type": int}, "zeroPolicy": {"type": str, "enum": ("error", "null")}},
+        "minInputs": 2,
+        "maxInputs": 2,
+    },
+    "duration_sec": {"params": {}, "minInputs": 2, "maxInputs": 2},
+    "template_concat": {"params": {"template": {"required": True, "type": str}}, "minInputs": 1, "maxInputs": None},
+}
+_TEMPLATE_PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_TEMPLATE_ALLOWED_RE = re.compile(r"^(?:[^{}()\[\]=+*/;`$]|\{[A-Za-z_][A-Za-z0-9_]*\})*$")
+
+
+def _core_schema_facts(kind: str, schemas_root: Path) -> tuple[set[str], set[str]] | None:
+    """读取核心对象 Schema 顶层及 allOf 分支的 required/properties（不递归进入属性子结构）。"""
+    schema_path = schemas_root / "objects" / f"{kind}.schema.json"
+    if not schema_path.exists():
+        return None
+    try:
+        doc = json.loads(schema_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    required: set[str] = set()
+    properties: set[str] = set()
+
+    def collect(node: Any) -> None:
+        if not isinstance(node, dict):
+            return
+        raw_req = node.get("required")
+        if isinstance(raw_req, list):
+            required.update(item for item in raw_req if isinstance(item, str))
+        raw_props = node.get("properties")
+        if isinstance(raw_props, dict):
+            properties.update(key for key in raw_props if isinstance(key, str))
+        for sub in node.get("allOf") or []:
+            collect(sub)
+
+    collect(doc)
+    return required, properties
+
+
+def validate_authority_matrix(
+    matrix: dict[str, Any],
+    *,
+    schemas_root: str | Path | None = None,
+) -> ValidationReport:
+    """v0.6 §2.2 权威矩阵 12 条加载期静态强校验；返回 ValidationReport。"""
+    report = ValidationReport()
+    if not isinstance(matrix, dict):
+        report.add_error(E_CONFIG_INVALID, "权威归属矩阵必须为 JSON 对象", path="$")
+        return report
+    root = Path(schemas_root) if schemas_root is not None else (
+        Path(__file__).resolve().parents[1] / "profiles" / "schemas"
+    )
+    systems = matrix.get("systems") if isinstance(matrix.get("systems"), dict) else {}
+    authorities = matrix.get("objectAuthorities") if isinstance(matrix.get("objectAuthorities"), dict) else {}
+
+    for kind, authority in authorities.items():
+        if not isinstance(authority, dict):
+            continue
+        assembly = authority.get("assembly")
+        if assembly is None:
+            continue
+        base_path = f"$.objectAuthorities.{kind}.assembly"
+        if not isinstance(assembly, dict):
+            report.add_error(E_CONFIG_INVALID, "assembly 必须为对象", path=base_path)
+            continue
+
+        mode = assembly.get("mode", "single_source")
+        if mode not in _ALLOWED_ASSEMBLY_MODES:
+            report.add_error(E_CONFIG_INVALID, f"不支持的拼装模式: {mode!r}", path=f"{base_path}.mode")
+
+        merge_strategy = assembly.get("mergeStrategy")
+        if mode == "multi_source_disjoint" and merge_strategy is None:
+            report.add_error(E_CONFIG_INVALID, "multi_source_disjoint 必须声明 mergeStrategy", path=f"{base_path}.mergeStrategy")
+        if merge_strategy is not None and merge_strategy not in _ALLOWED_MERGE_STRATEGIES:
+            report.add_error(E_CONFIG_INVALID, f"不支持的合并策略: {merge_strategy!r}", path=f"{base_path}.mergeStrategy")
+
+        field_sources = authority.get("fieldSources") if isinstance(authority.get("fieldSources"), dict) else {}
+        groups = assembly.get("fieldGroups")
+        if groups is None:
+            groups = {}
+        if not isinstance(groups, dict):
+            report.add_error(E_CONFIG_INVALID, "fieldGroups 必须为对象", path=f"{base_path}.fieldGroups")
+            groups = {}
+
+        all_group_fields: dict[str, str] = {}
+        inbound_fields: set[str] = set()
+        controlled_fields: set[str] = set()
+        required_union: set[str] = set()
+
+        for group_id, group in groups.items():
+            group_path = f"{base_path}.fieldGroups.{group_id}"
+            if not isinstance(group, dict):
+                report.add_error(E_CONFIG_INVALID, "字段组定义必须为对象", path=group_path)
+                continue
+            owner = group.get("ownerSystem")
+            if not isinstance(owner, str) or owner not in systems:
+                report.add_error(E_CONFIG_INVALID, f"字段组 ownerSystem 未在 systems 中声明: {owner!r}", path=f"{group_path}.ownerSystem")
+            write_mode = group.get("writeMode")
+            if write_mode not in _ALLOWED_WRITE_MODES:
+                report.add_error(E_CONFIG_INVALID, f"不支持的字段组 writeMode: {write_mode!r}", path=f"{group_path}.writeMode")
+            if write_mode == "inbound_contribution":
+                fmt = group.get("sourceVersionFormat", "integer")
+                if fmt not in _ALLOWED_SOURCE_VERSION_FORMATS:
+                    report.add_error(E_CONFIG_INVALID, f"不支持的 sourceVersionFormat: {fmt!r}", path=f"{group_path}.sourceVersionFormat")
+            req_fields = group.get("requiredFields", [])
+            opt_fields = group.get("optionalFields", [])
+            if not isinstance(req_fields, list) or not isinstance(opt_fields, list):
+                report.add_error(E_CONFIG_INVALID, "requiredFields/optionalFields 必须为数组", path=group_path)
+                req_fields, opt_fields = [], []
+            seen_in_group: set[str] = set()
+            for raw_field in req_fields + opt_fields:
+                if not isinstance(raw_field, str) or not raw_field.strip():
+                    report.add_error(E_CONFIG_INVALID, f"字段组字段名非法: {raw_field!r}", path=group_path)
+                    continue
+                field = raw_field
+                if field in seen_in_group:
+                    report.add_error(E_CONFIG_INVALID, f"同一字段在组内重复出现: {field}", path=group_path)
+                    continue
+                seen_in_group.add(field)
+                if field == "sourceVersion":
+                    report.add_error(E_CONFIG_INVALID, "sourceVersion 只能作为片段版本元数据，禁止列入字段组业务字段", path=group_path)
+                    continue
+                if field in all_group_fields:
+                    report.add_error(
+                        E_CONFIG_INVALID,
+                        f"字段 {field} 同时归属多个字段组: {all_group_fields[field]} 与 {group_id}",
+                        path=group_path,
+                    )
+                    continue
+                all_group_fields[field] = group_id
+                source = field_sources.get(field)
+                if not isinstance(source, dict):
+                    report.add_error(E_CONFIG_INVALID, f"字段组字段 {field} 未在 fieldSources 中声明", path=group_path)
+                    continue
+                if write_mode == "inbound_contribution":
+                    inbound_fields.add(field)
+                    if source.get("system") != owner:
+                        report.add_error(
+                            E_CONFIG_INVALID,
+                            f"入站字段 {field} 的 fieldSources.system={source.get('system')!r} 与字段组 ownerSystem={owner!r} 不一致",
+                            path=group_path,
+                        )
+                elif write_mode == "controlled_action_only":
+                    controlled_fields.add(field)
+            if write_mode == "inbound_contribution" and group.get("requiredForPromotion") is True:
+                required_union.update(item for item in req_fields if isinstance(item, str))
+
+        defaults = assembly.get("initialControlledDefaults")
+        if defaults is None:
+            defaults = {}
+        if not isinstance(defaults, dict):
+            report.add_error(E_CONFIG_INVALID, "initialControlledDefaults 必须为对象", path=f"{base_path}.initialControlledDefaults")
+            defaults = {}
+        for key in defaults:
+            if key in inbound_fields:
+                report.add_error(
+                    E_CONFIG_INVALID,
+                    f"initialControlledDefaults 禁止覆盖入站权威字段: {key}",
+                    path=f"{base_path}.initialControlledDefaults.{key}",
+                )
+            elif key not in controlled_fields and key not in _PLATFORM_CONTROLLED_STATE_FIELDS:
+                report.add_error(
+                    E_CONFIG_INVALID,
+                    f"initialControlledDefaults 字段 {key} 不属于 controlled_action_only 组或平台受控状态字段",
+                    path=f"{base_path}.initialControlledDefaults.{key}",
+                )
+
+        computed = assembly.get("computedFields")
+        if computed is None:
+            computed = {}
+        if not isinstance(computed, dict):
+            report.add_error(E_CONFIG_INVALID, "computedFields 必须为对象", path=f"{base_path}.computedFields")
+            computed = {}
+        for field_name in computed:
+            if field_name in all_group_fields:
+                report.add_error(
+                    E_CONFIG_INVALID,
+                    f"计算字段 {field_name} 与字段组字段重叠",
+                    path=f"{base_path}.computedFields.{field_name}",
+                )
+
+        schema_facts = _core_schema_facts(kind, root)
+        if schema_facts is None:
+            report.add_error(E_CONFIG_INVALID, f"未找到对象 {kind} 的核心 Schema", path=base_path)
+            schema_required: set[str] = set()
+            schema_properties: set[str] = set()
+        else:
+            schema_required, schema_properties = schema_facts
+
+        core_computed_fields: set[str] = set()
+        computed_names = set(computed.keys())
+        for field_name, spec in computed.items():
+            spec_path = f"{base_path}.computedFields.{field_name}"
+            if not isinstance(spec, dict):
+                report.add_error(E_CONFIG_INVALID, "计算字段定义必须为对象", path=spec_path)
+                continue
+            storage_target = spec.get("storageTarget")
+            if storage_target not in _ALLOWED_COMPUTED_STORAGE_TARGETS:
+                report.add_error(E_CONFIG_INVALID, f"不支持的 storageTarget: {storage_target!r}", path=f"{spec_path}.storageTarget")
+            elif storage_target == "core_schema_field":
+                if field_name not in schema_properties:
+                    report.add_error(
+                        E_CONFIG_INVALID,
+                        f"storageTarget=core_schema_field 的字段 {field_name} 未在核心 Schema properties 中声明",
+                        path=f"{spec_path}.storageTarget",
+                    )
+                else:
+                    core_computed_fields.add(field_name)
+            inputs = spec.get("inputs")
+            if not isinstance(inputs, list) or not inputs or not all(isinstance(i, str) for i in inputs):
+                report.add_error(E_CONFIG_INVALID, "computedField.inputs 必须为非空字符串数组", path=f"{spec_path}.inputs")
+                inputs = []
+            for input_name in inputs:
+                if input_name not in all_group_fields and input_name not in computed_names:
+                    report.add_error(E_CONFIG_INVALID, f"计算字段引用未声明输入: {input_name}", path=f"{spec_path}.inputs")
+            op = spec.get("operator")
+            if not isinstance(op, str) or op not in _BUILTIN_COMPUTED_OPERATORS:
+                if isinstance(op, str) and op and op.strip() == op and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", op):
+                    code = E_CONFIG_INVALID
+                else:
+                    code = E_COND_CUSTOM_SCRIPT_FORBIDDEN
+                report.add_error(code, f"计算字段算子不在内置白名单或疑似脚本表达式: {op!r}", path=f"{spec_path}.operator")
+                continue
+            op_meta = _BUILTIN_COMPUTED_OPERATORS[op]
+            if len(inputs) < op_meta["minInputs"] or (op_meta["maxInputs"] is not None and len(inputs) > op_meta["maxInputs"]):
+                report.add_error(
+                    E_CONFIG_INVALID,
+                    f"算子 {op} 的 inputs 数量不合法: {len(inputs)}",
+                    path=f"{spec_path}.inputs",
+                )
+            params = spec.get("params")
+            if params is None:
+                params = {}
+            if not isinstance(params, dict):
+                report.add_error(E_CONFIG_INVALID, "算子 params 必须为对象", path=f"{spec_path}.params")
+                params = {}
+            allowed_params = op_meta["params"]
+            for param_key in params:
+                if param_key not in allowed_params:
+                    report.add_error(E_CONFIG_INVALID, f"算子 {op} 不支持参数 {param_key}", path=f"{spec_path}.params.{param_key}")
+            for param_key, param_meta in allowed_params.items():
+                if param_key not in params:
+                    if param_meta.get("required"):
+                        report.add_error(E_CONFIG_INVALID, f"算子 {op} 缺少必填参数 {param_key}", path=f"{spec_path}.params")
+                    continue
+                value = params[param_key]
+                expected_type = param_meta["type"]
+                valid = isinstance(value, expected_type) and not (expected_type is int and isinstance(value, bool))
+                if expected_type is int and valid and value < 0:
+                    valid = False
+                if valid and "enum" in param_meta and value not in param_meta["enum"]:
+                    valid = False
+                if not valid:
+                    report.add_error(E_CONFIG_INVALID, f"算子 {op} 参数 {param_key} 取值非法", path=f"{spec_path}.params.{param_key}")
+            if op == "template_concat" and isinstance(params.get("template"), str):
+                template = params["template"]
+                if not _TEMPLATE_ALLOWED_RE.match(template):
+                    report.add_error(
+                        E_COND_CUSTOM_SCRIPT_FORBIDDEN,
+                        "template_concat 仅允许简单 {field} 占位符，禁止表达式求值",
+                        path=f"{spec_path}.params.template",
+                    )
+                else:
+                    for placeholder in _TEMPLATE_PLACEHOLDER_RE.findall(template):
+                        if placeholder not in inputs:
+                            report.add_error(E_CONFIG_INVALID, f"template_concat 占位符 {placeholder} 未在 inputs 中声明", path=f"{spec_path}.params.template")
+
+        if mode == "multi_source_disjoint":
+            domain_required = schema_required - _BASE_ENTITY_METADATA_FIELDS
+            covered = set(required_union) | set(defaults.keys()) | core_computed_fields
+            missing = sorted(domain_required - covered)
+            if missing:
+                report.add_error(
+                    E_CONFIG_INVALID,
+                    f"必需字段组 + 受控初值 + 核心存储计算字段未覆盖 Schema 领域必填项: {missing}",
+                    path=base_path,
+                )
+
+        # 计算依赖 DAG 无环校验
+        state: dict[str, int] = {}
+
+        def visit(node: str, trail: list[str]) -> None:
+            if node in state:
+                if state[node] == 1:
+                    cycle = trail[trail.index(node):] + [node] if node in trail else trail + [node]
+                    report.add_error(
+                        E_ASSEMBLY_COMPUTED_CYCLE_DETECTED,
+                        f"computedFields 存在循环依赖: {' -> '.join(cycle)}",
+                        path=f"{base_path}.computedFields",
+                    )
+                return
+            state[node] = 1
+            spec = computed.get(node)
+            if isinstance(spec, dict) and isinstance(spec.get("inputs"), list):
+                for dep in spec["inputs"]:
+                    if isinstance(dep, str) and dep in computed_names:
+                        visit(dep, trail + [node])
+            state[node] = 2
+
+        for node in sorted(computed_names):
+            visit(node, [])
+
+    return report
+
+
+class AuthorityMatrixValidationError(ValueError):
+    """权威归属矩阵静态校验失败。"""
+
+    def __init__(self, report: ValidationReport) -> None:
+        self.report = report
+        detail = "; ".join(f"{issue.code}: {issue.message}" for issue in report.issues)
+        super().__init__(f"权威归属矩阵静态校验失败: {detail}")
 
 DEFAULT_RETRY_POLICY: dict[str, float] = {
     "baseDelaySec": 0.05,
@@ -448,6 +811,9 @@ class IntegrationService:
             self._matrix = json.loads(matrix_file.read_text(encoding="utf-8"))
         else:
             self._matrix = {"schemaVersion": "authority-matrix/v1", "systems": {}, "objectAuthorities": {}, "actionAuthorities": {}}
+        matrix_report = validate_authority_matrix(self._matrix)
+        if not matrix_report.passed:
+            raise AuthorityMatrixValidationError(matrix_report)
         self._retry_policy = {**DEFAULT_RETRY_POLICY, **(retry_policy or {})}
 
     # ------------------------------------------------------------------
@@ -1878,6 +2244,29 @@ class IntegrationService:
         identity_fields = {"id", "revision", *_PRIMARY_ID_FIELDS.get(target_kind, ())}
         return set((authority.get("fieldSources") or {}).keys()) | set(authority.get("writeScope") or []) | identity_fields
 
+    def _assembly_config(self, target_kind: str) -> dict[str, Any]:
+        authority = self._matrix.get("objectAuthorities", {}).get(target_kind)
+        if not isinstance(authority, dict):
+            return {}
+        assembly = authority.get("assembly")
+        return assembly if isinstance(assembly, dict) else {}
+
+    def _computed_fields_config(self, target_kind: str) -> dict[str, Any]:
+        computed = self._assembly_config(target_kind).get("computedFields")
+        return computed if isinstance(computed, dict) else {}
+
+    def _required_domain_fields(self, target_kind: str) -> set[str]:
+        facts = _core_schema_facts(
+            target_kind,
+            Path(__file__).resolve().parents[1] / "profiles" / "schemas",
+        )
+        if facts is None:
+            return set()
+        return facts[0] - _BASE_ENTITY_METADATA_FIELDS
+
+    def _assembly_mode(self, target_kind: str) -> str:
+        return str(self._assembly_config(target_kind).get("mode") or "single_source")
+
     def _validate_source_path(self, source_path: str) -> list[str]:
         errors: list[str] = []
         if not isinstance(source_path, str) or not source_path.strip():
@@ -1916,7 +2305,16 @@ class IntegrationService:
             allowed_fields: set[str] = set()
         else:
             allowed_fields = self._allowed_target_fields(target_kind)
-            if target_field not in allowed_fields:
+            computed_fields = self._computed_fields_config(target_kind)
+            if target_field in computed_fields:
+                errors.append(
+                    {
+                        "field": "targetField",
+                        "code": E_ASSEMBLY_COMPUTED_FIELD_READONLY,
+                        "message": f"目标字段 {target_field!r} 是系统自动计算字段（只读），禁止外部连接器映射写入",
+                    }
+                )
+            elif target_field not in allowed_fields:
                 add("targetField", f"目标字段 {target_field!r} 不属于 {target_kind} 的权威字段或控制面写作用域")
         if transform is None:
             transform = {}
@@ -1982,7 +2380,11 @@ class IntegrationService:
             enum_map=enum_map,
         )
         if not validation["passed"]:
-            message = "; ".join(f"{item['field']}: {item['message']}" for item in validation["errors"])
+            parts = []
+            for item in validation["errors"]:
+                code_prefix = f"[{item['code']}] " if item.get("code") else ""
+                parts.append(f"{item['field']}: {code_prefix}{item['message']}")
+            message = "; ".join(parts)
             raise ValueError(f"映射校验失败: {message}")
         mapping_id = f"map-{uuid.uuid4().hex[:12]}"
         now = _utc_now()
@@ -2662,18 +3064,18 @@ class IntegrationService:
                 details["fields"][field_name] = {"decision": "denied_undeclared"}
                 continue
             inbound_ok = source.get("system") == connector_system and source.get("readDirection") in ("inbound", "bidirectional")
-            control_ok = bool(source.get("writableByControlPlane")) and (not write_scope or field_name in write_scope)
-            allowed = inbound_ok or control_ok
+            # v0.6 止血：非动作路径禁止借 writableByControlPlane 绕过权威来源；受控写入只能走显式动作路径。
+            allowed = inbound_ok
             details["fields"][field_name] = {
                 "decision": "allowed" if allowed else "denied_authority_mismatch",
-                "mode": "inbound" if inbound_ok else ("control_plane_write" if control_ok else "denied"),
+                "mode": "inbound" if inbound_ok else "denied",
                 "expectedSystem": source.get("system"),
                 "readDirection": source.get("readDirection"),
                 "writableByControlPlane": bool(source.get("writableByControlPlane")),
             }
             if not allowed:
                 violations.append(
-                    f"字段 {field_name} 的权威来源/写入边界不允许由 {connector_system} 或控制面写入"
+                    f"字段 {field_name} 的权威来源/写入边界不允许由 {connector_system} 直接入站写入，受控字段须走显式动作"
                 )
         return (not violations), violations, details
 
@@ -2683,7 +3085,8 @@ class IntegrationService:
             obj.setdefault("workOrderCode", str(obj.get("id") or ""))
             obj.setdefault("productCode", "UNMAPPED")
             obj.setdefault("assignedRoleId", "unassigned")
-            obj.setdefault("orderStatus", "UNKNOWN")
+            # 与 v0.6 受控初态一致：首次进入正式账本时由平台注入 RELEASED，而非外部 ERP 写 orderStatus。
+            obj.setdefault("orderStatus", "RELEASED")
             obj.setdefault("adoptedBopRouteRef", None)
             obj.setdefault("frozenToleranceSpecs", [])
         elif kind == "ProcessParameterRecord":
@@ -2790,85 +3193,132 @@ class IntegrationService:
                 object_payload.pop("candidateStatus", None)
                 object_payload.pop("connectorId", None)
                 object_payload.pop("mappingVersion", None)
-                self._fill_projection_defaults(target_kind, object_payload)
-                identity_report = validate_identity(object_payload, path="$.object")
-                governance_report = validate_governance(object_payload.get("dataOrigin"), object_payload.get("authorityStatus"))
-                pre_report = ValidationReport()
-                pre_report.merge(identity_report)
-                pre_report.merge(governance_report)
-                if not pre_report.passed:
+
+                # v0.6 单源保护：已有正式对象时禁止用占位默认值覆盖；新修订必须严格大于当前最新修订。
+                existing_rev_row = self.ledger.conn.execute(
+                    "SELECT latest_revision FROM current_object_revisions WHERE kind = ? AND id = ?",
+                    (target_kind, candidate_row["target_id"]),
+                ).fetchone()
+                pre_reject: tuple[str, str, str] | None = None
+                if existing_rev_row is not None:
+                    existing_rev = str(existing_rev_row["latest_revision"])
+                    missing_fields = sorted(
+                        field for field in self._required_domain_fields(target_kind) if object_payload.get(field) is None
+                    )
+                    if missing_fields:
+                        pre_reject = (
+                            "PROMOTION_VALIDATION",
+                            E_ASSEMBLY_INCOMPLETE,
+                            f"单源对象已有正式记录且候选缺少核心必填字段，禁止使用占位值覆盖: {','.join(missing_fields)}",
+                        )
+                    else:
+                        candidate_rev = str(object_payload.get("revision") or "")
+                        if not candidate_rev or compare_revisions(candidate_rev, existing_rev) <= 0:
+                            pre_reject = (
+                                "PROMOTION_VALIDATION",
+                                "E_PROMOTION_VALIDATION",
+                                f"单源对象已有正式修订 {existing_rev}，新修订必须严格大于当前最新修订（收到 {candidate_rev!r}）",
+                            )
+                else:
+                    self._fill_projection_defaults(target_kind, object_payload)
+
+                if pre_reject is not None:
+                    stage, error_code, message = pre_reject
                     quarantine = self._record_quarantine(
                         connector_id=candidate_row["connector_id"],
                         dataset_id=candidate_row["dataset_id"],
                         mapping_version=candidate_row["mapping_version"],
                         source_record_id=candidate_row["source_record_id"],
                         source_version=candidate_row["source_version"],
-                        stage="PROMOTION_VALIDATION",
-                        error_code="E_PROMOTION_VALIDATION",
-                        message="候选对象身份或治理校验失败",
+                        stage=stage,
+                        error_code=error_code,
+                        message=message,
                         payload=object_payload,
                     )
                     self.ledger.conn.execute(
                         "UPDATE integration_candidates SET status = 'QUARANTINED' WHERE candidate_id = ?",
                         (candidate_id,),
                     )
-                    error_to_raise = ValueError(f"候选提升校验失败，已进入隔离区 {quarantine['quarantineId']}")
+                    error_to_raise = ValueError(f"候选提升校验失败（{error_code}），已进入隔离区 {quarantine['quarantineId']}: {message}")
                 else:
-                    report = self.ledger.upsert_cdm_object_and_outbox(
-                        obj=object_payload,
-                        actor=actor,
-                        action=f"PROMOTE_INTEGRATION_CANDIDATE:{candidate_id}",
-                    )
-                    if not report.passed:
-                        first = report.to_dict()
+                    identity_report = validate_identity(object_payload, path="$.object")
+                    governance_report = validate_governance(object_payload.get("dataOrigin"), object_payload.get("authorityStatus"))
+                    pre_report = ValidationReport()
+                    pre_report.merge(identity_report)
+                    pre_report.merge(governance_report)
+                    if not pre_report.passed:
                         quarantine = self._record_quarantine(
                             connector_id=candidate_row["connector_id"],
                             dataset_id=candidate_row["dataset_id"],
                             mapping_version=candidate_row["mapping_version"],
                             source_record_id=candidate_row["source_record_id"],
                             source_version=candidate_row["source_version"],
-                            stage="PROMOTION_LEDGER",
-                            error_code="E_PROMOTION_LEDGER_REJECTED",
-                            message="账本拒绝写入候选对象",
-                            payload={"object": object_payload, "report": first},
+                            stage="PROMOTION_VALIDATION",
+                            error_code="E_PROMOTION_VALIDATION",
+                            message="候选对象身份或治理校验失败",
+                            payload=object_payload,
                         )
                         self.ledger.conn.execute(
                             "UPDATE integration_candidates SET status = 'QUARANTINED' WHERE candidate_id = ?",
                             (candidate_id,),
                         )
-                        error_to_raise = ValueError(f"候选提升写入账本失败，已进入隔离区 {quarantine['quarantineId']}")
+                        error_to_raise = ValueError(f"候选提升校验失败，已进入隔离区 {quarantine['quarantineId']}")
                     else:
-                        now = _utc_now()
-                        self.ledger.conn.execute(
-                            """
-                            UPDATE integration_candidates
-                            SET status = 'PROMOTED', promoted_at = ?, promoted_by = ?, official_revision = ?
-                            WHERE candidate_id = ?
-                            """,
-                            (now, actor, object_payload["revision"], candidate_id),
-                        )
-                        write_audit_record(
-                            self.ledger.conn,
-                            tx_id=f"tx-promote-{uuid.uuid4().hex[:16]}",
-                            action="PROMOTE_INTEGRATION_CANDIDATE",
+                        report = self.ledger.upsert_cdm_object_and_outbox(
+                            obj=object_payload,
                             actor=actor,
-                            target_kind="IntegrationCandidate",
-                            target_id=candidate_id,
-                            target_revision=object_payload["revision"],
-                            before_state={"status": candidate_row["status"]},
-                            after_state={
-                                "status": "PROMOTED",
-                                "targetKind": target_kind,
-                                "targetId": candidate_row["target_id"],
-                                "officialRevision": object_payload["revision"],
-                                "authority": authority_details,
-                            },
-                            recorded_at=now,
+                            action=f"PROMOTE_INTEGRATION_CANDIDATE:{candidate_id}",
                         )
-                        result_payload = {
-                            "object": object_payload,
-                            "authority": authority_details,
-                        }
+                        if not report.passed:
+                            first = report.to_dict()
+                            quarantine = self._record_quarantine(
+                                connector_id=candidate_row["connector_id"],
+                                dataset_id=candidate_row["dataset_id"],
+                                mapping_version=candidate_row["mapping_version"],
+                                source_record_id=candidate_row["source_record_id"],
+                                source_version=candidate_row["source_version"],
+                                stage="PROMOTION_LEDGER",
+                                error_code="E_PROMOTION_LEDGER_REJECTED",
+                                message="账本拒绝写入候选对象",
+                                payload={"object": object_payload, "report": first},
+                            )
+                            self.ledger.conn.execute(
+                                "UPDATE integration_candidates SET status = 'QUARANTINED' WHERE candidate_id = ?",
+                                (candidate_id,),
+                            )
+                            error_to_raise = ValueError(f"候选提升写入账本失败，已进入隔离区 {quarantine['quarantineId']}")
+                        else:
+                            now = _utc_now()
+                            self.ledger.conn.execute(
+                                """
+                                UPDATE integration_candidates
+                                SET status = 'PROMOTED', promoted_at = ?, promoted_by = ?, official_revision = ?
+                                WHERE candidate_id = ?
+                                """,
+                                (now, actor, object_payload["revision"], candidate_id),
+                            )
+                            write_audit_record(
+                                self.ledger.conn,
+                                tx_id=f"tx-promote-{uuid.uuid4().hex[:16]}",
+                                action="PROMOTE_INTEGRATION_CANDIDATE",
+                                actor=actor,
+                                target_kind="IntegrationCandidate",
+                                target_id=candidate_id,
+                                target_revision=object_payload["revision"],
+                                before_state={"status": candidate_row["status"]},
+                                after_state={
+                                    "status": "PROMOTED",
+                                    "targetKind": target_kind,
+                                    "targetId": candidate_row["target_id"],
+                                    "officialRevision": object_payload["revision"],
+                                    "authority": authority_details,
+                                },
+                                recorded_at=now,
+                            )
+                            result_payload = {
+                                "object": object_payload,
+                                "authority": authority_details,
+                            }
         if error_to_raise is not None:
             raise error_to_raise
         assert result_payload is not None

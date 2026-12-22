@@ -22,6 +22,7 @@
         "assignedRoleId": {"system": "ERP", "field": "assignedRoleId", "readDirection": "inbound", "writableByControlPlane": false},
         "adoptedBopRouteRef": {"system": "PLM", "field": "bopRouteRef", "readDirection": "inbound", "writableByControlPlane": false},
         "adoptedOperationRef": {"system": "PLM", "field": "operationDefRef", "readDirection": "inbound", "writableByControlPlane": false},
+        "adoptedProcessStandards": {"system": "PLM", "field": "processStandards", "readDirection": "inbound", "writableByControlPlane": false},
         "frozenToleranceSpecs": {"system": "PLM", "field": "toleranceSpecs", "readDirection": "inbound", "writableByControlPlane": false},
         "orderStatus": {"system": "MES", "field": "orderStatus", "readDirection": "inbound", "writableByControlPlane": true, "writeActions": ["AdoptWorkOrder"]},
         "receivedBy": {"system": "MES", "field": "receivedBy", "readDirection": "inbound", "writableByControlPlane": true, "writeActions": ["AdoptWorkOrder"]},
@@ -29,6 +30,76 @@
         "sourceVersion": {"system": "ERP", "field": "revision", "readDirection": "inbound", "writableByControlPlane": false}
       },
       "writeScope": ["orderStatus", "receivedBy", "receivedAt"],
+      "assembly": {
+        "mode": "multi_source_disjoint",
+        "mergeStrategy": "DISJOINT_FIELD_MERGE",
+        "completenessGate": {
+          "requireAllRequiredGroups": true,
+          "allowPlaceholderDefaultsOnOfficialWrite": false
+        },
+        "initialControlledDefaults": {
+          "orderStatus": "RELEASED"
+        },
+        "terminalStates": ["COMPLETED", "CANCELLED"],
+        "fieldGroups": {
+          "erp_plan": {
+            "displayName": "ERP 工单计划信息",
+            "ownerSystem": "ERP",
+            "writeMode": "inbound_contribution",
+            "requiredForPromotion": true,
+            "sourceVersionFormat": "integer",
+            "requiredFields": ["workOrderCode", "productCode", "targetQuantity", "assignedRoleId"],
+            "optionalFields": []
+          },
+          "plm_process": {
+            "displayName": "PLM 工艺路线与冻结公差",
+            "ownerSystem": "PLM",
+            "writeMode": "inbound_contribution",
+            "requiredForPromotion": true,
+            "sourceVersionFormat": "integer",
+            "requiredFields": ["adoptedBopRouteRef", "adoptedProcessStandards", "frozenToleranceSpecs"],
+            "optionalFields": ["adoptedOperationRef"]
+          },
+          "mes_execution": {
+            "displayName": "MES 工单接收与执行态",
+            "ownerSystem": "MES",
+            "writeMode": "controlled_action_only",
+            "requiredForPromotion": false,
+            "requiredFields": [],
+            "optionalFields": ["orderStatus", "receivedBy", "receivedAt"]
+          }
+        },
+        "computedFields": {
+          "toleranceSpecCount": {
+            "displayName": "冻结公差规则数",
+            "category": "assembly_computed",
+            "storageTarget": "revision_computed_extension",
+            "operator": "array_length",
+            "formulaVersion": "v1",
+            "inputs": ["frozenToleranceSpecs"],
+            "nullPolicy": "error_if_missing"
+          },
+          "governedPointIds": {
+            "displayName": "受控防错测点清单",
+            "category": "assembly_computed",
+            "storageTarget": "revision_computed_extension",
+            "operator": "distinct_extract",
+            "formulaVersion": "v1",
+            "inputs": ["frozenToleranceSpecs"],
+            "params": {"itemField": "pointId", "sort": true},
+            "nullPolicy": "error_if_missing"
+          },
+          "frozenToleranceSha256": {
+            "displayName": "冻结公差内容指纹",
+            "category": "assembly_computed",
+            "storageTarget": "revision_computed_extension",
+            "operator": "canonical_sha256",
+            "formulaVersion": "v1",
+            "inputs": ["frozenToleranceSpecs"],
+            "nullPolicy": "error_if_missing"
+          }
+        }
+      },
       "versionSemantics": {
         "sourceVersionField": "revision",
         "ordering": "monotonic-revision",

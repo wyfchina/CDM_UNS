@@ -359,16 +359,16 @@ def test_pc3_mapping_validation_confirm_execute_quarantine_and_authority_boundar
     # 只读候选阶段不自动写入正式对象
     assert official_before == 0
 
-    # 模拟器来源候选：提升后仍必须是 candidate_not_approved，且不得伪造 approved
+    # v0.6 Stage 1：ERP 连接器不得借 writableByControlPlane 直接写 MES 受控字段 orderStatus / receivedBy
     sim_candidate = next(c for c in execution["candidates"] if c["sourceRecordId"] == "wo-sim-1")
-    promoted_sim = service.promote_candidate(sim_candidate["candidateId"], actor="steward-1")
-    assert promoted_sim["status"] == "PROMOTED"
-    assert promoted_sim["object"]["dataOrigin"] == "simulation"
-    assert promoted_sim["object"]["authorityStatus"] == "candidate_not_approved"
-    assert promoted_sim["object"]["kind"] == "WorkOrder"
-    # 再次提升幂等返回
-    again = service.promote_candidate(sim_candidate["candidateId"], actor="steward-1")
-    assert again["alreadyPromoted"] is True
+    with pytest.raises(ValueError, match="权威归属矩阵"):
+        service.promote_candidate(sim_candidate["candidateId"], actor="steward-1")
+    assert any(
+        q["errorCode"] == "E_AUTHORITY_VIOLATION" and q["sourceRecordId"] == "wo-sim-1"
+        for q in service.list_quarantine(connector_id="erp-test")
+    )
+    with ledger.conn:
+        assert ledger.conn.execute("SELECT COUNT(*) FROM cdm_objects").fetchone()[0] == 0
 
     # 权威矩阵边界：MES 连接器不能写 ERP 权威字段 productCode
     service.register_connector(
@@ -510,7 +510,6 @@ def test_pc3_simulator_rest_connector_roundtrip_and_fault_classification(tmp_pat
         ("workOrderCode", "WorkOrder", "workOrderCode", {"trim": True}),
         ("productCode", "WorkOrder", "productCode", {"trim": True}),
         ("targetQuantity", "WorkOrder", "targetQuantity", {"number": True}),
-        ("orderStatus", "WorkOrder", "orderStatus", {"trim": True}),
     ]:
         saved = service.save_mapping(
             connector_id="sim-erp", source_path=source_path, target_kind=target_kind,
@@ -520,8 +519,10 @@ def test_pc3_simulator_rest_connector_roundtrip_and_fault_classification(tmp_pat
     execution = service.execute_mapping("sim-erp", actor="steward-1")
     assert execution["candidateCount"] == 1
     candidate = execution["candidates"][0]
-    assert candidate["candidate"]["orderStatus"] == "IN_PROGRESS"
+    assert "orderStatus" not in candidate["candidate"]
     assert candidate["authorityStatus"] == "candidate_not_approved"
+    # v0.6 Stage 1：ERP 已移除越界 orderStatus 映射；拼装引擎接入前暂沿用整对象路径，
+    # Stage 2 将此处迁移为 STAGED_IN_ASSEMBLY / STAGED_INCOMPLETE 与 PLM 拼齐断言。
     promoted = service.promote_candidate(candidate["candidateId"], actor="steward-1")
     assert promoted["status"] == "PROMOTED"
     assert promoted["object"]["dataOrigin"] == "simulation"

@@ -22,6 +22,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from adapters.excel_importer import import_point_bindings_csv, import_work_orders_from_excel
+from control_plane.integration import validate_authority_matrix
 from core.config_loader import load_site_config
 from core.governance import validate_governance
 from core.identity import validate_identity
@@ -81,6 +82,17 @@ def run_validation() -> dict[str, Any]:
         "json_schema_registry",
         len(schema_validator.schema_keys) >= 30,
         {"loadedSchemaCount": len(schema_validator.schema_keys), "schemas": schema_validator.schema_keys},
+    )
+
+    # 2.1 v0.6 权威归属矩阵 12 条加载期静态强校验
+    authority_matrix = json.loads(
+        (ROOT_DIR / "profiles" / "authority" / "authority-matrix.example.json").read_text(encoding="utf-8")
+    )
+    matrix_rep = validate_authority_matrix(authority_matrix, schemas_root=ROOT_DIR / "profiles" / "schemas")
+    record(
+        "authority_matrix_static_gate",
+        matrix_rep.passed,
+        {"issues": [issue.to_dict() for issue in matrix_rep.issues]},
     )
 
     # 3. 规范关系注册表

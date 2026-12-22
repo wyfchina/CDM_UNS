@@ -97,8 +97,7 @@
         {"sourcePath": "workOrderCode", "targetKind": "WorkOrder", "targetField": "workOrderCode", "transform": {"trim": true}},
         {"sourcePath": "productCode", "targetKind": "WorkOrder", "targetField": "productCode", "transform": {"trim": true}},
         {"sourcePath": "targetQuantity", "targetKind": "WorkOrder", "targetField": "targetQuantity", "transform": {"number": true}},
-        {"sourcePath": "assignedRoleId", "targetKind": "WorkOrder", "targetField": "assignedRoleId", "transform": {"trim": true}},
-        {"sourcePath": "orderStatus", "targetKind": "WorkOrder", "targetField": "orderStatus", "transform": {"trim": true}}
+        {"sourcePath": "assignedRoleId", "targetKind": "WorkOrder", "targetField": "assignedRoleId", "transform": {"trim": true}}
       ],
       "sim-plm": [
         {"sourcePath": "routeId", "targetKind": "BOPRoute", "targetField": "id", "transform": {"trim": true}},

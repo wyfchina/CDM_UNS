@@ -99,7 +99,6 @@ def test_pc3_live_simulator_connector_faults_and_mapping_flow(tmp_path: Path) ->
             ("workOrderCode", "WorkOrder", "workOrderCode", {"trim": True}),
             ("productCode", "WorkOrder", "productCode", {"trim": True}),
             ("targetQuantity", "WorkOrder", "targetQuantity", {"number": True}),
-            ("orderStatus", "WorkOrder", "orderStatus", {"trim": True}),
         ]:
             saved = service.save_mapping(
                 connector_id="sim-live-erp", source_path=source_path, target_kind=target_kind,
@@ -109,9 +108,10 @@ def test_pc3_live_simulator_connector_faults_and_mapping_flow(tmp_path: Path) ->
         execution = service.execute_mapping("sim-live-erp", actor="steward-1")
         assert execution["candidateCount"] == 1
         candidate = execution["candidates"][0]
-        assert candidate["candidate"]["orderStatus"] == "IN_PROGRESS"
+        assert "orderStatus" not in candidate["candidate"]
         assert candidate["status"] == "READ_ONLY_CANDIDATE"
         assert candidate["authorityStatus"] == "candidate_not_approved"
+        # v0.6 Stage 1：ERP orderStatus 映射已移除；Stage 2 接入拼装后将迁移为字段组暂存/拼齐断言。
         promoted = service.promote_candidate(candidate["candidateId"], actor="steward-1")
         assert promoted["status"] == "PROMOTED"
         assert promoted["object"]["dataOrigin"] == "simulation"
