@@ -122,6 +122,14 @@
     return window.Identity ? window.Identity.withActor(payload, true) : { ...payload, actor: 'operator-1', role: 'operator' };
   }
 
+  function friendlyAssemblyError(err) {
+    const code = err && err.errorCode;
+    const mapped = code && typeof I18N_ZH !== 'undefined' && I18N_ZH.assemblyError
+      ? I18N_ZH.assemblyError[code]
+      : '';
+    return mapped ? Object.assign({}, err, { message: mapped }) : err;
+  }
+
   function actorOnly(payload = {}) {
     return window.Identity ? window.Identity.withActor(payload, false) : { ...payload, actor: 'operator-1' };
   }
@@ -951,9 +959,8 @@
   }
 
   function renderCandidateDetail() {
-    if (state.candidateError) return `<div class="card">${UI.errorBox(state.candidateError)}</div>`;
     const candidate = state.selectedCandidate;
-    if (!candidate) return '';
+    if (!candidate) return state.candidateError ? `<div class="card">${UI.errorBox(state.candidateError)}</div>` : '';
     const canPromote = String(candidate.status || '').toUpperCase() === 'READ_ONLY_CANDIDATE';
     const quarantineNotice = state.candidateQuarantineId
       ? `<div class="kv-box danger-box" style="margin-top:8px;"><strong>本次数据已进入隔离区：</strong>隔离编号 <code>${esc(state.candidateQuarantineId)}</code>。系统没有覆盖已生效数据，请由治理审批人在「多源拼装进度与血缘」中裁决。</div>`
@@ -973,8 +980,9 @@
         <div><strong>生成时间：</strong>${esc(UI.fmtTime(candidate.createdAt))}${candidate.promotedAt ? ` · 提升时间：${esc(UI.fmtTime(candidate.promotedAt))}（${esc(candidate.promotedBy || '-')}）` : ''}</div>
       </div>
       <div class="hint" style="margin-top:8px;">候选对象处于只读状态，不能直接进入正式事实。提升时会校验权威归属矩阵与字段组归属，冲突会被隔离并保留原候选状态。</div>
-      ${state.candidateActionMessage ? `<div class="kv-box ok-box" style="margin-top:8px;">${esc(state.candidateActionMessage)}</div>` : ''}
+      ${state.candidateError ? `<div style="margin-top:8px;">${UI.errorBox(state.candidateError)}</div>` : ''}
       ${quarantineNotice}
+      ${state.candidateActionMessage ? `<div class="kv-box ok-box" style="margin-top:8px;">${esc(state.candidateActionMessage)}</div>` : ''}
       ${candidate.validation && candidate.validation.passed === false ? `<div class="kv-box danger-box" style="margin-top:8px;"><strong>候选校验存在问题：</strong>${esc((candidate.validation.errors || []).map((e) => e.message).join('；') || '请查看技术明细')}</div>` : ''}
       ${state.candidateBusy ? `<div class="hint" style="margin-top:8px;">正在处理候选操作…</div>` : ''}
       <div class="actions-inline" style="margin-top:10px;">
@@ -1779,7 +1787,7 @@
       renderIntegrations();
     } catch (err) {
       state.assemblyBusy = false;
-      state.assemblyActionError = err;
+      state.assemblyActionError = friendlyAssemblyError(err);
       window.showToast?.(`冲突裁决未完成：${zhAssemblyError(err && err.errorCode) || err.message}`, true);
       renderIntegrations();
     }
@@ -1814,13 +1822,14 @@
       renderIntegrations();
     } catch (err) {
       state.candidateBusy = false;
-      state.candidateError = err;
+      state.candidateError = friendlyAssemblyError(err);
       const quarantineId = err && err.body && err.body.quarantineId ? err.body.quarantineId : '';
       state.candidateQuarantineId = quarantineId;
       state.candidateActionMessage = '';
       state.actionMessage = '';
       const friendly = zhAssemblyError(err && err.errorCode) || err.message;
       window.showToast?.(`候选提升未完成：${friendly}`, true);
+      await Promise.allSettled([loadIntegrationSection('candidates'), loadIntegrationSection('analysis')]);
       renderIntegrations();
     }
   }

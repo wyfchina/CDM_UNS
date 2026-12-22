@@ -1131,4 +1131,8 @@ def test_a21_frontend_business_copy_and_assembly_panels_contract() -> None:
     # 缓存版本同步更新
     assert "i18n.js?v=20261222d" in index_html
     assert "identity.js?v=20261222d" in index_html
-    assert "governance-integration-v2.js?v=20261222d" in index_html
+    assert "governance-integration-v2.js?v=20261222e" in index_html
+    assert "styles.css?v=20261222h" in index_html
+    # 候选提升失败后保留详情卡片并刷新拼装面板；业务视角展示业务化拼装错误
+    assert "friendlyAssemblyError" in gov_js
+    assert "本次数据已进入隔离区" in gov_js

@@ -19,10 +19,14 @@ dependencies = [
 dev = [
     "pytest>=8.0,<10.0",
 ]
+e2e = [
+    "playwright>=1.50,<2.0",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [
     "integration: 需要本地 EMQX 与 Apache IoTDB Docker 容器运行环境的集成测试",
+    "e2e: 需要本机 Edge/Chrome 与 Playwright 的真实浏览器端到端测试",
 ]
 pythonpath = ["."]

@@ -31,7 +31,7 @@
 
 1. `control_plane/static/governance-integration-v2.js`
    - 仅 `READ_ONLY_CANDIDATE` 展示提升按钮，移除 `!candidate.promotedAt` 兜底。
-   - 提升成功按 `outcome` 分支提示：`STAGED_INCOMPLETE`（列出缺失组中文名）、`BASELINE_ADOPTED`、`IDEMPOTENT_REPLAY`、`PROMOTED`；失败保留统一错误框并显示 `quarantineId` 隔离提示。
+   - 提升成功按 `outcome` 分支提示：`STAGED_INCOMPLETE`（列出缺失组中文名）、`BASELINE_ADOPTED`、`IDEMPOTENT_REPLAY`、`PROMOTED`；失败保留候选详情卡片、统一错误框与 `quarantineId` 隔离提示，并刷新隔离记录与拼装面板。
    - 在候选区与隔离区之间新增「多源拼装进度与血缘」面板：状态徽标、字段组就绪芯片、最新正式修订号。
    - 新增逐字段来源与计算口径表：默认业务视角区分外部系统权威写入、现场受控动作写入、系统自动计算（只读）；技术字段统一收敛到技术契约折叠区。
    - 新增冲突裁决三段式卡片（什么时候触发 → 系统会做什么 → 现场怎么处理）：保留现有有效版本 / 填写理由后确认生成新修订；来源混拼红线禁用后者；请求走全局 `apiJson` 并携带 `idempotencyKey`。
@@ -40,7 +40,7 @@
 3. `control_plane/static/identity.js`
    - 增加 `PromoteIntegrationCandidate` 与 `ResolveAssemblyConflict` 动作中文名称。
 4. `control_plane/static/index.html`
-   - 同步更新 `i18n.js`、`identity.js`、`governance-integration-v2.js` 缓存版本号至 `20261222d`。
+   - 同步更新 `i18n.js`、`identity.js` 缓存版本号至 `20261222d`，`governance-integration-v2.js` 至 `20261222e`，`styles.css` 至 `20261222h`。
 
 ### Stage 5：测试与交接
 
@@ -48,6 +48,7 @@
   - A11 冲突裁决闭环（`KEEP_CURRENT_ACTIVE`、`ACCEPT_INCOMING_AS_NEXT_REVISION`、来源混拼强接拒绝、基线冲突恢复、reason 与非法动作校验）
   - A19 HTTP 晋升/查询/裁决鉴权、409 结构、幂等重放与血缘查询
   - A21 前端业务文案、分支提示、12 个错误码词典与脚本缓存版本静态契约
+- `tests/e2e/test_multi_source_e2e.py` 增加真实浏览器 E2E：候选提升、冲突裁决与角色授权、来源混拼红线、1440/1280/390 三视口排版联动；报告见 `docs/reviews/e2e-regression-report.md`。
 - A12 由既有回归测试覆盖：`test_pc1_consistency.py`、`test_pc3_semantics.py`、`test_pc4_closed_loop.py`、`test_pc5_deployment_security.py` 等全部通过。
 
 ## 2. 验证结果（本轮实测）
@@ -58,11 +59,12 @@
 | 前端语法检查 | `node --check control_plane\static\i18n.js`、`identity.js`、`governance-integration-v2.js` | 全部通过（exit 0） |
 | v0.6 专项测试 | `.venv\Scripts\python.exe -m pytest tests\test_multi_source_assembly.py -q` | 21 passed（覆盖 A01–A23 中全部自动化断言，含 A11/A19/A21） |
 | 前端对齐回归 | `.venv\Scripts\python.exe -m pytest tests\test_ui_candidate_alignment.py -q` | 5 passed |
-| 全量离线回归 | `.venv\Scripts\python.exe -m pytest tests -m "not integration" -q` | **126 passed, 5 deselected** |
+| 全量离线回归 | `.venv\Scripts\python.exe -m pytest tests -m "not integration and not e2e" -q` | **126 passed, 11 deselected** |
+| 真实浏览器 E2E | `.venv\Scripts\python.exe -m pytest tests\e2e -q` | **6 passed**（见 `docs/reviews/e2e-regression-report.md`） |
 | 集成 / 模拟器测试 | `.venv\Scripts\python.exe -m pytest tests -m integration -q` | **5 passed**（含 `test_pc2_simulator_integration.py`、`test_pc3_simulator_integration.py`、`test_pc4_simulator_integration.py`、`test_integration_t01_t10.py`，Docker 容器 `cdm-uns-simulator` / `cdm-uns-emqx` / `cdm-uns-iotdb` 均健康） |
 | 关键阶段回归 | `pytest tests\test_pc1_consistency.py tests\test_pc3_semantics.py tests\test_pc4_closed_loop.py tests\test_pc5_deployment_security.py -q` | 全部通过 |
 
 ## 4. 未执行 / 遗留事项（如实说明）
 
-1. **前端浏览器实测**：本轮 A21 为静态契约测试与 `node --check`，未启动 8092 服务做浏览器点击回归；建议在模拟器/演示场景中实机确认拼装面板与冲突裁决交互。
-2. **提交与推送**：本轮 Stage 3～Stage 5 已提交；远端 `origin` 是否推送以最新 Git 日志为准。
+1. **前端浏览器实测**：已完成，见 `docs/reviews/e2e-regression-report.md` 与 `docs/reviews/e2e/` 截图；`tests/e2e` 6 passed，三视口排版联动通过。
+2. **提交与推送**：本轮 Stage 3～Stage 5 已提交；本轮 E2E 与排版修复以最新 Git 日志为准。

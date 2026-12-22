@@ -1070,3 +1070,48 @@ body.rel-dragging, body.rel-dragging .rel-node { cursor: grabbing !important; us
   .topbar { overflow-x: auto; }
   .grid-2 { grid-template-columns: 1fr; }
 }
+
+/* 移动窄屏：顶栏双行、侧栏只保留图标，工作区获得可用宽度且表格在容器内横向滚动 */
+@media (max-width: 760px) {
+  .topbar {
+    height: auto;
+    min-height: 48px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 8px;
+    overflow: visible;
+  }
+  .topbar .brand { flex: 1 1 100%; min-width: 0; gap: 6px; }
+  .topbar .status-cluster {
+    flex: 1 1 100%;
+    min-width: 0;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-bottom: 2px;
+    scrollbar-width: thin;
+  }
+  .topbar .brand-logo svg { display: none; }
+  .topbar .ws-btn { padding: 4px 8px; }
+  .sidebar,
+  .sidebar.collapsed { width: 56px; flex: 0 0 56px; }
+  .sidebar .nav-label,
+  .sidebar .nav-group-title,
+  .sidebar .sidebar-foot { display: none; }
+  .nav-item { padding: 9px 0; justify-content: center; }
+  .main-scroll { padding: 14px 12px 28px; }
+  .page-title { font-size: 20px; }
+  .page-subtitle { font-size: 12px; }
+  .card { padding: 12px; margin-bottom: 12px; }
+  .card-head { align-items: flex-start; }
+  .gov-integration-tabs { display: flex; width: 100%; }
+  .gov-integration-tabs .seg-btn { flex: 1 0 auto; text-align: center; }
+  .table-wrap .data-table { min-width: 820px; }
+  #assemblyDetailCard .data-table th:first-child,
+  #assemblyDetailCard .data-table td:first-child { white-space: nowrap; }
+  .actions-inline { gap: 6px; }
+  .api-error-box { padding: 8px 10px; }
+  .modal-backdrop { padding: 10px; }
+  .modal-dialog { max-height: calc(100vh - 20px); padding: 14px; }
+}
