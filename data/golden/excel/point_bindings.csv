@@ -1,0 +1,5 @@
+binding_id,binding_revision,point_id,asset_id,role_id,protocol,protocol_address,data_origin,authority_status
+pb-test-torque-07,rev-001,pt-torque-nm,asset-nutrunner-07,role-tightening-03,OPC_UA,ns=2;s=Station3.Nutrunner07.TorquePeak,synthetic_demo,candidate_not_approved
+pb-test-angle-07,rev-001,pt-angle-deg,asset-nutrunner-07,role-tightening-03,OPC_UA,ns=2;s=Station3.Nutrunner07.FinalAngle,synthetic_demo,candidate_not_approved
+pb-test-helium-02,rev-001,pt-helium-leak-rate,asset-helium-02,role-tightening-03,OPC_UA,ns=2;s=Station3.Helium02.LeakRate,synthetic_demo,candidate_not_approved
+pb-test-state-07,rev-001,pt-station-state,asset-nutrunner-07,role-tightening-03,OPC_UA,ns=2;s=Station3.PackML.CurrentState,synthetic_demo,candidate_not_approved

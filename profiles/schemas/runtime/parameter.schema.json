@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:runtime/parameter.schema.json",
+  "title": "运行帧 - parameter（设备运行参数集快照）",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "dataClass",
+    "schemaVersion",
+    "parameterSetRef",
+    "values",
+    "dataOrigin",
+    "authorityStatus",
+    "occurredAt",
+    "receivedAt"
+  ],
+  "properties": {
+    "dataClass": { "const": "parameter" },
+    "schemaVersion": { "type": "string" },
+    "parameterSetRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+    "values": { "type": "object" },
+    "dataOrigin": { "$ref": "common/metadata.schema.json#/$defs/DataOrigin" },
+    "authorityStatus": { "$ref": "common/metadata.schema.json#/$defs/AuthorityStatus" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "receivedAt": { "type": "string", "format": "date-time" }
+  }
+}

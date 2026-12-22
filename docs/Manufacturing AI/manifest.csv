@@ -1,0 +1,15 @@
+﻿file,title,start_pdf_page,end_pdf_page,pages
+00_Front_Matter.pdf,"Front Matter (Title, Foreword, Preface)",1,17,17
+01_Ch01_Starting_the_Data_Journey.pdf,Chapter 1 - Starting the Data Journey to Smart Manufacturing,18,38,21
+02_Ch02_Foundations_of_a_Common_Data_Model.pdf,Chapter 2 - Foundations of a Common Data Model,39,84,46
+03_Ch03_Data_Federation_at_the_Edge.pdf,Chapter 3 - Data Federation at the Edge,85,119,35
+04_Ch04_Creating_a_Unified_Data_Layer.pdf,Chapter 4 - Creating a Unified Data Layer,120,158,39
+05_Ch05_The_Symphony_of_Systems.pdf,Chapter 5 - The Symphony of Systems,159,189,31
+06_Ch06_Balancing_Local_Control_and_Global_Alignment.pdf,Chapter 6 - Balancing Local Control and Global Alignment,190,237,48
+07_Ch07_Building_an_AI_Ready_Scalable_Architecture.pdf,"Chapter 7 - Building an AI-Ready, Scalable Architecture",238,298,61
+08_Ch08_Future_Trends_in_Manufacturing_Technology.pdf,Chapter 8 - Future Trends in Manufacturing Technology,299,332,34
+09_Ch09_Steps_to_Building_an_AI_Enabled_Enterprise.pdf,Chapter 9 - Steps to Building an AI-Enabled Manufacturing Enterprise,333,406,74
+10_Epilogue.pdf,Epilogue,407,413,7
+11_Appendix_A_Acronyms_and_Key_Terms.pdf,Appendix A - Acronyms & Key Terms,414,417,4
+12_Appendix_B_UMDA_Implementation_Checklist.pdf,Appendix B - UMDA Implementation Checklist,418,421,4
+13_Back_Matter_About_the_Author.pdf,About the Author,422,424,3

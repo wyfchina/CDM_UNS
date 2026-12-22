@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:objects/PointBinding.schema.json",
+  "title": "域 A - PointBinding（点位协议绑定）",
+  "allOf": [
+    { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
+    {
+      "type": "object",
+      "required": ["pointRef", "assetRef", "roleRef", "protocol", "protocolAddress", "validFrom"],
+      "properties": {
+        "kind": { "const": "PointBinding" },
+        "pointRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "assetRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "roleRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "protocol": { "type": "string", "enum": ["OPC_UA", "MQTT", "SPARKPLUG", "REST", "EXCEL_CSV", "SIMULATOR"] },
+        "protocolAddress": { "type": "string", "minLength": 1 },
+        "scaleFactor": { "type": "number" },
+        "offset": { "type": "number" },
+        "validFrom": { "type": "string", "format": "date-time" },
+        "validTo": { "type": ["string", "null"], "format": "date-time" }
+      }
+    }
+  ]
+}

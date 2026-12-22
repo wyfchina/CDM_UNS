@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:runtime/metric.schema.json",
+  "title": "运行帧 - metric（高频数值测量帧，精简载荷）",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "dataClass",
+    "schemaVersion",
+    "pointId",
+    "value",
+    "unit",
+    "sequenceNumber",
+    "qualityCode",
+    "occurredAt",
+    "receivedAt",
+    "dataOrigin",
+    "authorityStatus"
+  ],
+  "properties": {
+    "dataClass": { "const": "metric" },
+    "schemaVersion": { "type": "string" },
+    "pointId": { "type": "string", "minLength": 1 },
+    "value": { "type": "number" },
+    "unit": { "type": "string", "minLength": 1 },
+    "sequenceNumber": { "type": "integer", "minimum": 0 },
+    "qualityCode": { "type": "string", "enum": ["Good", "Uncertain", "Bad"] },
+    "roleId": { "type": "string" },
+    "assetId": { "type": "string" },
+    "workPointCode": { "type": "string" },
+    "cycleId": { "type": "string" },
+    "dataOrigin": { "$ref": "common/metadata.schema.json#/$defs/DataOrigin" },
+    "authorityStatus": { "$ref": "common/metadata.schema.json#/$defs/AuthorityStatus" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "receivedAt": { "type": "string", "format": "date-time" },
+    "timeQualityStatus": { "type": "string", "enum": ["OK", "CLOCK_SKEW_EXCEEDED"] }
+  }
+}

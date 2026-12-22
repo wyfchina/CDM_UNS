@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CDM_UNS 精密制造数据与质量工作台（交互原型）</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 左侧导航 -->
+    <aside class="sidebar">
+      <div class="brand-box">
+        <div class="brand-mark">CDM</div>
+        <div>
+          <div class="brand-title">CDM_UNS 工作台</div>
+          <div class="brand-sub">精密制造数据与质量闭环原型</div>
+        </div>
+      </div>
+
+      <div class="nav-section-label">核心工作流模块</div>
+      <nav class="nav-list" id="nav-list">
+        <button class="nav-btn active" data-view="overview">
+          <span class="nav-btn-left">
+            <span>1. 运行总览与防错看板</span>
+          </span>
+          <span class="nav-badge" id="badge-overview">正常</span>
+        </button>
+        <button class="nav-btn" data-view="connections">
+          <span class="nav-btn-left">
+            <span>2. 设备接入与点表</span>
+          </span>
+          <span class="nav-badge" id="badge-connections">4 路</span>
+        </button>
+        <button class="nav-btn" data-view="modeling">
+          <span class="nav-btn-left">
+            <span>3. 冻结模型与工位实例</span>
+          </span>
+          <span class="nav-badge" id="badge-modeling">已锁</span>
+        </button>
+        <button class="nav-btn" data-view="pipeline">
+          <span class="nav-btn-left">
+            <span>4. 受控流转与门禁</span>
+          </span>
+          <span class="nav-badge" id="badge-pipeline">直通</span>
+        </button>
+        <button class="nav-btn" data-view="uns">
+          <span class="nav-btn-left">
+            <span>5. UNS 实时命名空间树</span>
+          </span>
+          <span class="nav-badge" id="badge-uns">8 节点</span>
+        </button>
+        <button class="nav-btn" data-view="quality">
+          <span class="nav-btn-left">
+            <span>6. 质量放行与单件质量包</span>
+          </span>
+          <span class="nav-badge" id="badge-quality">可放行</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div>当前架构基线：<strong>v0.1 演练沙盒</strong></div>
+        <div>示范工位：伺服作动器部装 03</div>
+        <span class="origin-pill">数据来源：synthetic_demo（非生产事实）</span>
+      </div>
+    </aside>
+
+    <!-- 主工作区 -->
+    <div class="main-area">
+      <!-- 顶部上下文栏 -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <span class="badge badge-info" id="env-pill">环境隔离：demo</span>
+          <div class="station-context">
+            示范现场：<strong>factory-a / site-x / line-1 / station-3</strong>（工位角色：<span class="code-chip">role-tightening-03</span>）
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <button class="btn btn-sm" id="btn-toggle-network">模拟车间断网</button>
+          <button class="btn btn-sm" id="btn-simulate-cycle">执行一次工位采集</button>
+          <button class="btn btn-sm btn-primary" id="btn-open-config">查看配置与规则边界</button>
+        </div>
+      </header>
+
+      <!-- 场景演示控制条 -->
+      <section class="scenario-bar" aria-label="演示剧本切换">
+        <div class="scenario-label">
+          <span>演示剧本切换（一键联动全站状态）：</span>
+        </div>
+        <div class="scenario-pills" id="scenario-pills">
+          <button class="scenario-btn active" data-scenario="normal">
+            <span class="scenario-dot dot-ok"></span>
+            剧本 1：正常冻结过站与出包
+          </button>
+          <button class="scenario-btn" data-scenario="unfrozen">
+            <span class="scenario-dot dot-err"></span>
+            剧本 2：未冻结工艺与扭矩越界拦截
+          </button>
+          <button class="scenario-btn" data-scenario="sim_leak">
+            <span class="scenario-dot dot-err"></span>
+            剧本 3：仿真数据混入生产阻断（T06）
+          </button>
+          <button class="scenario-btn" data-scenario="offline_sync">
+            <span class="scenario-dot dot-warn"></span>
+            剧本 4：断网本地缓存与恢复补传
+          </button>
+        </div>
+      </section>
+
+      <!-- Data Thread 端到端贯穿条 -->
+      <section class="thread-bar" id="thread-bar" aria-label="数据血缘主线追踪"></section>
+
+      <!-- 动态视图容器 -->
+      <main class="content-wrap" id="workspace"></main>
+    </div>
+  </div>
+
+  <!-- 右侧明细抽屉 -->
+  <div class="drawer-backdrop" id="detail-drawer" aria-hidden="true">
+    <div class="drawer-panel" role="dialog" aria-modal="true">
+      <div class="drawer-header">
+        <div>
+          <h3 class="card-title" id="drawer-title">明细查看</h3>
+          <div class="page-desc" id="drawer-subtitle"></div>
+        </div>
+        <button class="btn btn-sm" id="btn-close-drawer">关闭</button>
+      </div>
+      <div class="drawer-body" id="drawer-body"></div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

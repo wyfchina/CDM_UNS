@@ -1,0 +1,325 @@
+{
+  "configVersion": "0.1.0",
+  "environment": "demo",
+  "dataOrigin": "synthetic_demo",
+  "authorityStatus": "candidate_not_approved",
+  "enterprise": "factory-demo",
+  "site": "site-alpha",
+  "maxClockSkewMs": 5000,
+  "iotdbRootPrefix": "root.cdm_uns.demo.factory_demo.site_alpha",
+  "manufacturingRoles": [
+    {
+      "kind": "ManufacturingRole",
+      "id": "role-tightening-03",
+      "revision": "rev-001",
+      "roleCode": "role-tightening-03",
+      "displayName": "示范总装拧紧与氦检漏工位",
+      "hierarchyScope": {
+        "enterprise": "factory-demo",
+        "site": "site-alpha",
+        "area": "area-ait",
+        "workCenter": "line-demo",
+        "workUnit": "station-03"
+      }
+    }
+  ],
+  "physicalAssets": [
+    {
+      "kind": "PhysicalAsset",
+      "id": "asset-nutrunner-demo-01",
+      "revision": "rev-001",
+      "assetSerialNumber": "SN-NUT-DEMO-001",
+      "assetClass": "ElectricNutrunner",
+      "calibrationStatus": "VALID"
+    },
+    {
+      "kind": "PhysicalAsset",
+      "id": "asset-nutrunner-demo-02",
+      "revision": "rev-001",
+      "assetSerialNumber": "SN-NUT-DEMO-002",
+      "assetClass": "ElectricNutrunner",
+      "calibrationStatus": "VALID"
+    },
+    {
+      "kind": "PhysicalAsset",
+      "id": "asset-helium-demo-01",
+      "revision": "rev-001",
+      "assetSerialNumber": "SN-HE-DEMO-001",
+      "assetClass": "HeliumLeakDetector",
+      "calibrationStatus": "VALID"
+    }
+  ],
+  "assetRoleMappings": [
+    {
+      "roleId": "role-tightening-03",
+      "assetId": "asset-nutrunner-demo-01",
+      "assetRevision": "rev-001",
+      "validFrom": "2026-01-01T00:00:00Z",
+      "validTo": "2026-12-31T23:59:59Z",
+      "active": true
+    },
+    {
+      "roleId": "role-tightening-03",
+      "assetId": "asset-nutrunner-demo-02",
+      "assetRevision": "rev-001",
+      "validFrom": "2027-01-01T00:00:00Z",
+      "validTo": null,
+      "active": false
+    },
+    {
+      "roleId": "role-tightening-03",
+      "assetId": "asset-helium-demo-01",
+      "assetRevision": "rev-001",
+      "validFrom": "2026-01-01T00:00:00Z",
+      "validTo": null,
+      "active": true
+    }
+  ],
+  "dataPoints": [
+    {
+      "kind": "DataPointDefinition",
+      "id": "pt-torque-nm",
+      "revision": "rev-001",
+      "pointName": "拧紧峰值扭矩",
+      "dataType": "float",
+      "engineeringUnit": "N·m",
+      "dataClass": "metric",
+      "allowedRoles": ["role-tightening-03"],
+      "deadband": 0.05
+    },
+    {
+      "kind": "DataPointDefinition",
+      "id": "pt-angle-deg",
+      "revision": "rev-001",
+      "pointName": "拧紧终转角",
+      "dataType": "float",
+      "engineeringUnit": "deg",
+      "dataClass": "metric",
+      "allowedRoles": ["role-tightening-03"],
+      "deadband": 0.2
+    },
+    {
+      "kind": "DataPointDefinition",
+      "id": "pt-helium-leak-rate",
+      "revision": "rev-001",
+      "pointName": "氦质谱检漏漏率",
+      "dataType": "float",
+      "engineeringUnit": "Pa·m3/s",
+      "dataClass": "metric",
+      "allowedRoles": ["role-tightening-03"],
+      "deadband": 0.0
+    },
+    {
+      "kind": "DataPointDefinition",
+      "id": "pt-station-state",
+      "revision": "rev-001",
+      "pointName": "工位PackML状态",
+      "dataType": "string",
+      "engineeringUnit": "enum",
+      "dataClass": "state",
+      "allowedRoles": ["role-tightening-03"],
+      "deadband": 0.0
+    }
+  ],
+  "pointBindings": [
+    {
+      "kind": "PointBinding",
+      "id": "pb-demo-torque-01",
+      "revision": "rev-001",
+      "pointId": "pt-torque-nm",
+      "assetId": "asset-nutrunner-demo-01",
+      "roleId": "role-tightening-03",
+      "protocol": "SIMULATOR",
+      "protocolAddress": "sim://demo/nutrunner-01/torque"
+    },
+    {
+      "kind": "PointBinding",
+      "id": "pb-demo-angle-01",
+      "revision": "rev-001",
+      "pointId": "pt-angle-deg",
+      "assetId": "asset-nutrunner-demo-01",
+      "roleId": "role-tightening-03",
+      "protocol": "SIMULATOR",
+      "protocolAddress": "sim://demo/nutrunner-01/angle"
+    },
+    {
+      "kind": "PointBinding",
+      "id": "pb-demo-helium-01",
+      "revision": "rev-001",
+      "pointId": "pt-helium-leak-rate",
+      "assetId": "asset-helium-demo-01",
+      "roleId": "role-tightening-03",
+      "protocol": "SIMULATOR",
+      "protocolAddress": "sim://demo/helium-01/leak_rate"
+    },
+    {
+      "kind": "PointBinding",
+      "id": "pb-demo-state-01",
+      "revision": "rev-001",
+      "pointId": "pt-station-state",
+      "assetId": "asset-nutrunner-demo-01",
+      "roleId": "role-tightening-03",
+      "protocol": "SIMULATOR",
+      "protocolAddress": "sim://demo/station-03/state"
+    }
+  ],
+  "topicContracts": {
+    "demo/uns/factory-demo/site-alpha/area-ait/line-demo/station-03/role-tightening-03/metadata/v1": {
+      "roleId": "role-tightening-03",
+      "dataClass": "metadata",
+      "majorVersion": 1,
+      "allowedSchemaVersions": ["0.3.0"],
+      "qos": 1,
+      "retained": true,
+      "boundPointIds": ["pt-torque-nm", "pt-angle-deg", "pt-helium-leak-rate", "pt-station-state"],
+      "publishers": ["ot_edge_gateway", "simulator_edge"],
+      "forbiddenPublishers": ["iotdb_writer", "projection_readonly", "unauthorized_client"],
+      "dataSteward": "pilot-ot-steward",
+      "sla": "on_change_max_5s",
+      "securityClass": "internal_demo",
+      "replaySource": "edge_metadata_cache",
+      "retentionTier": "config_snapshot"
+    },
+    "demo/uns/factory-demo/site-alpha/area-ait/line-demo/station-03/role-tightening-03/metric/v1": {
+      "roleId": "role-tightening-03",
+      "dataClass": "metric",
+      "majorVersion": 1,
+      "allowedSchemaVersions": ["0.3.0"],
+      "qos": 1,
+      "retained": false,
+      "boundPointIds": ["pt-torque-nm", "pt-angle-deg", "pt-helium-leak-rate"],
+      "publishers": ["ot_edge_gateway", "simulator_edge"],
+      "forbiddenPublishers": ["iotdb_writer", "projection_readonly", "unauthorized_client"],
+      "dataSteward": "pilot-ot-steward",
+      "sla": "100ms_sample_500ms_e2e",
+      "securityClass": "internal_demo",
+      "replaySource": "workflow.event_outbox",
+      "retentionTier": "hot_iotdb_plus_cold_archive"
+    },
+    "demo/uns/factory-demo/site-alpha/area-ait/line-demo/station-03/role-tightening-03/state/v1": {
+      "roleId": "role-tightening-03",
+      "dataClass": "state",
+      "majorVersion": 1,
+      "allowedSchemaVersions": ["0.3.0"],
+      "qos": 1,
+      "retained": true,
+      "boundPointIds": ["pt-station-state"],
+      "publishers": ["ot_edge_gateway", "simulator_edge"],
+      "forbiddenPublishers": ["iotdb_writer", "projection_readonly", "unauthorized_client"],
+      "dataSteward": "pilot-ot-steward",
+      "sla": "on_change_1s",
+      "securityClass": "internal_demo",
+      "replaySource": "edge_state_snapshot",
+      "retentionTier": "iotdb_30d"
+    },
+    "demo/uns/factory-demo/site-alpha/business/production/WorkOrderReleased/v1": {
+      "domain": "production",
+      "eventType": "WorkOrderReleased",
+      "majorVersion": 1,
+      "allowedSchemaVersions": ["0.3.0"],
+      "qos": 1,
+      "retained": false,
+      "publishers": ["mes_publisher", "erp_publisher", "excel_adapter"],
+      "forbiddenPublishers": ["iotdb_writer", "projection_readonly", "unauthorized_client"],
+      "dataSteward": "pilot-prod-steward",
+      "sla": "at_least_once_5s",
+      "securityClass": "internal_demo",
+      "replaySource": "workflow.event_outbox",
+      "retentionTier": "ledger_permanent"
+    },
+    "demo/uns/factory-demo/site-alpha/business/execution/ProcessParameterRecorded/v1": {
+      "domain": "execution",
+      "eventType": "ProcessParameterRecorded",
+      "majorVersion": 1,
+      "allowedSchemaVersions": ["0.3.0"],
+      "qos": 1,
+      "retained": false,
+      "publishers": ["edge_app_publisher", "mes_publisher"],
+      "forbiddenPublishers": ["plm_publisher", "qms_publisher", "iotdb_writer", "unauthorized_client"],
+      "dataSteward": "pilot-mfg-steward",
+      "sla": "at_least_once_2s",
+      "securityClass": "internal_demo",
+      "replaySource": "workflow.event_outbox",
+      "retentionTier": "ledger_permanent_plus_cold_archive"
+    },
+    "demo/uns/factory-demo/site-alpha/business/quality/InspectionCompleted/v1": {
+      "domain": "quality",
+      "eventType": "InspectionCompleted",
+      "majorVersion": 1,
+      "allowedSchemaVersions": ["0.3.0"],
+      "qos": 1,
+      "retained": false,
+      "publishers": ["qms_publisher", "mes_publisher"],
+      "forbiddenPublishers": ["iotdb_writer", "projection_readonly", "unauthorized_client"],
+      "dataSteward": "pilot-quality-steward",
+      "sla": "at_least_once_5s",
+      "securityClass": "internal_demo",
+      "replaySource": "workflow.event_outbox",
+      "retentionTier": "ledger_permanent"
+    },
+    "demo/uns/factory-demo/site-alpha/business/quality/NonconformanceCreated/v1": {
+      "domain": "quality",
+      "eventType": "NonconformanceCreated",
+      "majorVersion": 1,
+      "allowedSchemaVersions": ["0.3.0"],
+      "qos": 1,
+      "retained": false,
+      "publishers": ["qms_publisher", "mes_publisher", "edge_app_publisher"],
+      "forbiddenPublishers": ["iotdb_writer", "projection_readonly", "unauthorized_client"],
+      "dataSteward": "pilot-quality-steward",
+      "sla": "at_least_once_3s",
+      "securityClass": "internal_demo",
+      "replaySource": "workflow.event_outbox",
+      "retentionTier": "ledger_permanent"
+    },
+    "demo/uns/factory-demo/site-alpha/business/quality/QualityGateReleased/v1": {
+      "domain": "quality",
+      "eventType": "QualityGateReleased",
+      "majorVersion": 1,
+      "allowedSchemaVersions": ["0.3.0"],
+      "qos": 1,
+      "retained": false,
+      "publishers": ["qms_publisher"],
+      "forbiddenPublishers": ["mes_publisher", "iotdb_writer", "projection_readonly", "unauthorized_client"],
+      "dataSteward": "pilot-quality-steward",
+      "sla": "at_least_once_5s",
+      "securityClass": "restricted_quality",
+      "replaySource": "workflow.event_outbox",
+      "retentionTier": "ledger_permanent"
+    },
+    "demo/engineering/cdm-uns-pilot/baseline-gate/EngineeringBaselineApproved/v1": {
+      "domain": "baseline-gate",
+      "eventType": "EngineeringBaselineApproved",
+      "majorVersion": 1,
+      "allowedSchemaVersions": ["0.3.0"],
+      "qos": 1,
+      "retained": false,
+      "publishers": ["plm_governance_service"],
+      "forbiddenPublishers": ["iotdb_writer", "simulator_edge", "excel_adapter", "unauthorized_client"],
+      "dataSteward": "chief-engineering-steward",
+      "sla": "strict_approval_gate",
+      "securityClass": "restricted_engineering",
+      "replaySource": "workflow.event_outbox",
+      "retentionTier": "ledger_permanent"
+    }
+  },
+  "pipelines": [
+    {
+      "id": "pipe-demo-tightening-03",
+      "roleId": "role-tightening-03",
+      "triggerMode": "cycle_event_or_poll",
+      "pollIntervalMs": 500,
+      "mergeReadContext": "active_work_order_by_role",
+      "buffer": {
+        "onChangeDeadbandEnabled": true,
+        "timedBufferMs": 1000,
+        "sizedBufferMaxCount": 5
+      },
+      "outputTopics": [
+        "demo/uns/factory-demo/site-alpha/area-ait/line-demo/station-03/role-tightening-03/metric/v1",
+        "demo/uns/factory-demo/site-alpha/business/execution/ProcessParameterRecorded/v1",
+        "demo/uns/factory-demo/site-alpha/business/quality/NonconformanceCreated/v1"
+      ]
+    }
+  ]
+}

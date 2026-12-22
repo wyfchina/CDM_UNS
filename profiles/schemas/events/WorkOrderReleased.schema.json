@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:events/WorkOrderReleased.schema.json",
+  "title": "业务事件 - WorkOrderReleased",
+  "type": "object",
+  "required": [
+    "eventType",
+    "dataOrigin",
+    "authorityStatus",
+    "workOrder",
+    "occurredAt",
+    "receivedAt"
+  ],
+  "properties": {
+    "eventType": { "const": "WorkOrderReleased" },
+    "dataOrigin": { "$ref": "common/metadata.schema.json#/$defs/DataOrigin" },
+    "authorityStatus": { "$ref": "common/metadata.schema.json#/$defs/AuthorityStatus" },
+    "workOrder": { "$ref": "objects/WorkOrder.schema.json" },
+    "productSnRefs": {
+      "type": "array",
+      "items": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" }
+    },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "receivedAt": { "type": "string", "format": "date-time" }
+  }
+}

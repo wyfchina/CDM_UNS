@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:objects/DataPointDefinition.schema.json",
+  "title": "域 A - DataPointDefinition（标准数据点定义）",
+  "allOf": [
+    { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
+    {
+      "type": "object",
+      "required": ["pointName", "dataType", "engineeringUnit", "dataClass"],
+      "properties": {
+        "kind": { "const": "DataPointDefinition" },
+        "pointName": { "type": "string", "minLength": 1 },
+        "dataType": { "type": "string", "enum": ["float", "int", "string", "boolean", "object"] },
+        "engineeringUnit": { "type": "string", "minLength": 1 },
+        "dataClass": {
+          "type": "string",
+          "enum": ["metadata", "state", "metric", "alarm", "event", "setpoint", "parameter", "health"]
+        },
+        "allowedRoles": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "rangeMin": { "type": "number" },
+        "rangeMax": { "type": "number" },
+        "deadband": { "type": "number", "minimum": 0 }
+      }
+    }
+  ]
+}

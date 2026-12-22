@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:events/ProcessParameterRecorded.schema.json",
+  "title": "业务事件 - ProcessParameterRecorded",
+  "type": "object",
+  "required": [
+    "eventType",
+    "dataOrigin",
+    "authorityStatus",
+    "parameterRecord",
+    "occurredAt",
+    "receivedAt"
+  ],
+  "properties": {
+    "eventType": { "const": "ProcessParameterRecorded" },
+    "dataOrigin": { "$ref": "common/metadata.schema.json#/$defs/DataOrigin" },
+    "authorityStatus": { "$ref": "common/metadata.schema.json#/$defs/AuthorityStatus" },
+    "parameterRecord": { "$ref": "objects/ProcessParameterRecord.schema.json" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "receivedAt": { "type": "string", "format": "date-time" }
+  }
+}

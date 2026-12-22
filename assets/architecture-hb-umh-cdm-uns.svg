@@ -1,0 +1,206 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2400" height="1350" viewBox="0 0 2400 1350">
+  <defs>
+    <style>
+      text { dominant-baseline: alphabetical; }
+    </style>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#2563EB"/>
+    </marker>
+    <marker id="arrow-orange" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#D97706"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#0D9488"/>
+    </marker>
+    <marker id="arrow-indigo" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#4F46E5"/>
+    </marker>
+  </defs>
+<rect x="0" y="0" width="2400" height="1350" rx="0" fill="#F8FAFC" stroke="none" stroke-width="0"/>
+<rect x="0" y="0" width="2400" height="96" rx="0" fill="#0F172A" stroke="none" stroke-width="0"/>
+<text x="50" y="44" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="30" font-weight="bold" fill="#FFFFFF" text-anchor="start">工业 DataOps 底座（HighByte / UMH）与 CDM_UNS 业务闭环分工架构</text>
+<text x="50" y="76" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="16" font-weight="normal" fill="#CBD5E1" text-anchor="start">前端管道清晰分离（HB 与 UMH 各自独立完成采集清洗入总线，按需二选一）；后端按 T1 → T5 时序统一进入 CDM_UNS 语义、版本冻结、质量门与事务闭环</text>
+<rect x="2055" y="26" width="295" height="42" rx="21" fill="#1E293B" stroke="#475569" stroke-width="1.5"/>
+<text x="2202.5" y="52.76" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="16" font-weight="bold" fill="#E2E8F0" text-anchor="middle">v0.1 架构边界视图</text>
+<rect x="40" y="114" width="2320" height="456" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+<rect x="40" y="114" width="2320" height="42" rx="10" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="64" y="142" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="19" font-weight="bold" fill="#0F172A" text-anchor="start">第一层：OT/IT 接入与 UNS 管道层（负责「设备数据干净流进总线」｜ HighByte 与 UMH 独立并行，各司其职）</text>
+<rect x="1775" y="121" width="565" height="28" rx="14" fill="#FEF3C7" stroke="#F59E0B" stroke-width="1.5"/>
+<text x="2057.5" y="139.68" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="bold" fill="#92400E" text-anchor="middle">前端选型关系：路径 A 与路径 B 各自独立完成接入，不相互依赖（二选一）</text>
+<rect x="64" y="174" width="290" height="174" rx="10" fill="#F8FAFC" stroke="#94A3B8" stroke-width="2"/>
+<text x="82" y="206" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="18" font-weight="bold" fill="#0F172A" text-anchor="start">现场设备与边缘源（OT）</text>
+<text x="82" y="236" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="normal" fill="#334155" text-anchor="start">• PLC / CNC / 拧紧枪 / 测试台</text>
+<text x="82" y="262" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="normal" fill="#334155" text-anchor="start">• OPC UA / Modbus / OpenProtocol</text>
+<text x="82" y="288" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="normal" fill="#334155" text-anchor="start">• Sparkplug 3.0 网关原始测点</text>
+<text x="82" y="316" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="bold" fill="#B45309" text-anchor="start">特点：高频、无工单与工艺上下文</text>
+<rect x="64" y="368" width="290" height="180" rx="10" fill="#F8FAFC" stroke="#94A3B8" stroke-width="2"/>
+<text x="82" y="400" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="18" font-weight="bold" fill="#0F172A" text-anchor="start">上游业务系统源（IT）</text>
+<text x="82" y="430" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="normal" fill="#334155" text-anchor="start">• 企业 MES / MOM / PLM / ERP</text>
+<text x="82" y="456" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="normal" fill="#334155" text-anchor="start">• 过渡方案：受控 Excel 工单表</text>
+<text x="82" y="482" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#475569" text-anchor="start">  （上传即算 SHA-256 指纹封存）</text>
+<text x="82" y="514" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="bold" fill="#1D4ED8" text-anchor="start">特点：低频、含工单/BOM/标准版本</text>
+<rect x="420" y="174" width="1270" height="174" rx="12" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2"/>
+<rect x="438" y="188" width="330" height="30" rx="15" fill="#2563EB" stroke="#1D4ED8" stroke-width="1.5"/>
+<text x="603.0" y="208.4" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="bold" fill="#FFFFFF" text-anchor="middle">路径 A｜HighByte Intelligence Hub</text>
+<text x="785" y="208" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="bold" fill="#1E3A8A" text-anchor="start">商业工业 DataOps 软件（Java 25 单体运行时 + 可视化 IDE）— 独立完成多源连接、自由建模与管道转发</text>
+<rect x="438" y="232" width="282" height="82" rx="8" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="452" y="258" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="bold" fill="#1E40AF" text-anchor="start">1. Connections 连接</text>
+<text x="452" y="282" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">OPC UA / SQL / REST / CDC</text>
+<text x="452" y="302" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="normal" fill="#475569" text-anchor="start">40+ 工业与湖仓连接器</text>
+<line x1="720" y1="273" x2="748" y2="273" stroke="#2563EB" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
+<rect x="748" y="232" width="282" height="82" rx="8" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="762" y="258" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="bold" fill="#1E40AF" text-anchor="start">2. Models &amp; Instances</text>
+<text x="762" y="282" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">可视化资产模型与动态实例</text>
+<text x="762" y="302" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="normal" fill="#475569" text-anchor="start">拼装多源嵌套 JSON 载荷</text>
+<line x1="1030" y1="273" x2="1058" y2="273" stroke="#2563EB" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
+<rect x="1058" y="232" width="282" height="82" rx="8" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="1072" y="258" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="bold" fill="#1E40AF" text-anchor="start">3. Pipelines 管道编排</text>
+<text x="1072" y="282" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">DAG 触发 + JSONata/JS 转换</text>
+<text x="1072" y="302" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="normal" fill="#475569" text-anchor="start">Model 校验 + Store&amp;Forward</text>
+<line x1="1340" y1="273" x2="1368" y2="273" stroke="#2563EB" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
+<rect x="1368" y="232" width="282" height="82" rx="8" fill="#FFFFFF" stroke="#93C5FD" stroke-width="1.5"/>
+<text x="1382" y="258" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="bold" fill="#1E40AF" text-anchor="start">4. 输出 / 适配器边界</text>
+<text x="1382" y="282" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">内置 UNS 或限定为 Layer-4</text>
+<text x="1382" y="302" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="normal" fill="#475569" text-anchor="start">边缘采集适配器向外发布</text>
+<text x="438" y="336" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="bold" fill="#B91C1C" text-anchor="start">能力与边界：不内置离散工艺修订冻结、NCR/质量门；不可用其自由脚本绕过 CDM_UNS 单一规则源直接写权威账本</text>
+<rect x="420" y="368" width="1270" height="180" rx="12" fill="#FFF7ED" stroke="#F97316" stroke-width="2"/>
+<rect x="438" y="382" width="330" height="30" rx="15" fill="#EA580C" stroke="#C2410C" stroke-width="1.5"/>
+<text x="603.0" y="402.4" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="bold" fill="#FFFFFF" text-anchor="middle">路径 B｜UMH（开源容器底座）</text>
+<text x="785" y="402" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="bold" fill="#7C2D12" text-anchor="start">Apache 2.0 开源栈（MQTT + Kafka/Redpanda + Benthos + TimescaleDB）— 独立完成按约定入库与流治理</text>
+<rect x="438" y="426" width="282" height="84" rx="8" fill="#FFFFFF" stroke="#FDBA74" stroke-width="1.5"/>
+<text x="452" y="452" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="bold" fill="#9A3412" text-anchor="start">1. 协议桥接 → _raw</text>
+<text x="452" y="476" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">PLC / OPC UA / Modbus 接入</text>
+<text x="452" y="496" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="normal" fill="#475569" text-anchor="start">原始帧先入临时 _raw 通道</text>
+<line x1="720" y1="468" x2="748" y2="468" stroke="#D97706" stroke-width="2.5" marker-end="url(#arrow-orange)"/>
+<rect x="748" y="426" width="282" height="84" rx="8" fill="#FFFFFF" stroke="#FDBA74" stroke-width="1.5"/>
+<text x="762" y="452" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="bold" fill="#9A3412" text-anchor="start">2. Benthos 流清洗</text>
+<text x="762" y="476" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">清洗重整字段格式与时间戳</text>
+<text x="762" y="496" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="normal" fill="#475569" text-anchor="start">按设备模板快速批量复制</text>
+<line x1="1030" y1="468" x2="1058" y2="468" stroke="#D97706" stroke-width="2.5" marker-end="url(#arrow-orange)"/>
+<rect x="1058" y="426" width="282" height="84" rx="8" fill="#FFFFFF" stroke="#FDBA74" stroke-width="1.5"/>
+<text x="1072" y="452" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="bold" fill="#9A3412" text-anchor="start">3. Data Contract 准入</text>
+<text x="1072" y="476" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">校验类型/质量/ISA-95 路径</text>
+<text x="1072" y="496" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="normal" fill="#475569" text-anchor="start">umh.v1.厂区._契约.点位</text>
+<line x1="1340" y1="468" x2="1368" y2="468" stroke="#D97706" stroke-width="2.5" marker-end="url(#arrow-orange)"/>
+<rect x="1368" y="426" width="282" height="84" rx="8" fill="#FFFFFF" stroke="#FDBA74" stroke-width="1.5"/>
+<text x="1382" y="452" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="bold" fill="#9A3412" text-anchor="start">4. 流缓冲与控制台</text>
+<text x="1382" y="476" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">Redpanda 缓冲 + TimescaleDB</text>
+<text x="1382" y="496" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="normal" fill="#475569" text-anchor="start">Tag Browser 实时浏览与SQL</text>
+<text x="438" y="534" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="bold" fill="#B91C1C" text-anchor="start">能力与边界：偏设备遥测与 OEE 管道；不内置离散工单版本冻结（MBOM/BOP）、质量门签核与单件 As-Built 实装谱系</text>
+<polyline points="354,235 388,235 388,260 420,260" fill="none" stroke="#2563EB" stroke-width="2.5" marker-end="url(#arrow-blue)"/>
+<polyline points="354,295 388,295 388,458 420,458" fill="none" stroke="#D97706" stroke-width="2.5" marker-end="url(#arrow-orange)"/>
+<polyline points="354,415 398,415 398,292 420,292" fill="none" stroke="#2563EB" stroke-width="2" stroke-dasharray="6,4" marker-end="url(#arrow-blue)"/>
+<rect x="1750" y="174" width="586" height="374" rx="12" fill="#F0FDFA" stroke="#0D9488" stroke-width="2.5"/>
+<rect x="1772" y="190" width="310" height="32" rx="16" fill="#0D9488" stroke="#0F766E" stroke-width="1.5"/>
+<text x="1927.0" y="211.4" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="bold" fill="#FFFFFF" text-anchor="middle">UNS 实时路由中枢（EMQX / MQTT 5.0）</text>
+<text x="1772" y="246" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="15" font-weight="bold" fill="#134E4A" text-anchor="start">统一三类命名空间（首段强制环境隔离）：</text>
+<rect x="1772" y="258" width="542" height="102" rx="8" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1.5"/>
+<text x="1788" y="283" font-family="Consolas, Microsoft YaHei, monospace" font-size="13.5" font-weight="normal" fill="#0F172A" text-anchor="start">• 运行数据：{env}/uns/{ent}/{site}/{area}/.../{asset}/{dataClass}/v1</text>
+<text x="1788" y="309" font-family="Consolas, Microsoft YaHei, monospace" font-size="13.5" font-weight="normal" fill="#0F172A" text-anchor="start">• 业务事件：{env}/uns/{ent}/{site}/business/{domain}/{eventType}/v1</text>
+<text x="1788" y="335" font-family="Consolas, Microsoft YaHei, monospace" font-size="13.5" font-weight="normal" fill="#0F172A" text-anchor="start">• 工程事件：{env}/engineering/{project}/{boundary}/{eventType}/v1</text>
+<rect x="1772" y="376" width="542" height="74" rx="8" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1.5"/>
+<text x="1788" y="402" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="bold" fill="#0F766E" text-anchor="start">8 类运行 dataClass 分流与标准边界：</text>
+<text x="1788" y="426" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="normal" fill="#334155" text-anchor="start">metadata/state(retained) vs metric/event(流式)；Sparkplug 保持原生路径</text>
+<rect x="1772" y="466" width="542" height="66" rx="8" fill="#FEF2F2" stroke="#FCA5A5" stroke-width="1.5"/>
+<text x="1788" y="492" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="bold" fill="#991B1B" text-anchor="start">红线：Topic 只做实时路由与解耦分发</text>
+<text x="1788" y="516" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13.5" font-weight="normal" fill="#7F1D1D" text-anchor="start">绝不替代权威事实库、工程基线批准或长期历史存储</text>
+<line x1="1690" y1="260" x2="1750" y2="260" stroke="#2563EB" stroke-width="3" marker-end="url(#arrow-blue)"/>
+<text x="1718" y="246" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="bold" fill="#1D4ED8" text-anchor="middle">可选A</text>
+<line x1="1690" y1="458" x2="1750" y2="458" stroke="#D97706" stroke-width="3" marker-end="url(#arrow-orange)"/>
+<text x="1718" y="444" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="bold" fill="#B45309" text-anchor="middle">可选B</text>
+<polyline points="209,548 209,588 274,588 274,610" fill="none" stroke="#4F46E5" stroke-width="2.5" marker-end="url(#arrow-indigo)"/>
+<rect x="288" y="574" width="344" height="26" rx="6" fill="#FFFFFF" stroke="#C7D2FE" stroke-width="1"/>
+<text x="460" y="592" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="bold" fill="#3730A3" text-anchor="middle">业务单据/工艺基准（直连或受控Excel适配器）</text>
+<polyline points="2043,548 2043,588 1195,588 1195,610" fill="none" stroke="#0D9488" stroke-width="3" marker-end="url(#arrow-teal)"/>
+<rect x="1375" y="574" width="470" height="26" rx="6" fill="#FFFFFF" stroke="#99F6E4" stroke-width="1"/>
+<text x="1610" y="592" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13.5" font-weight="bold" fill="#0F766E" text-anchor="middle">标准化运行数据帧 &amp; 事件流（按时序进入 CDM_UNS 闭环）</text>
+<rect x="40" y="612" width="2320" height="426" rx="14" fill="#EEF2FF" stroke="#4F46E5" stroke-width="2.5"/>
+<rect x="40" y="612" width="2320" height="42" rx="10" fill="#E0E7FF" stroke="#818CF8" stroke-width="1"/>
+<text x="64" y="640" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="19" font-weight="bold" fill="#1E1B4B" text-anchor="start">第二层：CDM_UNS 核心语义治理与离散制造业务闭环内核（自研高复用核心｜严格按 T1 → T5 时序运行）</text>
+<rect x="1770" y="619" width="570" height="28" rx="14" fill="#312E81" stroke="#312E81" stroke-width="1.5"/>
+<text x="2055.0" y="637.68" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="13" font-weight="bold" fill="#FFFFFF" text-anchor="middle">核心差异化：补齐 HB / UMH 缺失的工程版本、质量门与双向账本门禁</text>
+<rect x="64" y="668" width="420" height="350" rx="10" fill="#FFFFFF" stroke="#1E40AF" stroke-width="2"/>
+<rect x="64" y="668" width="420" height="40" rx="8" fill="#DBEAFE" stroke="#1E40AF" stroke-width="1.5"/>
+<text x="80" y="694" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="16.5" font-weight="bold" fill="#0F172A" text-anchor="start">T1｜① 行业语义与规范门禁</text>
+<text x="78" y="740" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• 4 域 16 对象（ISA-95/88 轻量 Profile）</text>
+<text x="78" y="776" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">  资产点位 / 工艺工单 / 执行 / 质量实装</text>
+<text x="78" y="812" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• 统一身份三元组：kind + id + revision</text>
+<text x="78" y="848" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">  externalVersion 与文件指纹独立保留</text>
+<text x="78" y="884" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• 规范关系白名单（拒写旧 ER 与宽泛边）</text>
+<text x="78" y="920" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• 来源隔离：严禁 demo/sim 发布批准态</text>
+<rect x="76" y="936" width="396" height="30" rx="6" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="86" y="956" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="bold" fill="#1E40AF" text-anchor="start">输出：合规规范对象 [待冻结]</text>
+<line x1="484" y1="843.0" x2="520" y2="843.0" stroke="#4F46E5" stroke-width="3" marker-end="url(#arrow-indigo)"/>
+<rect x="520" y="668" width="420" height="350" rx="10" fill="#FFFFFF" stroke="#1D4ED8" stroke-width="2"/>
+<rect x="520" y="668" width="420" height="40" rx="8" fill="#DBEAFE" stroke="#1D4ED8" stroke-width="1.5"/>
+<text x="536" y="694" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="16.5" font-weight="bold" fill="#0F172A" text-anchor="start">T2｜② 工单与工艺版本冻结</text>
+<text x="534" y="740" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• 工单下达时锁定当次采用修订号：</text>
+<text x="534" y="776" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">  MBOM / BOP / 工艺参数标准版本</text>
+<text x="534" y="812" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• 角色路径与物理设备解耦映射：</text>
+<text x="534" y="848" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">  Topic 用角色，载荷带物理资产序列号</text>
+<text x="534" y="884" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• 开工前防错核验（3 项齐备才放行）：</text>
+<text x="534" y="920" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">  SN 与料批匹配 + 绑定设备校准有效</text>
+<rect x="532" y="936" width="396" height="30" rx="6" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="542" y="956" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="bold" fill="#1D4ED8" text-anchor="start">输出：工位冻结上下文 [作业中]</text>
+<line x1="940" y1="843.0" x2="976" y2="843.0" stroke="#4F46E5" stroke-width="3" marker-end="url(#arrow-indigo)"/>
+<rect x="976" y="668" width="420" height="350" rx="10" fill="#FFFFFF" stroke="#0F766E" stroke-width="2"/>
+<rect x="976" y="668" width="420" height="40" rx="8" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.5"/>
+<text x="992" y="694" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="16.5" font-weight="bold" fill="#0F172A" text-anchor="start">T3｜③ 情境化与当站防错</text>
+<text x="990" y="740" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• 接住 UNS 运行帧，核对点位与时钟偏差</text>
+<text x="990" y="776" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">  （未知点位或超偏显式标记，不静默）</text>
+<text x="990" y="812" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• 实时拼装「工单 + SN + 工序 + 公差」</text>
+<text x="990" y="848" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• 秒级 PASS / FAIL 自动判定：</text>
+<text x="990" y="884" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">  合格→写曲线与账本；超差→锁死转序</text>
+<text x="990" y="920" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• 触发 NCR（支持本地状态机或委托 QMS）</text>
+<rect x="988" y="936" width="396" height="30" rx="6" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="998" y="956" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="bold" fill="#0F766E" text-anchor="start">输出：实测记录 / 异常锁 [待处置]</text>
+<line x1="1396" y1="843.0" x2="1432" y2="843.0" stroke="#4F46E5" stroke-width="3" marker-end="url(#arrow-indigo)"/>
+<rect x="1432" y="668" width="420" height="350" rx="10" fill="#FFFFFF" stroke="#047857" stroke-width="2"/>
+<rect x="1432" y="668" width="420" height="40" rx="8" fill="#D1FAE5" stroke="#047857" stroke-width="1.5"/>
+<text x="1448" y="694" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="16.5" font-weight="bold" fill="#0F172A" text-anchor="start">T4｜④ 事务一致性门禁（UDL）</text>
+<text x="1446" y="740" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• 关系账本写事实 + event_outbox 写入</text>
+<text x="1446" y="776" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">  必须同一数据库事务提交（防幽灵事件）</text>
+<text x="1446" y="812" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• Consumer Inbox 按幂等键严格去重</text>
+<text x="1446" y="848" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• Consumer Checkpoint 断线按位点补读</text>
+<text x="1446" y="884" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• Apache IoTDB 分层留存策略：</text>
+<text x="1446" y="920" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">  常态聚合 + 强监管关键工序冷归档不断血缘</text>
+<rect x="1444" y="936" width="396" height="30" rx="6" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="1454" y="956" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="bold" fill="#047857" text-anchor="start">输出：不可变账本与完整血缘链</text>
+<line x1="1852" y1="843.0" x2="1888" y2="843.0" stroke="#4F46E5" stroke-width="3" marker-end="url(#arrow-indigo)"/>
+<rect x="1888" y="668" width="420" height="350" rx="10" fill="#FFFFFF" stroke="#6D28D9" stroke-width="2"/>
+<rect x="1888" y="668" width="420" height="40" rx="8" fill="#EDE9FE" stroke="#6D28D9" stroke-width="1.5"/>
+<text x="1904" y="694" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="16.5" font-weight="bold" fill="#0F172A" text-anchor="start">T5｜⑤ 业务质量门（Quality Gate）</text>
+<text x="1902" y="740" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• 放行前自动完整性硬检查清单：</text>
+<text x="1902" y="776" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">  必检参数全 PASS + 实装料批一致</text>
+<text x="1902" y="812" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">  + 关联 NCR 均已闭环关闭</text>
+<text x="1902" y="848" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• 权限核验：按配置要求单签/多方会签</text>
+<text x="1902" y="884" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• 具名质量负责人签字确认并承责</text>
+<text x="1902" y="920" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#1E293B" text-anchor="start">• 锁定不可变实装谱系 AsBuiltRelation</text>
+<rect x="1900" y="936" width="396" height="30" rx="6" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="1910" y="956" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="bold" fill="#6D28D9" text-anchor="start">输出：放行签核 [已放行可交付]</text>
+<rect x="40" y="1052" width="2320" height="244" rx="14" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2"/>
+<rect x="40" y="1052" width="2320" height="38" rx="10" fill="#F1F5F9" stroke="#CBD5E1" stroke-width="1"/>
+<text x="64" y="1078" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="18" font-weight="bold" fill="#0F172A" text-anchor="start">第三层：面向制造企业的显性交付价值与二期演进位（让底座直接产生业务回报）</text>
+<line x1="1195" y1="1018" x2="1195" y2="1052" stroke="#4F46E5" stroke-width="3" marker-end="url(#arrow-indigo)"/>
+<line x1="2154" y1="1018" x2="2154" y2="1052" stroke="#4F46E5" stroke-width="3" marker-end="url(#arrow-indigo)"/>
+<line x1="380" y1="1018" x2="380" y2="1052" stroke="#4F46E5" stroke-width="3" marker-end="url(#arrow-indigo)"/>
+<rect x="64" y="1104" width="730" height="176" rx="10" fill="#ECFDF5" stroke="#10B981" stroke-width="2"/>
+<text x="82" y="1136" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="16.5" font-weight="bold" fill="#065F46" text-anchor="start">首期直接交付物｜工位防错工作台 &amp; 一键单件质量数据包</text>
+<text x="82" y="1172" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14.5" font-weight="normal" fill="#1E293B" text-anchor="start">• 现场防错：开工校准拦截、实时超差锁站、在线异常闭环</text>
+<text x="82" y="1206" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14.5" font-weight="normal" fill="#1E293B" text-anchor="start">• 一键出包：PDF/HTML 审厂报告 + 明细 JSON/CSV + 整包 SHA-256 防伪指纹</text>
+<text x="82" y="1240" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14.5" font-weight="normal" fill="#1E293B" text-anchor="start">• 业务效果：手工拼表由天级降至分钟级，超差由跨站拦截前移至当站秒级</text>
+<rect x="826" y="1104" width="740" height="176" rx="10" fill="#EFF6FF" stroke="#3B82F6" stroke-width="2"/>
+<text x="844" y="1136" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="16.5" font-weight="bold" fill="#1E40AF" text-anchor="start">企业系统双向协同｜MES/MOM 状态回传 &amp; 排程异常联动</text>
+<text x="844" y="1172" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14.5" font-weight="normal" fill="#1E293B" text-anchor="start">• 经 Outbox 幂等回传工序完工、实装绑定与质量门放行状态至 MES/MOM</text>
+<text x="844" y="1206" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14.5" font-weight="normal" fill="#1E293B" text-anchor="start">• 遇长周期返工或关键设备故障时，向排程引擎（如 SC Plan）发预警触发重排</text>
+<text x="844" y="1240" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14.5" font-weight="normal" fill="#1E293B" text-anchor="start">• 跨企业复用边界：内核代码复用；客户差异进 config.json 与适配层</text>
+<rect x="1598" y="1104" width="738" height="176" rx="10" fill="#F8FAFC" stroke="#64748B" stroke-width="2"/>
+<text x="1616" y="1136" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="16.5" font-weight="bold" fill="#334155" text-anchor="start">二期按需演进位｜EIH 边缘分析 &amp; 只追加反馈层（FDL）</text>
+<text x="1616" y="1172" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14.5" font-weight="normal" fill="#1E293B" text-anchor="start">• EIH：车间近源聚合、异常预测、EC-030/EC-031 程序与参数集受控下发</text>
+<text x="1616" y="1206" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14.5" font-weight="normal" fill="#1E293B" text-anchor="start">• FDL：只追加记录算法/排程建议、人工复核理由与实效，严禁篡改原始事实</text>
+<text x="1616" y="1240" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14.5" font-weight="normal" fill="#1E293B" text-anchor="start">• 安全护栏：任何调优建议必须过硬规则校验门控，并受限于 SIS/ESD 物理联锁</text>
+<text x="50" y="1326" font-family="Microsoft YaHei, PingFang SC, SimHei, sans-serif" font-size="14" font-weight="normal" fill="#64748B" text-anchor="start">注：本图区分工具各自独立能力（HB / UMH 均独立完成前端接入与清洗，二选一即可）与协同流转时序（接入层 → UNS 路由 → CDM_UNS T1..T5 闭环 → 质量包与系统回传）。</text>
+</svg>

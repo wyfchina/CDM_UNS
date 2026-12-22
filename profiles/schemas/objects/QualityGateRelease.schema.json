@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:objects/QualityGateRelease.schema.json",
+  "title": "域 D - QualityGateRelease（质量门放行签核）",
+  "allOf": [
+    { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
+    {
+      "type": "object",
+      "required": ["gateCode", "productSnRef", "decision", "approverId", "evidenceRefs"],
+      "properties": {
+        "kind": { "const": "QualityGateRelease" },
+        "gateCode": { "type": "string", "minLength": 1 },
+        "productSnRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "decision": { "type": "string", "enum": ["RELEASED", "BLOCKED", "CONDITIONAL_RELEASE"] },
+        "approverId": { "type": "string", "minLength": 1 },
+        "evidenceRefs": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" }
+        },
+        "closedNcrRefs": {
+          "type": "array",
+          "items": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" }
+        }
+      }
+    }
+  ]
+}

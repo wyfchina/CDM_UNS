@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:objects/WorkOrder.schema.json",
+  "title": "域 B - WorkOrder（生产工单与冻结采用上下文 DEC-01 Option C）",
+  "allOf": [
+    { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
+    {
+      "type": "object",
+      "required": [
+        "workOrderCode",
+        "productCode",
+        "targetQuantity",
+        "orderStatus",
+        "assignedRoleId",
+        "adoptedBopRouteRef",
+        "adoptedProcessStandards",
+        "frozenToleranceSpecs"
+      ],
+      "properties": {
+        "kind": { "const": "WorkOrder" },
+        "workOrderCode": { "type": "string", "minLength": 1 },
+        "productCode": { "type": "string", "minLength": 1 },
+        "targetQuantity": { "type": "integer", "minimum": 1 },
+        "orderStatus": { "type": "string", "enum": ["PLANNED", "RELEASED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] },
+        "assignedRoleId": { "type": "string", "minLength": 1 },
+        "adoptedBopRouteRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "adoptedOperationRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "adoptedProcessStandards": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" }
+        },
+        "frozenToleranceSpecs": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["pointId", "workPointCode", "standardRef", "lowerLimit", "upperLimit", "engineeringUnit"],
+            "properties": {
+              "pointId": { "type": "string", "minLength": 1 },
+              "workPointCode": { "type": "string", "minLength": 1 },
+              "standardRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+              "targetValue": { "type": "number" },
+              "lowerLimit": { "type": "number" },
+              "upperLimit": { "type": "number" },
+              "engineeringUnit": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:events/QualityGateReleased.schema.json",
+  "title": "业务事件 - QualityGateReleased",
+  "type": "object",
+  "required": ["eventType", "dataOrigin", "authorityStatus", "qualityGateRelease", "occurredAt", "receivedAt"],
+  "properties": {
+    "eventType": { "const": "QualityGateReleased" },
+    "dataOrigin": { "$ref": "common/metadata.schema.json#/$defs/DataOrigin" },
+    "authorityStatus": { "$ref": "common/metadata.schema.json#/$defs/AuthorityStatus" },
+    "qualityGateRelease": { "$ref": "objects/QualityGateRelease.schema.json" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "receivedAt": { "type": "string", "format": "date-time" }
+  }
+}

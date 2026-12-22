@@ -1,0 +1,165 @@
+{
+  "fixtureInfo": {
+    "description": "8 类运行数据帧与 5 类业务事件正例样本（仅作 Schema 与契约结构校验夹具）",
+    "dataOrigin": "synthetic_demo",
+    "authorityStatus": "candidate_not_approved"
+  },
+  "runtimeFrames": [
+    {
+      "topic": "test/uns/factory-a/site-x/area-a/line-1/station-3/role-tightening-03/metadata/v1",
+      "publisherId": "ot_edge_gateway",
+      "schema": "runtime/metadata.schema.json",
+      "payload": {
+        "dataClass": "metadata",
+        "schemaVersion": "0.3.0",
+        "roleRef": { "kind": "ManufacturingRole", "id": "role-tightening-03", "revision": "rev-001" },
+        "physicalAssetRef": { "kind": "PhysicalAsset", "id": "asset-nutrunner-07", "revision": "rev-001" },
+        "metadataVersion": "meta-20261216-01",
+        "dataOrigin": "synthetic_demo",
+        "authorityStatus": "candidate_not_approved",
+        "occurredAt": "2026-12-16T01:00:00Z",
+        "receivedAt": "2026-12-16T01:00:00.050Z",
+        "points": [
+          {
+            "pointId": "pt-torque-nm",
+            "unit": "N·m",
+            "dataType": "float",
+            "bindingRef": { "kind": "PointBinding", "id": "pb-test-torque-07", "revision": "rev-001" }
+          }
+        ]
+      }
+    },
+    {
+      "topic": "test/uns/factory-a/site-x/area-a/line-1/station-3/role-tightening-03/state/v1",
+      "publisherId": "ot_edge_gateway",
+      "schema": "runtime/state.schema.json",
+      "payload": {
+        "dataClass": "state",
+        "schemaVersion": "0.3.0",
+        "roleId": "role-tightening-03",
+        "assetId": "asset-nutrunner-07",
+        "packmlState": "Execute",
+        "qualityCode": "Good",
+        "dataOrigin": "synthetic_demo",
+        "authorityStatus": "candidate_not_approved",
+        "occurredAt": "2026-12-16T01:20:00Z",
+        "receivedAt": "2026-12-16T01:20:00.100Z"
+      }
+    },
+    {
+      "topic": "test/uns/factory-a/site-x/area-a/line-1/station-3/role-tightening-03/metric/v1",
+      "publisherId": "simulator_edge",
+      "schema": "runtime/metric.schema.json",
+      "payload": {
+        "dataClass": "metric",
+        "schemaVersion": "0.3.0",
+        "pointId": "pt-torque-nm",
+        "value": 32.15,
+        "unit": "N·m",
+        "sequenceNumber": 101,
+        "qualityCode": "Good",
+        "roleId": "role-tightening-03",
+        "assetId": "asset-nutrunner-07",
+        "workPointCode": "WP-FLANGE-BOLT-01",
+        "cycleId": "CYC-001",
+        "dataOrigin": "synthetic_demo",
+        "authorityStatus": "candidate_not_approved",
+        "occurredAt": "2026-12-16T01:21:00Z",
+        "receivedAt": "2026-12-16T01:21:00.120Z",
+        "timeQualityStatus": "OK"
+      }
+    },
+    {
+      "topic": null,
+      "schema": "runtime/alarm.schema.json",
+      "payload": {
+        "dataClass": "alarm",
+        "schemaVersion": "0.3.0",
+        "alarmCode": "ALM-TORQUE-OVER",
+        "severity": "WARNING",
+        "alarmState": "ACTIVE",
+        "message": "拧紧峰值接近上限",
+        "occurredAt": "2026-12-16T01:22:00Z",
+        "receivedAt": "2026-12-16T01:22:00.100Z"
+      }
+    },
+    {
+      "topic": null,
+      "schema": "runtime/event.schema.json",
+      "payload": {
+        "dataClass": "event",
+        "schemaVersion": "0.3.0",
+        "cycleId": "CYC-001",
+        "cycleStatus": "OK",
+        "summaryMetrics": { "peakTorqueNm": 32.15, "finalAngleDeg": 148.2 },
+        "occurredAt": "2026-12-16T01:22:05Z",
+        "receivedAt": "2026-12-16T01:22:05.050Z"
+      }
+    },
+    {
+      "topic": null,
+      "schema": "runtime/setpoint.schema.json",
+      "payload": {
+        "dataClass": "setpoint",
+        "schemaVersion": "0.3.0",
+        "pointId": "pt-torque-nm",
+        "targetValue": 32.0,
+        "unit": "N·m",
+        "standardRef": { "kind": "ProcessStandard", "id": "std-torque-32nm", "revision": "rev-001" },
+        "occurredAt": "2026-12-16T01:19:00Z",
+        "receivedAt": "2026-12-16T01:19:00.080Z"
+      }
+    },
+    {
+      "topic": null,
+      "schema": "runtime/parameter.schema.json",
+      "payload": {
+        "dataClass": "parameter",
+        "schemaVersion": "0.3.0",
+        "parameterSetRef": { "kind": "ProcessStandard", "id": "std-torque-32nm", "revision": "rev-001" },
+        "values": { "rampSpeedRpm": 45, "thresholdTorqueNm": 12.0 },
+        "dataOrigin": "synthetic_demo",
+        "authorityStatus": "candidate_not_approved",
+        "occurredAt": "2026-12-16T01:19:05Z",
+        "receivedAt": "2026-12-16T01:19:05.050Z"
+      }
+    },
+    {
+      "topic": null,
+      "schema": "runtime/health.schema.json",
+      "payload": {
+        "dataClass": "health",
+        "schemaVersion": "0.3.0",
+        "gatewayId": "gw-station-03",
+        "online": true,
+        "clockOffsetMs": 12,
+        "bufferFillRatio": 0.08,
+        "droppedPackets": 0,
+        "occurredAt": "2026-12-16T01:22:10Z",
+        "receivedAt": "2026-12-16T01:22:10.020Z"
+      }
+    }
+  ],
+  "canonicalRelationBatch": [
+    {
+      "relationFamily": "ROLE_BOUND_TO_ASSET",
+      "source": { "kind": "ManufacturingRole", "id": "role-tightening-03", "revision": "rev-001" },
+      "target": { "kind": "PhysicalAsset", "id": "asset-nutrunner-07", "revision": "rev-001" }
+    },
+    {
+      "relationFamily": "WORK_ORDER_ADOPTS_BOP",
+      "source": { "kind": "WorkOrder", "id": "wo-202612-001", "revision": "rev-001" },
+      "target": { "kind": "BOPRoute", "id": "bop-sat-panel-01", "revision": "rev-002" }
+    },
+    {
+      "relationFamily": "PARAMETER_FOR_EXECUTION",
+      "source": { "kind": "ProcessParameterRecord", "id": "rec-param-0001", "revision": "rev-001" },
+      "target": { "kind": "OperationExecution", "id": "exec-202612-0009-op10", "revision": "rev-001" }
+    },
+    {
+      "relationFamily": "AS_BUILT_BACKED_BY_GATE",
+      "source": { "kind": "AsBuiltRelation", "id": "asbuilt-thruster-0009", "revision": "rev-001" },
+      "target": { "kind": "QualityGateRelease", "id": "qgr-202612-0009", "revision": "rev-001" }
+    }
+  ]
+}

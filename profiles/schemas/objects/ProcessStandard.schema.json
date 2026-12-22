@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:objects/ProcessStandard.schema.json",
+  "title": "域 B - ProcessStandard（受控工艺参数标准）",
+  "allOf": [
+    { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
+    {
+      "type": "object",
+      "required": ["parameterName", "pointId", "engineeringUnit", "lowerLimit", "upperLimit"],
+      "properties": {
+        "kind": { "const": "ProcessStandard" },
+        "parameterName": { "type": "string", "minLength": 1 },
+        "pointId": { "type": "string", "minLength": 1 },
+        "engineeringUnit": { "type": "string", "minLength": 1 },
+        "targetValue": { "type": "number" },
+        "lowerLimit": { "type": "number" },
+        "upperLimit": { "type": "number" },
+        "applicableCapabilities": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  ]
+}

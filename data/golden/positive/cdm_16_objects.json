@@ -1,0 +1,446 @@
+{
+  "fixtureInfo": {
+    "description": "首期 4 域 16 个核心 CDM 对象正例 Golden Data（测试夹具）",
+    "dataOrigin": "synthetic_demo",
+    "authorityStatus": "candidate_not_approved"
+  },
+  "objects": [
+    {
+      "kind": "ManufacturingRole",
+      "id": "role-tightening-03",
+      "revision": "rev-001",
+      "dataOrigin": "synthetic_demo",
+      "authorityStatus": "candidate_not_approved",
+      "temporalGroup": "historical_current_state",
+      "sourceSystem": "ENGINEERING_LEDGER",
+      "sourceRecordId": "ROLE-003",
+      "occurredAt": "2026-12-16T01:00:00Z",
+      "receivedAt": "2026-12-16T01:00:00Z",
+      "recordedAt": "2026-12-16T01:00:01Z",
+      "standardMapping": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "HierarchyScope",
+        "mappingType": "profile_subset"
+      },
+      "roleCode": "role-tightening-03",
+      "displayName": "试点拧紧与氦检漏工位",
+      "hierarchyScope": {
+        "enterprise": "factory-a",
+        "site": "site-x",
+        "area": "area-a",
+        "workCenter": "line-1",
+        "workUnit": "station-3"
+      }
+    },
+    {
+      "kind": "PhysicalAsset",
+      "id": "asset-nutrunner-07",
+      "revision": "rev-001",
+      "externalVersion": "FW-4.2.1",
+      "mappingRef": "map-eam-asset-v1",
+      "dataOrigin": "synthetic_demo",
+      "authorityStatus": "candidate_not_approved",
+      "temporalGroup": "historical_current_state",
+      "sourceSystem": "EAM",
+      "sourceRecordId": "AST-007",
+      "occurredAt": "2026-12-16T01:00:00Z",
+      "receivedAt": "2026-12-16T01:00:00Z",
+      "recordedAt": "2026-12-16T01:00:01Z",
+      "standardMapping": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "PhysicalAsset",
+        "mappingType": "direct"
+      },
+      "assetSerialNumber": "SN-NUT-2026-07",
+      "assetClass": "ElectricNutrunner",
+      "calibrationStatus": "VALID",
+      "calibrationValidUntil": "2027-06-30T23:59:59Z"
+    },
+    {
+      "kind": "DataPointDefinition",
+      "id": "pt-torque-nm",
+      "revision": "rev-001",
+      "dataOrigin": "synthetic_demo",
+      "authorityStatus": "candidate_not_approved",
+      "temporalGroup": "historical_current_state",
+      "sourceSystem": "ENGINEERING_LEDGER",
+      "sourceRecordId": "DP-TORQUE",
+      "occurredAt": "2026-12-16T01:00:00Z",
+      "receivedAt": "2026-12-16T01:00:00Z",
+      "recordedAt": "2026-12-16T01:00:01Z",
+      "standardMapping": {
+        "sourceStandard": "AAS",
+        "standardEntity": "SubmodelElement",
+        "mappingType": "profile_subset"
+      },
+      "pointName": "拧紧峰值扭矩",
+      "dataType": "float",
+      "engineeringUnit": "N·m",
+      "dataClass": "metric",
+      "allowedRoles": ["role-tightening-03"],
+      "deadband": 0.02
+    },
+    {
+      "kind": "PointBinding",
+      "id": "pb-test-torque-07",
+      "revision": "rev-001",
+      "dataOrigin": "synthetic_demo",
+      "authorityStatus": "candidate_not_approved",
+      "temporalGroup": "historical_current_state",
+      "sourceSystem": "OT_CONFIG",
+      "sourceRecordId": "PB-07",
+      "occurredAt": "2026-12-16T01:00:00Z",
+      "receivedAt": "2026-12-16T01:00:00Z",
+      "recordedAt": "2026-12-16T01:00:01Z",
+      "standardMapping": {
+        "sourceStandard": "OPC_UA",
+        "standardEntity": "NodeId",
+        "mappingType": "enterprise_extension"
+      },
+      "pointRef": { "kind": "DataPointDefinition", "id": "pt-torque-nm", "revision": "rev-001" },
+      "assetRef": { "kind": "PhysicalAsset", "id": "asset-nutrunner-07", "revision": "rev-001" },
+      "roleRef": { "kind": "ManufacturingRole", "id": "role-tightening-03", "revision": "rev-001" },
+      "protocol": "OPC_UA",
+      "protocolAddress": "ns=2;s=Station3.Nutrunner07.TorquePeak",
+      "validFrom": "2026-01-01T00:00:00Z",
+      "validTo": null
+    },
+    {
+      "kind": "BOPRoute",
+      "id": "bop-sat-panel-01",
+      "revision": "rev-002",
+      "externalVersion": "PLM-BOP-B.2",
+      "mappingRef": "map-plm-bop-v1",
+      "dataOrigin": "synthetic_demo",
+      "authorityStatus": "candidate_not_approved",
+      "temporalGroup": "historical_current_state",
+      "sourceSystem": "PLM",
+      "sourceRecordId": "BOP-001",
+      "occurredAt": "2026-12-16T01:00:00Z",
+      "receivedAt": "2026-12-16T01:00:00Z",
+      "recordedAt": "2026-12-16T01:00:01Z",
+      "standardMapping": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "WorkMaster",
+        "mappingType": "profile_subset"
+      },
+      "routeCode": "BOP-SAT-01",
+      "productCode": "SAT-THRUSTER-ASSY",
+      "operations": [
+        {
+          "sequenceNo": 10,
+          "operationRef": { "kind": "OperationDefinition", "id": "op-torque-seal-10", "revision": "rev-001" }
+        }
+      ]
+    },
+    {
+      "kind": "OperationDefinition",
+      "id": "op-torque-seal-10",
+      "revision": "rev-001",
+      "dataOrigin": "synthetic_demo",
+      "authorityStatus": "candidate_not_approved",
+      "temporalGroup": "historical_current_state",
+      "sourceSystem": "PLM",
+      "sourceRecordId": "OP-10",
+      "occurredAt": "2026-12-16T01:00:00Z",
+      "receivedAt": "2026-12-16T01:00:00Z",
+      "recordedAt": "2026-12-16T01:00:01Z",
+      "standardMapping": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "OperationsSegment",
+        "mappingType": "profile_subset"
+      },
+      "operationCode": "OP-10",
+      "operationName": "推力器法兰力矩拧紧与氦检漏",
+      "requiredRoleCapabilities": ["PRECISION_TORQUE", "HELIUM_LEAK_TEST"],
+      "standardRefs": [
+        { "kind": "ProcessStandard", "id": "std-torque-32nm", "revision": "rev-001" }
+      ],
+      "workPointTemplates": [
+        { "workPointCode": "WP-FLANGE-BOLT-01", "parameterName": "拧紧峰值扭矩" }
+      ]
+    },
+    {
+      "kind": "ProcessStandard",
+      "id": "std-torque-32nm",
+      "revision": "rev-001",
+      "dataOrigin": "synthetic_demo",
+      "authorityStatus": "candidate_not_approved",
+      "temporalGroup": "historical_current_state",
+      "sourceSystem": "PLM",
+      "sourceRecordId": "STD-32NM",
+      "occurredAt": "2026-12-16T01:00:00Z",
+      "receivedAt": "2026-12-16T01:00:00Z",
+      "recordedAt": "2026-12-16T01:00:01Z",
+      "standardMapping": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "ParameterSpecification",
+        "mappingType": "profile_subset"
+      },
+      "parameterName": "拧紧峰值扭矩",
+      "pointId": "pt-torque-nm",
+      "engineeringUnit": "N·m",
+      "targetValue": 32.0,
+      "lowerLimit": 30.5,
+      "upperLimit": 33.5
+    },
+    {
+      "kind": "WorkOrder",
+      "id": "wo-202612-001",
+      "revision": "rev-001",
+      "dataOrigin": "synthetic_demo",
+      "authorityStatus": "candidate_not_approved",
+      "temporalGroup": "planned_future",
+      "sourceSystem": "EXCEL_ADAPTER",
+      "sourceRecordId": "WO-001",
+      "sourceLocation": "work_order_import.xlsx#WorkOrders!A2",
+      "occurredAt": "2026-12-16T01:10:00Z",
+      "receivedAt": "2026-12-16T01:10:01Z",
+      "recordedAt": "2026-12-16T01:10:02Z",
+      "standardMapping": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "JobOrder",
+        "mappingType": "profile_subset"
+      },
+      "workOrderCode": "WO-202612-001",
+      "productCode": "SAT-THRUSTER-ASSY",
+      "targetQuantity": 1,
+      "orderStatus": "RELEASED",
+      "assignedRoleId": "role-tightening-03",
+      "adoptedBopRouteRef": { "kind": "BOPRoute", "id": "bop-sat-panel-01", "revision": "rev-002" },
+      "adoptedOperationRef": { "kind": "OperationDefinition", "id": "op-torque-seal-10", "revision": "rev-001" },
+      "adoptedProcessStandards": [
+        { "kind": "ProcessStandard", "id": "std-torque-32nm", "revision": "rev-001" }
+      ],
+      "frozenToleranceSpecs": [
+        {
+          "pointId": "pt-torque-nm",
+          "workPointCode": "WP-FLANGE-BOLT-01",
+          "standardRef": { "kind": "ProcessStandard", "id": "std-torque-32nm", "revision": "rev-001" },
+          "targetValue": 32.0,
+          "lowerLimit": 30.5,
+          "upperLimit": 33.5,
+          "engineeringUnit": "N·m"
+        }
+      ]
+    },
+    {
+      "kind": "ProductSN",
+      "id": "sn-thruster-0009",
+      "revision": "rev-001",
+      "dataOrigin": "synthetic_demo",
+      "authorityStatus": "candidate_not_approved",
+      "temporalGroup": "historical_current_state",
+      "sourceSystem": "MES",
+      "sourceRecordId": "SN-0009",
+      "occurredAt": "2026-12-16T01:15:00Z",
+      "receivedAt": "2026-12-16T01:15:00Z",
+      "recordedAt": "2026-12-16T01:15:01Z",
+      "standardMapping": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "MaterialSublot",
+        "mappingType": "direct"
+      },
+      "productSn": "SN-THRUSTER-0009",
+      "productCode": "SAT-THRUSTER-ASSY",
+      "carrierType": "FLIGHT_ASSEMBLY",
+      "workOrderRef": { "kind": "WorkOrder", "id": "wo-202612-001", "revision": "rev-001" },
+      "lifecycleState": "IN_PROCESS"
+    },
+    {
+      "kind": "OperationExecution",
+      "id": "exec-202612-0009-op10",
+      "revision": "rev-001",
+      "dataOrigin": "synthetic_demo",
+      "authorityStatus": "candidate_not_approved",
+      "temporalGroup": "historical_current_state",
+      "sourceSystem": "EDGE_APP",
+      "sourceRecordId": "EXEC-0009-10",
+      "occurredAt": "2026-12-16T01:20:00Z",
+      "receivedAt": "2026-12-16T01:20:01Z",
+      "recordedAt": "2026-12-16T01:20:01Z",
+      "standardMapping": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "JobResponse",
+        "mappingType": "profile_subset"
+      },
+      "executionCode": "EXEC-0009-OP10",
+      "workOrderRef": { "kind": "WorkOrder", "id": "wo-202612-001", "revision": "rev-001" },
+      "productSnRef": { "kind": "ProductSN", "id": "sn-thruster-0009", "revision": "rev-001" },
+      "operationDefRef": { "kind": "OperationDefinition", "id": "op-torque-seal-10", "revision": "rev-001" },
+      "roleRef": { "kind": "ManufacturingRole", "id": "role-tightening-03", "revision": "rev-001" },
+      "physicalAssetRef": { "kind": "PhysicalAsset", "id": "asset-nutrunner-07", "revision": "rev-001" },
+      "workPointCode": "WP-FLANGE-BOLT-01",
+      "executionState": "RUNNING"
+    },
+    {
+      "kind": "MaterialLot",
+      "id": "lot-bolt-ti-8801",
+      "revision": "rev-001",
+      "dataOrigin": "synthetic_demo",
+      "authorityStatus": "candidate_not_approved",
+      "temporalGroup": "historical_current_state",
+      "sourceSystem": "WMS",
+      "sourceRecordId": "LOT-8801",
+      "occurredAt": "2026-12-16T01:05:00Z",
+      "receivedAt": "2026-12-16T01:05:00Z",
+      "recordedAt": "2026-12-16T01:05:01Z",
+      "standardMapping": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "MaterialLot",
+        "mappingType": "direct"
+      },
+      "lotNumber": "LOT-TI-202611-8801",
+      "materialCode": "MAT-BOLT-M8-TI",
+      "quantity": 24,
+      "unitOfMeasure": "pcs",
+      "lotStatus": "ALLOCATED"
+    },
+    {
+      "kind": "ProcessParameterRecord",
+      "id": "rec-param-0001",
+      "revision": "rev-001",
+      "dataOrigin": "synthetic_demo",
+      "authorityStatus": "candidate_not_approved",
+      "temporalGroup": "historical_current_state",
+      "sourceSystem": "EDGE_PIPELINE",
+      "sourceRecordId": "REC-0001",
+      "occurredAt": "2026-12-16T01:21:00Z",
+      "receivedAt": "2026-12-16T01:21:00.150Z",
+      "recordedAt": "2026-12-16T01:21:00.250Z",
+      "standardMapping": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "JobResponseParameter",
+        "mappingType": "profile_subset"
+      },
+      "workOrderRef": { "kind": "WorkOrder", "id": "wo-202612-001", "revision": "rev-001" },
+      "productSnRef": { "kind": "ProductSN", "id": "sn-thruster-0009", "revision": "rev-001" },
+      "executionRef": { "kind": "OperationExecution", "id": "exec-202612-0009-op10", "revision": "rev-001" },
+      "standardRef": { "kind": "ProcessStandard", "id": "std-torque-32nm", "revision": "rev-001" },
+      "roleRef": { "kind": "ManufacturingRole", "id": "role-tightening-03", "revision": "rev-001" },
+      "physicalAssetRef": { "kind": "PhysicalAsset", "id": "asset-nutrunner-07", "revision": "rev-001" },
+      "pointId": "pt-torque-nm",
+      "workPointCode": "WP-FLANGE-BOLT-01",
+      "materialLotRef": { "kind": "MaterialLot", "id": "lot-bolt-ti-8801", "revision": "rev-001" },
+      "measuredValue": 32.15,
+      "engineeringUnit": "N·m",
+      "resultCode": "PASS",
+      "timeQualityStatus": "OK",
+      "clockSkewMs": 150,
+      "iotdbPointer": {
+        "devicePath": "root.cdm_uns.test.factory_a.site_x.role_tightening_03",
+        "measurement": "pt_torque_nm",
+        "timestampMs": 1797384060000
+      }
+    },
+    {
+      "kind": "InspectionRecord",
+      "id": "insp-202612-0009",
+      "revision": "rev-001",
+      "dataOrigin": "synthetic_demo",
+      "authorityStatus": "candidate_not_approved",
+      "temporalGroup": "historical_current_state",
+      "sourceSystem": "QMS",
+      "sourceRecordId": "INSP-0009",
+      "occurredAt": "2026-12-16T01:25:00Z",
+      "receivedAt": "2026-12-16T01:25:01Z",
+      "recordedAt": "2026-12-16T01:25:02Z",
+      "standardMapping": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "TestResult",
+        "mappingType": "profile_subset"
+      },
+      "inspectionType": "TORQUE_AUDIT",
+      "executionRef": { "kind": "OperationExecution", "id": "exec-202612-0009-op10", "revision": "rev-001" },
+      "productSnRef": { "kind": "ProductSN", "id": "sn-thruster-0009", "revision": "rev-001" },
+      "inspectorId": "inspector-li",
+      "inspectionResult": "PASS"
+    },
+    {
+      "kind": "Nonconformance",
+      "id": "ncr-202612-0001",
+      "revision": "rev-001",
+      "dataOrigin": "synthetic_demo",
+      "authorityStatus": "candidate_not_approved",
+      "temporalGroup": "historical_current_state",
+      "sourceSystem": "QMS",
+      "sourceRecordId": "NCR-0001",
+      "occurredAt": "2026-12-16T01:26:00Z",
+      "receivedAt": "2026-12-16T01:26:01Z",
+      "recordedAt": "2026-12-16T01:26:02Z",
+      "standardMapping": {
+        "sourceStandard": "CDM_UNS",
+        "standardEntity": "Nonconformance",
+        "mappingType": "enterprise_extension"
+      },
+      "ncrNumber": "NCR-202612-0001",
+      "productSnRef": { "kind": "ProductSN", "id": "sn-thruster-0009", "revision": "rev-001" },
+      "triggerRef": { "kind": "ProcessParameterRecord", "id": "rec-param-0001", "revision": "rev-001" },
+      "severity": "MAJOR",
+      "ncrStatus": "CLOSED",
+      "disposition": "REWORK",
+      "defectSummary": "示例演示超差触发返工闭环"
+    },
+    {
+      "kind": "QualityGateRelease",
+      "id": "qgr-202612-0009",
+      "revision": "rev-001",
+      "dataOrigin": "synthetic_demo",
+      "authorityStatus": "candidate_not_approved",
+      "temporalGroup": "historical_current_state",
+      "sourceSystem": "QMS",
+      "sourceRecordId": "QGR-0009",
+      "occurredAt": "2026-12-16T01:30:00Z",
+      "receivedAt": "2026-12-16T01:30:01Z",
+      "recordedAt": "2026-12-16T01:30:02Z",
+      "standardMapping": {
+        "sourceStandard": "CDM_UNS",
+        "standardEntity": "QualityGateRelease",
+        "mappingType": "enterprise_extension"
+      },
+      "gateCode": "GATE-AIT-STATION3",
+      "productSnRef": { "kind": "ProductSN", "id": "sn-thruster-0009", "revision": "rev-001" },
+      "decision": "RELEASED",
+      "approverId": "qa-lead-wang",
+      "evidenceRefs": [
+        { "kind": "InspectionRecord", "id": "insp-202612-0009", "revision": "rev-001" }
+      ],
+      "closedNcrRefs": [
+        { "kind": "Nonconformance", "id": "ncr-202612-0001", "revision": "rev-001" }
+      ]
+    },
+    {
+      "kind": "AsBuiltRelation",
+      "id": "asbuilt-thruster-0009",
+      "revision": "rev-001",
+      "dataOrigin": "synthetic_demo",
+      "authorityStatus": "candidate_not_approved",
+      "temporalGroup": "historical_current_state",
+      "sourceSystem": "MES",
+      "sourceRecordId": "AB-0009",
+      "occurredAt": "2026-12-16T01:31:00Z",
+      "receivedAt": "2026-12-16T01:31:01Z",
+      "recordedAt": "2026-12-16T01:31:02Z",
+      "standardMapping": {
+        "sourceStandard": "CDM_UNS",
+        "standardEntity": "AsBuiltRelation",
+        "mappingType": "enterprise_extension"
+      },
+      "productSnRef": { "kind": "ProductSN", "id": "sn-thruster-0009", "revision": "rev-001" },
+      "workOrderRef": { "kind": "WorkOrder", "id": "wo-202612-001", "revision": "rev-001" },
+      "consumedMaterialLots": [
+        {
+          "workPointCode": "WP-FLANGE-BOLT-01",
+          "materialLotRef": { "kind": "MaterialLot", "id": "lot-bolt-ti-8801", "revision": "rev-001" },
+          "consumedQuantity": 6
+        }
+      ],
+      "parameterRecordRefs": [
+        { "kind": "ProcessParameterRecord", "id": "rec-param-0001", "revision": "rev-001" }
+      ],
+      "qualityGateRefs": [
+        { "kind": "QualityGateRelease", "id": "qgr-202612-0009", "revision": "rev-001" }
+      ]
+    }
+  ]
+}

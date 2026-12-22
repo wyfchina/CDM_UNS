@@ -1,0 +1,151 @@
+{
+  "fixtureInfo": {
+    "description": "覆盖 T02/T04/T05/T06/T07/T08/T09/T10 与身份/规范关系反例测试集",
+    "dataOrigin": "synthetic_demo",
+    "authorityStatus": "candidate_not_approved"
+  },
+  "topicNegativeCases": [
+    {
+      "caseId": "T04_empty_segment",
+      "topic": "test/uns/factory-a//area-a/line-1/station-3/role-tightening-03/metric/v1",
+      "expectedErrorCode": "E_TOPIC_EMPTY_SEGMENT"
+    },
+    {
+      "caseId": "T04_whitespace",
+      "topic": "test/uns/factory-a/site x/area-a/line-1/station-3/role-tightening-03/metric/v1",
+      "expectedErrorCode": "E_TOPIC_WHITESPACE"
+    },
+    {
+      "caseId": "T04_wildcard_publish",
+      "topic": "test/uns/factory-a/site-x/area-a/line-1/station-3/+/metric/v1",
+      "expectedErrorCode": "E_TOPIC_WILDCARD_FORBIDDEN"
+    },
+    {
+      "caseId": "T04_dollar_prefix",
+      "topic": "$SYS/brokers/emqx/clients",
+      "expectedErrorCode": "E_TOPIC_RESERVED_DOLLAR"
+    },
+    {
+      "caseId": "T08_sparkplug_with_env_prefix",
+      "topic": "test/spBv1.0/factory-a/DDATA/edge-03/nutrunner-07",
+      "expectedErrorCode": "E_TOPIC_SPARKPLUG_ENV_PREFIX"
+    },
+    {
+      "caseId": "T08_sparkplug_with_version_suffix",
+      "topic": "spBv1.0/factory-a/DDATA/edge-03/v1",
+      "expectedErrorCode": "E_TOPIC_SPARKPLUG_VERSION_SUFFIX"
+    }
+  ],
+  "contractNegativeCases": [
+    {
+      "caseId": "T05_schema_version_mismatch",
+      "site": "test",
+      "topic": "test/uns/factory-a/site-x/area-a/line-1/station-3/role-tightening-03/metric/v1",
+      "schemaVersion": "2.0.0",
+      "publisherId": "simulator_edge",
+      "expectedErrorCode": "E_SCHEMA_VERSION_MISMATCH"
+    },
+    {
+      "caseId": "T07_unauthorized_publisher_iotdb",
+      "site": "test",
+      "topic": "test/uns/factory-a/site-x/business/production/WorkOrderReleased/v1",
+      "schemaVersion": "0.3.0",
+      "publisherId": "iotdb_writer",
+      "expectedErrorCode": "E_GOV_PUBLISHER_UNAUTHORIZED"
+    },
+    {
+      "caseId": "T09_unregistered_point_id",
+      "site": "test",
+      "topic": "test/uns/factory-a/site-x/area-a/line-1/station-3/role-tightening-03/metric/v1",
+      "schemaVersion": "0.3.0",
+      "publisherId": "simulator_edge",
+      "pointIds": ["pt-unknown-vibration-99"],
+      "expectedErrorCode": "E_POINT_UNREGISTERED"
+    }
+  ],
+  "governanceNegativeCases": [
+    {
+      "caseId": "T06_demo_as_approved",
+      "dataOrigin": "synthetic_demo",
+      "authorityStatus": "approved",
+      "environment": "test",
+      "eventType": "WorkOrderReleased",
+      "expectedErrorCode": "E_GOV_DEMO_APPROVED_FORBIDDEN"
+    },
+    {
+      "caseId": "T06_simulation_baseline_approved",
+      "dataOrigin": "simulation",
+      "authorityStatus": "candidate_not_approved",
+      "environment": "test",
+      "eventType": "EngineeringBaselineApproved",
+      "namespace": "engineering",
+      "expectedErrorCode": "E_GOV_BASELINE_ORIGIN_FORBIDDEN"
+    }
+  ],
+  "identityNegativeCases": [
+    {
+      "caseId": "ID_dynamic_alias_latest",
+      "identity": { "kind": "ProcessStandard", "id": "std-torque-32nm", "revision": "latest" },
+      "expectedErrorCode": "E_ID_DYNAMIC_ALIAS"
+    },
+    {
+      "caseId": "ID_numeric_revision",
+      "identity": { "kind": "ProcessStandard", "id": "std-torque-32nm", "revision": 1 },
+      "expectedErrorCode": "E_ID_REVISION_TYPE"
+    },
+    {
+      "caseId": "ID_version_confusion",
+      "identity": { "kind": "ProcessStandard", "id": "std-torque-32nm", "version": "1.0" },
+      "expectedErrorCode": "E_ID_VERSION_CONFUSION"
+    },
+    {
+      "caseId": "ID_external_version_without_mapping_ref",
+      "identity": {
+        "kind": "BOPRoute",
+        "id": "bop-sat-panel-01",
+        "revision": "rev-002",
+        "externalVersion": "PLM-B.2"
+      },
+      "expectedErrorCode": "E_ID_MISSING_MAPPING_REF"
+    }
+  ],
+  "relationNegativeCases": [
+    {
+      "caseId": "REL_legacy_er_id",
+      "edge": {
+        "relationId": "ER-001",
+        "relationFamily": "ROLE_BOUND_TO_ASSET",
+        "source": { "kind": "ManufacturingRole", "id": "role-tightening-03", "revision": "rev-001" },
+        "target": { "kind": "PhysicalAsset", "id": "asset-nutrunner-07", "revision": "rev-001" }
+      },
+      "expectedErrorCode": "E_REL_LEGACY_ID_FORBIDDEN"
+    },
+    {
+      "caseId": "REL_broad_includes_member",
+      "edge": {
+        "relationFamily": "includesMember",
+        "source": { "kind": "BOPRoute", "id": "bop-sat-panel-01", "revision": "rev-002" },
+        "target": { "kind": "OperationDefinition", "id": "op-torque-seal-10", "revision": "rev-001" }
+      },
+      "expectedErrorCode": "E_REL_BROAD_RELATION_FORBIDDEN"
+    },
+    {
+      "caseId": "REL_pending_review_official_write",
+      "edge": {
+        "relationFamily": "EXECUTION_USES_PROGRAM_PACKAGE",
+        "source": { "kind": "OperationExecution", "id": "exec-202612-0009-op10", "revision": "rev-001" },
+        "target": { "kind": "OperationDefinition", "id": "op-torque-seal-10", "revision": "rev-001" }
+      },
+      "expectedErrorCode": "E_REL_NOT_APPROVED_FOR_OFFICIAL_WRITE"
+    },
+    {
+      "caseId": "REL_endpoint_mismatch",
+      "edge": {
+        "relationFamily": "WORK_ORDER_ADOPTS_BOP",
+        "source": { "kind": "WorkOrder", "id": "wo-202612-001", "revision": "rev-001" },
+        "target": { "kind": "PhysicalAsset", "id": "asset-nutrunner-07", "revision": "rev-001" }
+      },
+      "expectedErrorCode": "E_REL_ENDPOINT_MISMATCH"
+    }
+  ]
+}

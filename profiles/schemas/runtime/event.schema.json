@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:runtime/event.schema.json",
+  "title": "运行帧 - event（设备离散周期完成事件）",
+  "type": "object",
+  "required": ["dataClass", "schemaVersion", "cycleId", "cycleStatus", "summaryMetrics", "occurredAt", "receivedAt"],
+  "properties": {
+    "dataClass": { "const": "event" },
+    "schemaVersion": { "type": "string" },
+    "cycleId": { "type": "string", "minLength": 1 },
+    "cycleStatus": { "type": "string", "enum": ["OK", "NOK", "ABORTED"] },
+    "summaryMetrics": {
+      "type": "object",
+      "additionalProperties": { "type": "number" }
+    },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "receivedAt": { "type": "string", "format": "date-time" }
+  }
+}

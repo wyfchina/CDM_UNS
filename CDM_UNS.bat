@@ -1,0 +1,1 @@
+.\.venv\Scripts\python.exe scripts\run_control_plane.py

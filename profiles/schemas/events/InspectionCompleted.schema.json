@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:events/InspectionCompleted.schema.json",
+  "title": "业务事件 - InspectionCompleted",
+  "type": "object",
+  "required": ["eventType", "dataOrigin", "authorityStatus", "inspectionRecord", "occurredAt", "receivedAt"],
+  "properties": {
+    "eventType": { "const": "InspectionCompleted" },
+    "dataOrigin": { "$ref": "common/metadata.schema.json#/$defs/DataOrigin" },
+    "authorityStatus": { "$ref": "common/metadata.schema.json#/$defs/AuthorityStatus" },
+    "inspectionRecord": { "$ref": "objects/InspectionRecord.schema.json" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "receivedAt": { "type": "string", "format": "date-time" }
+  }
+}

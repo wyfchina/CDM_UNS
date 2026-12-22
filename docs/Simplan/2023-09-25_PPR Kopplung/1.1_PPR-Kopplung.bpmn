@@ -1,0 +1,385 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<bpmn2:definitions xmlns:bpmn2="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:realizeSolution="https://plportal/#/demo/schema/realizeSolution/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="sample-diagram" targetNamespace="http://bpmn.io/schema/bpmn" xsi:schemaLocation="http://www.omg.org/spec/BPMN/20100524/MODEL BPMN20.xsd">
+  <bpmn2:collaboration id="Collaboration_0i5yu8p">
+    <bpmn2:participant id="Participant_1cnvnx9" name="Basic Engineering - PPR-Modellierung - OEM" processRef="Process_1" />
+    <bpmn2:participant id="Participant_0ql85i8" name="Topmanagement Strategische Planer" processRef="Process_06doict" />
+    <bpmn2:participant id="Participant_0n1afp9" name="Fertigungssteuerer" processRef="Process_1x72oz2" />
+    <bpmn2:participant id="Participant_1debn4i" name="Einkäufer" processRef="Process_0twoxql" />
+    <bpmn2:participant id="Participant_0rf3u21" name="Fabrikplaner" processRef="Process_03i0ocb" />
+    <bpmn2:participant id="Participant_0ouprh9" name="Systems Engineer" processRef="Process_1iajukr" />
+    <bpmn2:participant id="Participant_0wz8wud" name="Systems Engineer" processRef="Process_1q74sfm" />
+    <bpmn2:messageFlow id="MessageFlow_16q42rg" sourceRef="SubProcess_161blxw" targetRef="Task_1280ekd" />
+    <bpmn2:messageFlow id="MessageFlow_0jd9c2u" sourceRef="Task_02h4czl" targetRef="SubProcess_133pvy8" />
+    <bpmn2:messageFlow id="MessageFlow_1p1foh0" sourceRef="Task_1bbwkxd" targetRef="SubProcess_1m3p73d" />
+    <bpmn2:messageFlow id="MessageFlow_0df8v6k" sourceRef="Task_1280ekd" targetRef="Task_0f2ba8f" />
+    <bpmn2:messageFlow id="MessageFlow_0q6wevx" sourceRef="Task_0p8bicx" targetRef="Task_09zh4jk" />
+    <bpmn2:messageFlow id="MessageFlow_0ponewg" sourceRef="SubProcess_1i7o4vp" targetRef="Task_1p0zuly" />
+    <bpmn2:messageFlow id="MessageFlow_0x2sfg2" sourceRef="SubProcess_1i7o4vp" targetRef="Task_0hbxnu1" />
+    <bpmn2:messageFlow id="MessageFlow_1eixgp1" sourceRef="SubProcess_1m3p73d" targetRef="Task_0qgj81f" />
+  </bpmn2:collaboration>
+  <bpmn2:process id="Process_1" isExecutable="false">
+    <bpmn2:laneSet id="LaneSet_1f8uppd">
+      <bpmn2:lane id="Lane_0rh4zbf" name="Systems Engineer | Basic Engineer">
+        <bpmn2:flowNodeRef>StartEvent_0xwc2u0</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Task_0p8bicx</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>Task_1280ekd</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>SubProcess_133pvy8</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>SubProcess_1m3p73d</bpmn2:flowNodeRef>
+      </bpmn2:lane>
+      <bpmn2:lane id="Lane_1v5kewr" name="Fabrikplaner">
+        <bpmn2:flowNodeRef>EndEvent_0wkbp1r</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>ParallelGateway_1mci21s</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>ExclusiveGateway_0dejdrv</bpmn2:flowNodeRef>
+        <bpmn2:flowNodeRef>SubProcess_1i7o4vp</bpmn2:flowNodeRef>
+      </bpmn2:lane>
+      <bpmn2:lane id="Lane_03g1zix" name="Fertigungssteuerer">
+        <bpmn2:flowNodeRef>Task_0wafuan</bpmn2:flowNodeRef>
+      </bpmn2:lane>
+    </bpmn2:laneSet>
+    <bpmn2:sequenceFlow id="SequenceFlow_192x97f" sourceRef="SubProcess_1m3p73d" targetRef="ExclusiveGateway_0dejdrv" />
+    <bpmn2:sequenceFlow id="SequenceFlow_14tbdy7" sourceRef="ExclusiveGateway_0dejdrv" targetRef="SubProcess_1i7o4vp" />
+    <bpmn2:sequenceFlow id="SequenceFlow_0y4lf65" sourceRef="ExclusiveGateway_0dejdrv" targetRef="Task_0wafuan" />
+    <bpmn2:endEvent id="EndEvent_0wkbp1r">
+      <bpmn2:incoming>SequenceFlow_10vqbvo</bpmn2:incoming>
+    </bpmn2:endEvent>
+    <bpmn2:task id="Task_0wafuan" name="Mitarbeit Ressourcenauswahl">
+      <bpmn2:incoming>SequenceFlow_0y4lf65</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_0pnqjv9</bpmn2:outgoing>
+    </bpmn2:task>
+    <bpmn2:parallelGateway id="ParallelGateway_1mci21s">
+      <bpmn2:incoming>SequenceFlow_0vqsqs4</bpmn2:incoming>
+      <bpmn2:incoming>SequenceFlow_0pnqjv9</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_10vqbvo</bpmn2:outgoing>
+    </bpmn2:parallelGateway>
+    <bpmn2:sequenceFlow id="SequenceFlow_10vqbvo" sourceRef="ParallelGateway_1mci21s" targetRef="EndEvent_0wkbp1r" />
+    <bpmn2:sequenceFlow id="SequenceFlow_0vqsqs4" sourceRef="SubProcess_1i7o4vp" targetRef="ParallelGateway_1mci21s" />
+    <bpmn2:sequenceFlow id="SequenceFlow_0pnqjv9" sourceRef="Task_0wafuan" targetRef="ParallelGateway_1mci21s" />
+    <bpmn2:parallelGateway id="ExclusiveGateway_0dejdrv">
+      <bpmn2:incoming>SequenceFlow_192x97f</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_14tbdy7</bpmn2:outgoing>
+      <bpmn2:outgoing>SequenceFlow_0y4lf65</bpmn2:outgoing>
+    </bpmn2:parallelGateway>
+    <bpmn2:subProcess id="SubProcess_1i7o4vp" name="Ressourcenauswahl">
+      <bpmn2:extensionElements>
+        <realizeSolution:properties>
+          <realizeSolution:io name="BOR (Entwurf)" id="161" state="" direction="In" />
+          <realizeSolution:io name="Bibo qualifizierter Ressourcen" id="163" state="" direction="In" />
+          <realizeSolution:io name="Inventarliste" id="164" state="" direction="In" />
+          <realizeSolution:io name="Layoutplan [inkl. ortsfeste Installationen &#38; Medien)" id="165" state="" direction="In" />
+          <realizeSolution:io name="Produktionsplan" id="166" state="" direction="In" />
+          <realizeSolution:io name="PPR-Modell (Entwurf)" id="274" state="" direction="In" />
+          <realizeSolution:io name="BOR" id="173" state="" direction="Out" />
+          <realizeSolution:io name="PPR-Modell" id="273" state="" direction="Out" />
+        </realizeSolution:properties>
+      </bpmn2:extensionElements>
+      <bpmn2:incoming>SequenceFlow_14tbdy7</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_0vqsqs4</bpmn2:outgoing>
+    </bpmn2:subProcess>
+    <bpmn2:subProcess id="SubProcess_133pvy8" name="Entwicklung Prozess-Sicht">
+      <bpmn2:extensionElements>
+        <realizeSolution:properties>
+          <realizeSolution:io name="Produktspezifikationen" id="150" state="" direction="In" />
+          <realizeSolution:io name="Rahmenbedingungen" id="151" state="" direction="In" />
+          <realizeSolution:io name="betriebswirtschaftl. Prämissen" id="152" state="" direction="In" />
+          <realizeSolution:io name="Prozessprämissen" id="153" state="" direction="In" />
+          <realizeSolution:io name="Zeichnung" id="154" state="" direction="In" />
+          <realizeSolution:io name="CAD" id="155" state="" direction="In" />
+          <realizeSolution:io name="E-BOM (Berücksichtigung Eigenproduktion und Veränderung durch Zukaufteile)" id="156" state="" direction="In" />
+          <realizeSolution:io name="Annahme über Start- und Endprodukt" id="157" state="" direction="In" />
+          <realizeSolution:io name="M-BOM (inkl. Start- und Endprodukt + Zwischenprodukte)" id="172" state="" direction="Out" />
+          <realizeSolution:io name="BOO" id="174" state="" direction="Out" />
+          <realizeSolution:io name="PP-Modell" id="158" state="" direction="Out" />
+        </realizeSolution:properties>
+      </bpmn2:extensionElements>
+      <bpmn2:incoming>SequenceFlow_029srxs</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_1d9hxzt</bpmn2:outgoing>
+    </bpmn2:subProcess>
+    <bpmn2:startEvent id="StartEvent_0xwc2u0">
+      <bpmn2:outgoing>SequenceFlow_094zhnv</bpmn2:outgoing>
+    </bpmn2:startEvent>
+    <bpmn2:subProcess id="SubProcess_1m3p73d" name="Entwicklung Ressourcen-Sicht">
+      <bpmn2:extensionElements>
+        <realizeSolution:properties>
+          <realizeSolution:io name="PP-Modell" id="158" state="" direction="In" />
+          <realizeSolution:io name="Produktionskennzahlen" id="160" state="" direction="In" />
+          <realizeSolution:io name="Anforderungen" id="169" state="" direction="In" />
+          <realizeSolution:io name="Produktionsprämissen" id="171" state="" direction="In" />
+          <realizeSolution:io name="BOO" id="174" state="" direction="In" />
+          <realizeSolution:io name="BOR (Entwurf)" id="161" state="" direction="Out" />
+          <realizeSolution:io name="PPR-Modell (Entwurf)" id="274" state="" direction="Out" />
+        </realizeSolution:properties>
+      </bpmn2:extensionElements>
+      <bpmn2:incoming>SequenceFlow_097o2sr</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_192x97f</bpmn2:outgoing>
+    </bpmn2:subProcess>
+    <bpmn2:task id="Task_0p8bicx" name="Konzeptplanung Ressource">
+      <bpmn2:incoming>SequenceFlow_1d9hxzt</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_097o2sr</bpmn2:outgoing>
+    </bpmn2:task>
+    <bpmn2:task id="Task_1280ekd" name="Konzeptplanung Projektskizze">
+      <bpmn2:incoming>SequenceFlow_094zhnv</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_029srxs</bpmn2:outgoing>
+    </bpmn2:task>
+    <bpmn2:sequenceFlow id="SequenceFlow_029srxs" sourceRef="Task_1280ekd" targetRef="SubProcess_133pvy8" />
+    <bpmn2:sequenceFlow id="SequenceFlow_1d9hxzt" sourceRef="SubProcess_133pvy8" targetRef="Task_0p8bicx" />
+    <bpmn2:sequenceFlow id="SequenceFlow_094zhnv" sourceRef="StartEvent_0xwc2u0" targetRef="Task_1280ekd" />
+    <bpmn2:sequenceFlow id="SequenceFlow_097o2sr" sourceRef="Task_0p8bicx" targetRef="SubProcess_1m3p73d" />
+  </bpmn2:process>
+  <bpmn2:process id="Process_06doict">
+    <bpmn2:task id="SubProcess_161blxw" name="Entscheidung betriebliche Rahmenbedingungen">
+      <bpmn2:extensionElements>
+        <realizeSolution:properties>
+          <realizeSolution:io name="Standortauswahl" id="167" state="" direction="Out" />
+          <realizeSolution:io name="Produktentscheidung, -portfolio" id="168" state="" direction="Out" />
+          <realizeSolution:io name="Anforderungen" id="169" state="" direction="Out" />
+          <realizeSolution:io name="Systemmodell" id="170" state="" direction="Out" />
+          <realizeSolution:io name="Produktionsprämissen" id="171" state="" direction="Out" />
+        </realizeSolution:properties>
+      </bpmn2:extensionElements>
+    </bpmn2:task>
+  </bpmn2:process>
+  <bpmn2:process id="Process_1x72oz2">
+    <bpmn2:task id="Task_0qgj81f" name="Output erhalten" />
+    <bpmn2:textAnnotation id="TextAnnotation_09ewekl">
+      <bpmn2:text>Fertigungssteuerung</bpmn2:text>
+    </bpmn2:textAnnotation>
+    <bpmn2:association id="Association_1ymcw4z" sourceRef="Task_0qgj81f" targetRef="TextAnnotation_09ewekl" />
+  </bpmn2:process>
+  <bpmn2:process id="Process_0twoxql">
+    <bpmn2:task id="Task_1p0zuly" name="Output erhalten" />
+    <bpmn2:textAnnotation id="TextAnnotation_1ymcre2">
+      <bpmn2:text>Einkauf (Neubeschaffung)</bpmn2:text>
+    </bpmn2:textAnnotation>
+    <bpmn2:association id="Association_05dxxsl" sourceRef="Task_1p0zuly" targetRef="TextAnnotation_1ymcre2" />
+  </bpmn2:process>
+  <bpmn2:process id="Process_03i0ocb">
+    <bpmn2:task id="Task_0hbxnu1" name="Output erhalten" />
+    <bpmn2:textAnnotation id="TextAnnotation_1hv4jxk">
+      <bpmn2:text>Fabrikplanung (Bestand)</bpmn2:text>
+    </bpmn2:textAnnotation>
+    <bpmn2:association id="Association_1orpk50" sourceRef="Task_0hbxnu1" targetRef="TextAnnotation_1hv4jxk" />
+  </bpmn2:process>
+  <bpmn2:process id="Process_1iajukr">
+    <bpmn2:laneSet id="LaneSet_0qmm8hf">
+      <bpmn2:lane id="Lane_0xivl3j" name="Kompetenz Konzeptplanung">
+        <bpmn2:flowNodeRef>Task_02h4czl</bpmn2:flowNodeRef>
+      </bpmn2:lane>
+      <bpmn2:lane id="Lane_0lgzgso" name="Kompetenz Technologie">
+        <bpmn2:flowNodeRef>Task_1bbwkxd</bpmn2:flowNodeRef>
+      </bpmn2:lane>
+    </bpmn2:laneSet>
+    <bpmn2:task id="Task_02h4czl" name="Input liefern" />
+    <bpmn2:task id="Task_1bbwkxd" name="Input liefern" />
+  </bpmn2:process>
+  <bpmn2:process id="Process_1q74sfm">
+    <bpmn2:laneSet id="LaneSet_1aorhoq">
+      <bpmn2:lane id="Lane_09t55lw" name="Kompetenz Technologie">
+        <bpmn2:flowNodeRef>Task_09zh4jk</bpmn2:flowNodeRef>
+      </bpmn2:lane>
+      <bpmn2:lane id="Lane_04d6ran" name="Kompetenz Konzeptplanung">
+        <bpmn2:flowNodeRef>Task_0f2ba8f</bpmn2:flowNodeRef>
+      </bpmn2:lane>
+    </bpmn2:laneSet>
+    <bpmn2:task id="Task_0f2ba8f" name="Output erhalten" />
+    <bpmn2:task id="Task_09zh4jk" name="Output erhalten" />
+  </bpmn2:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_0i5yu8p">
+      <bpmndi:BPMNShape id="Participant_1cnvnx9_di" bpmnElement="Participant_1cnvnx9" isHorizontal="true">
+        <dc:Bounds x="0" y="-1020" width="1330" height="640" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="StartEvent_0xwc2u0_di" bpmnElement="StartEvent_0xwc2u0">
+        <dc:Bounds x="82" y="-528" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="EndEvent_0wkbp1r_di" bpmnElement="EndEvent_0wkbp1r">
+        <dc:Bounds x="1077" y="-758" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_1v5kewr_di" bpmnElement="Lane_1v5kewr" isHorizontal="true">
+        <dc:Bounds x="30" y="-830" width="1300" height="180" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_0rh4zbf_di" bpmnElement="Lane_0rh4zbf" isHorizontal="true">
+        <dc:Bounds x="30" y="-650" width="1300" height="270" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_0xs7f82_di" bpmnElement="SubProcess_161blxw">
+        <dc:Bounds x="190" y="-1190" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SubProcess_133pvy8_di" bpmnElement="SubProcess_133pvy8">
+        <dc:Bounds x="330" y="-550" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="SubProcess_1m3p73d_di" bpmnElement="SubProcess_1m3p73d">
+        <dc:Bounds x="590" y="-550" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="SequenceFlow_1d9hxzt_di" bpmnElement="SequenceFlow_1d9hxzt">
+        <di:waypoint x="430" y="-510" />
+        <di:waypoint x="460" y="-510" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SequenceFlow_192x97f_di" bpmnElement="SequenceFlow_192x97f">
+        <di:waypoint x="690" y="-510" />
+        <di:waypoint x="756" y="-510" />
+        <di:waypoint x="756" y="-715" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SequenceFlow_0vqsqs4_di" bpmnElement="SequenceFlow_0vqsqs4">
+        <di:waypoint x="945" y="-740" />
+        <di:waypoint x="990" y="-740" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Participant_0ql85i8_di" bpmnElement="Participant_0ql85i8" isHorizontal="true">
+        <dc:Bounds x="0" y="-1230" width="1330" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_0n1afp9_di" bpmnElement="Participant_0n1afp9" isHorizontal="true">
+        <dc:Bounds x="0" y="300" width="1330" height="190" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_1debn4i_di" bpmnElement="Participant_1debn4i" isHorizontal="true">
+        <dc:Bounds x="0" y="-30" width="1330" height="160" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Participant_0rf3u21_di" bpmnElement="Participant_0rf3u21" isHorizontal="true">
+        <dc:Bounds x="0" y="130" width="1330" height="170" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="MessageFlow_16q42rg_di" bpmnElement="MessageFlow_16q42rg">
+        <di:waypoint x="240" y="-1110" />
+        <di:waypoint x="240" y="-550" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SequenceFlow_094zhnv_di" bpmnElement="SequenceFlow_094zhnv">
+        <di:waypoint x="118" y="-510" />
+        <di:waypoint x="190" y="-510" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Participant_0ouprh9_di" bpmnElement="Participant_0ouprh9" isHorizontal="true">
+        <dc:Bounds x="0" y="-1480" width="1330" height="250" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_0xivl3j_di" bpmnElement="Lane_0xivl3j" isHorizontal="true">
+        <dc:Bounds x="30" y="-1480" width="1300" height="125" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_0lgzgso_di" bpmnElement="Lane_0lgzgso" isHorizontal="true">
+        <dc:Bounds x="30" y="-1355" width="1300" height="125" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_02h4czl_di" bpmnElement="Task_02h4czl">
+        <dc:Bounds x="332" y="-1460" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_1bbwkxd_di" bpmnElement="Task_1bbwkxd">
+        <dc:Bounds x="590" y="-1330" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_03g1zix_di" bpmnElement="Lane_03g1zix" isHorizontal="true">
+        <dc:Bounds x="30" y="-1020" width="1300" height="190" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_0wafuan_di" bpmnElement="Task_0wafuan">
+        <dc:Bounds x="845" y="-980" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="SequenceFlow_029srxs_di" bpmnElement="SequenceFlow_029srxs">
+        <di:waypoint x="290" y="-510" />
+        <di:waypoint x="330" y="-510" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Task_0p8bicx_di" bpmnElement="Task_0p8bicx">
+        <dc:Bounds x="460" y="-550" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="SequenceFlow_097o2sr_di" bpmnElement="SequenceFlow_097o2sr">
+        <di:waypoint x="560" y="-510" />
+        <di:waypoint x="590" y="-510" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Task_08t5my0_di" bpmnElement="Task_1280ekd">
+        <dc:Bounds x="190" y="-550" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="ParallelGateway_1o5xro4_di" bpmnElement="ExclusiveGateway_0dejdrv">
+        <dc:Bounds x="731" y="-765" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="SequenceFlow_14tbdy7_di" bpmnElement="SequenceFlow_14tbdy7">
+        <di:waypoint x="781" y="-740" />
+        <di:waypoint x="845" y="-740" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SequenceFlow_0y4lf65_di" bpmnElement="SequenceFlow_0y4lf65">
+        <di:waypoint x="756" y="-765" />
+        <di:waypoint x="756" y="-940" />
+        <di:waypoint x="845" y="-940" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="ParallelGateway_1mci21s_di" bpmnElement="ParallelGateway_1mci21s">
+        <dc:Bounds x="990" y="-765" width="50" height="50" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="SequenceFlow_10vqbvo_di" bpmnElement="SequenceFlow_10vqbvo">
+        <di:waypoint x="1040" y="-740" />
+        <di:waypoint x="1077" y="-740" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SequenceFlow_0pnqjv9_di" bpmnElement="SequenceFlow_0pnqjv9">
+        <di:waypoint x="945" y="-940" />
+        <di:waypoint x="1015" y="-940" />
+        <di:waypoint x="1015" y="-765" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_0jd9c2u_di" bpmnElement="MessageFlow_0jd9c2u">
+        <di:waypoint x="382" y="-1380" />
+        <di:waypoint x="382" y="-550" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_1p1foh0_di" bpmnElement="MessageFlow_1p1foh0">
+        <di:waypoint x="640" y="-1250" />
+        <di:waypoint x="640" y="-550" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Participant_0wz8wud_di" bpmnElement="Participant_0wz8wud" isHorizontal="true">
+        <dc:Bounds x="0" y="-280" width="1330" height="250" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_04d6ran_di" bpmnElement="Lane_04d6ran" isHorizontal="true">
+        <dc:Bounds x="30" y="-280" width="1300" height="125" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Lane_09t55lw_di" bpmnElement="Lane_09t55lw" isHorizontal="true">
+        <dc:Bounds x="30" y="-155" width="1300" height="125" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_0f2ba8f_di" bpmnElement="Task_0f2ba8f">
+        <dc:Bounds x="190" y="-260" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_09zh4jk_di" bpmnElement="Task_09zh4jk">
+        <dc:Bounds x="460" y="-130" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="MessageFlow_0df8v6k_di" bpmnElement="MessageFlow_0df8v6k">
+        <di:waypoint x="240" y="-470" />
+        <di:waypoint x="240" y="-260" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_0q6wevx_di" bpmnElement="MessageFlow_0q6wevx">
+        <di:waypoint x="510" y="-470" />
+        <di:waypoint x="510" y="-130" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Task_1p0zuly_di" bpmnElement="Task_1p0zuly">
+        <dc:Bounds x="940" y="10" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_1ymcre2_di" bpmnElement="TextAnnotation_1ymcre2">
+        <dc:Bounds x="1100" y="20" width="120" height="61" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Association_05dxxsl_di" bpmnElement="Association_05dxxsl">
+        <di:waypoint x="1040" y="50" />
+        <di:waypoint x="1100" y="50" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Task_0hbxnu1_di" bpmnElement="Task_0hbxnu1">
+        <dc:Bounds x="943" y="160" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_1hv4jxk_di" bpmnElement="TextAnnotation_1hv4jxk">
+        <dc:Bounds x="1103" y="170" width="120" height="61" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Association_1orpk50_di" bpmnElement="Association_1orpk50">
+        <di:waypoint x="1043" y="200" />
+        <di:waypoint x="1103" y="200" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_0ponewg_di" bpmnElement="MessageFlow_0ponewg">
+        <di:waypoint x="895" y="-700" />
+        <di:waypoint x="895" y="50" />
+        <di:waypoint x="940" y="50" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_0x2sfg2_di" bpmnElement="MessageFlow_0x2sfg2">
+        <di:waypoint x="895" y="-700" />
+        <di:waypoint x="895" y="210" />
+        <di:waypoint x="943" y="210" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="Task_0qgj81f_di" bpmnElement="Task_0qgj81f">
+        <dc:Bounds x="930" y="360" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_09ewekl_di" bpmnElement="TextAnnotation_09ewekl">
+        <dc:Bounds x="1090" y="380" width="190" height="30" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Association_1ymcw4z_di" bpmnElement="Association_1ymcw4z">
+        <di:waypoint x="1030" y="399" />
+        <di:waypoint x="1090" y="397" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="MessageFlow_1eixgp1_di" bpmnElement="MessageFlow_1eixgp1">
+        <di:waypoint x="640" y="-470" />
+        <di:waypoint x="640" y="400" />
+        <di:waypoint x="930" y="400" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="SubProcess_04htrdi_di" bpmnElement="SubProcess_1i7o4vp">
+        <dc:Bounds x="845" y="-780" width="100" height="80" />
+      </bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn2:definitions>

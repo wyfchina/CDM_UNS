@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:runtime/state.schema.json",
+  "title": "运行帧 - state（PackML 标准设备状态快照）",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "dataClass",
+    "schemaVersion",
+    "roleId",
+    "assetId",
+    "packmlState",
+    "qualityCode",
+    "dataOrigin",
+    "authorityStatus",
+    "occurredAt",
+    "receivedAt"
+  ],
+  "properties": {
+    "dataClass": { "const": "state" },
+    "schemaVersion": { "type": "string" },
+    "roleId": { "type": "string", "minLength": 1 },
+    "assetId": { "type": "string", "minLength": 1 },
+    "packmlState": {
+      "type": "string",
+      "enum": [
+        "Stopped",
+        "Idle",
+        "Starting",
+        "Execute",
+        "Completing",
+        "Complete",
+        "Holding",
+        "Held",
+        "Suspending",
+        "Suspended",
+        "Aborting",
+        "Aborted"
+      ]
+    },
+    "qualityCode": { "type": "string", "enum": ["Good", "Uncertain", "Bad"] },
+    "dataOrigin": { "$ref": "common/metadata.schema.json#/$defs/DataOrigin" },
+    "authorityStatus": { "$ref": "common/metadata.schema.json#/$defs/AuthorityStatus" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "receivedAt": { "type": "string", "format": "date-time" }
+  }
+}

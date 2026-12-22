@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark" data-view-mode="business">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>数字化防错与标准治理工作台</title>
+  <link rel="stylesheet" href="/static/styles.css?v=20261218d" />
+</head>
+<body>
+  <!-- 顶部 48px 极简顶栏 -->
+  <header class="topbar">
+    <div class="brand">
+      <button id="btnToggleSidebar" class="icon-btn" title="折叠/展开左侧导航">
+        <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3.5h12v1.4H2V3.5zm0 4h12v1.4H2V7.5zm0 4h12v1.4H2v-1.4z"/></svg>
+      </button>
+      <div class="brand-logo">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+          <rect x="2" y="2" width="9" height="9" rx="2" fill="#00b39f"/>
+          <rect x="13" y="2" width="9" height="9" rx="2" fill="#0d84b0"/>
+          <rect x="2" y="13" width="9" height="9" rx="2" fill="#25b6e8"/>
+          <rect x="13" y="13" width="9" height="9" rx="2" fill="#4f6372"/>
+        </svg>
+        <span>产线数据标准工作台</span>
+      </div>
+      <div class="ws-switch" role="tablist" aria-label="工作面切换">
+        <button id="btnWsFactory" type="button" class="ws-btn active" data-workspace="factory">工厂控制面</button>
+        <button id="btnWsGovernance" type="button" class="ws-btn" data-workspace="governance">标准与门禁治理</button>
+      </div>
+    </div>
+
+    <div class="status-cluster">
+      <div class="ws-switch" role="group" aria-label="视角切换" title="默认仅显示业务语言；工程视角将同步展开字段编码、接口路由与原始报文">
+        <button id="btnViewBusiness" type="button" class="ws-btn active" data-view-mode="business">业务视角</button>
+        <button id="btnViewEngineering" type="button" class="ws-btn" data-view-mode="engineering">工程视角</button>
+      </div>
+      <label class="env-switch">
+        <span>环境</span>
+        <select id="envSelect">
+          <option value="test">测试验证区</option>
+          <option value="demo">演练演示区</option>
+          <option value="vc">虚拟调试区</option>
+        </select>
+      </label>
+      <button id="btnGovNotice" type="button" class="gov-pill-btn" title="点击查看当前运行边界说明">
+        <span id="authorityBadge">候选·未确权</span>
+      </button>
+      <span id="auditBadge" class="badge ok">审计链完整</span>
+      <span id="wsBadge" class="badge muted">连接中…</span>
+      <button id="btnThemeToggle" class="icon-btn" title="切换深色 / 亮色主题">
+        <span id="themeIcon">☀ 亮色</span>
+      </button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <!-- 左侧 HighByte 风格双工作面导航栏 -->
+    <aside id="sidebar" class="sidebar">
+      <div>
+        <!-- 工作面 A：工厂控制面 -->
+        <div id="navFactory" class="nav-groups" data-workspace="factory">
+          <div class="nav-group">
+            <div class="nav-group-title">现场运行</div>
+            <button class="nav-item active" data-tab="workbench">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2h5v5H2V2zm7 0h5v5H9V2zM2 9h5v5H2V9zm7 0h5v5H9V9z"/></svg>
+              <span class="nav-label">试点防错工作台</span>
+            </button>
+            <button class="nav-item" data-tab="uns">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3h12v2H2V3zm2 4h10v2H4V7zm2 4h8v2H6v-2z"/></svg>
+              <span class="nav-label">现场实时消息流</span>
+            </button>
+          </div>
+
+          <div class="nav-group">
+            <div class="nav-group-title">配置</div>
+            <button class="nav-item" data-tab="connections">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M3 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm10 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4zM5 4h3a2 2 0 0 1 2 2v4a2 2 0 0 0 2 2h1v-1.5h-1a.5.5 0 0 1-.5-.5V6A3.5 3.5 0 0 0 8 2.5H5V4z"/></svg>
+              <span class="nav-label">设备连接</span>
+            </button>
+            <button class="nav-item" data-tab="device-profiles">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M2 2.5h5v5H2v-5zm7 0h5v5H9v-5zM2 9.5h5v4H2v-4zm7 0h5v4H9v-4z"/></svg>
+              <span class="nav-label">设备模板</span>
+            </button>
+            <button class="nav-item" data-tab="conditions">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M1.5 8h2.6l1.7-4.5 2.7 9 1.9-5.3L11.7 8h2.8v1.4h-3.8l-.6 1.5-2.6-8.4-1.8 4.9H1.5V8z"/></svg>
+              <span class="nav-label">采集预处理规则</span>
+            </button>
+            <button class="nav-item" data-tab="changes">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 2a6 6 0 1 0 5.2 3H11.5l2.3-3h-.1L14 6.5V3.7A6 6 0 0 0 8 2zm-.7 3h1.4v3.3l2.4 1.4-.7 1.2-3.1-1.8V5z"/></svg>
+              <span class="nav-label">配置变更与回滚</span>
+            </button>
+          </div>
+
+          <div class="nav-group">
+            <div class="nav-group-title">运维</div>
+            <button class="nav-item" data-tab="ops">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1a7 7 0 1 0 7 7A7 7 0 0 0 8 1zm0 12.5A5.5 5.5 0 1 1 13.5 8 5.5 5.5 0 0 1 8 13.5zm.7-8.5H7.2v3.8l3.1 1.8.7-1.2-2.3-1.4V5z"/></svg>
+              <span class="nav-label">服务状态与运维</span>
+            </button>
+            <button class="nav-item" data-tab="audit">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1 2 3.5V8c0 3.7 2.5 6.4 6 7 3.5-.6 6-3.3 6-7V3.5L8 1zm-.8 9.8L4.7 8.3l1-1 1.5 1.5 3.1-3.1 1 1-4.1 4.1z"/></svg>
+              <span class="nav-label">操作审计与确权</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 工作面 B：上游标准与门禁治理 -->
+        <div id="navGovernance" class="nav-groups hidden" data-workspace="governance">
+          <div class="nav-group">
+            <div class="nav-group-title">数据标准</div>
+            <button class="nav-item" data-tab="gov-docs">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M3 2h10v12H3V2zm2 3v1.5h6V5H5zm0 3v1.5h6V8H5zm0 3v1.5h4V11H5z"/></svg>
+              <span class="nav-label">标准单据</span>
+            </button>
+            <button class="nav-item" data-tab="gov-relations">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3h4v3H2V3zm8 0h4v3h-4V3zM6 4.5h4v1H6v-1zM6 10h4v3H6v-3zm-2-4v5.5h2v-1H5V6H4z"/></svg>
+              <span class="nav-label">关系图谱</span>
+            </button>
+            <button class="nav-item" data-tab="gov-lookups">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3h12v2H2V3zm0 4h5v2H2V7zm7 0h5v2H9V7zm-7 4h5v2H2v-2zm7 0h5v2H9v-2z"/></svg>
+              <span class="nav-label">代码对照表</span>
+            </button>
+          </div>
+
+          <div class="nav-group">
+            <div class="nav-group-title">门禁治理</div>
+            <button class="nav-item" data-tab="gov-policies">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1 2 3.5V8c0 3.7 2.5 6.4 6 7 3.5-.6 6-3.3 6-7V3.5L8 1zm-1 9.5H5.5v-1.5H7v1.5zm0-3H5.5V4.5H7v3zm3.5 3H9v-1.5h1.5v1.5zm0-3H9V4.5h1.5v3z"/></svg>
+              <span class="nav-label">两层门禁与策略</span>
+            </button>
+            <button class="nav-item" data-tab="gov-releases">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5 2 4.5v7l6 3 6-3v-7l-6-3zm0 1.6 4.2 2.1L8 7.3 3.8 5.2 8 3.1z"/></svg>
+              <span class="nav-label">标准包与发版</span>
+            </button>
+            <button class="nav-item" data-tab="gov-projection">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M2 3h4v3H2V3zm8 7h4v3h-4v-3zM6 4.5h3.5V11h1V4.5a1 1 0 0 0-1-1H6v1z"/></svg>
+              <span class="nav-label">外部导出与只读查询</span>
+            </button>
+            <button class="nav-item" data-tab="gov-fdl">
+              <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor"><path d="M3 2h10v12H3V2zm2 3h6v1.4H5V5zm0 3h6v1.4H5V8zm0 3h4v1.4H5V11z"/></svg>
+              <span class="nav-label">只增不改反馈档案</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-foot">
+        <span class="sidebar-foot-text">企业标准第3版</span>
+        <span id="configModeTag" class="badge ok">受控草稿模式</span>
+      </div>
+    </aside>
+
+    <!-- 右侧内容工作区 -->
+    <div class="workspace">
+      <div id="draftBar" class="draft-bar hidden">
+        <span class="draft-dot"></span>
+        <span id="draftBarText">有待发布变更</span>
+        <div class="actions-inline">
+          <button id="btnDraftBarDiff" class="btn secondary sm">查看差异</button>
+          <button id="btnDraftBarPublish" class="btn primary sm">发布（先自动备份）</button>
+          <button id="btnDraftBarDiscard" class="btn secondary sm">丢弃</button>
+        </div>
+      </div>
+
+      <main class="main-scroll">
+        <div id="toastArea" class="toast hidden"></div>
+
+        <!-- ========== 工厂控制面页面 ========== -->
+
+        <!-- 1. 试点防错工作台 -->
+        <section id="tab-workbench" class="tab-panel active">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">试点防错与质量包工作台</h1>
+              <div class="page-subtitle">工单锁定公差 → 现场自动防错校验 → 不合格品闭环处置 → 质量门签核放行与单件质量包</div>
+            </div>
+            <div class="actions-inline">
+              <button id="btnImportSampleWo" class="btn primary">导入样例工单</button>
+              <label class="btn secondary" style="cursor:pointer;">
+                上传表格工单
+                <input id="inputUploadXlsx" type="file" accept=".xlsx" hidden />
+              </label>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <h3>当前工单与锁定公差要求</h3>
+              </div>
+              <div id="activeWoBox" class="kv-box">尚未导入工单，请点击右上角「导入样例工单」。</div>
+              <h4 class="subhead">当前工位使用的物理设备（更换设备不改工位名）</h4>
+              <div id="assetMappingBox" class="chip-row"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3>工位防错采数演练（总装拧紧与氦检漏工位）</h3>
+              </div>
+              <p class="hint">全部模拟采数统一经过「匹配工单 → 去重 → 校对公差 → 留存台账」四步受控流转。</p>
+              <div class="btn-grid">
+                <button class="btn primary sim-btn" data-mode="normal_pass">上报合格扭矩 (32.15 牛·米)</button>
+                <button class="btn secondary sim-btn" data-mode="leak_fail">模拟氦检漏超标（自动开异常单）</button>
+                <button class="btn secondary sim-btn" data-mode="t09_unknown_point">模拟未登记测点（自动拦阻）</button>
+                <button class="btn secondary sim-btn" data-mode="t10_clock_skew">模拟设备时钟延迟 15 秒提醒</button>
+                <button class="btn secondary sim-btn" data-mode="swap_asset">切换物理拧紧枪 (7号 ⇄ 8号)</button>
+              </div>
+              <div id="simResultBox" class="kv-box" style="margin-top:10px;">等待执行工位采数演练...</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>过程参数实测记录与防错判定流水</h3>
+            </div>
+            <div class="table-wrap">
+              <table id="tblParams">
+                <thead>
+                  <tr>
+                    <th class="tech-only">记录编号</th>
+                    <th>检测项目 / 作业点</th>
+                    <th>采集设备</th>
+                    <th>实测数值</th>
+                    <th>公差判定</th>
+                    <th>时间核验</th>
+                    <th>发生时间</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3>异常处置闭环队列（不合格品单）</h3></div>
+              <div id="ncrListBox"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><h3>质量门放行与单件实装质量包导出</h3></div>
+              <div class="form-row">
+                <label>产品序列号 <input id="qgrSnInput" type="text" value="sn-thruster-0009" /></label>
+                <label>放行签核角色
+                  <select id="qgrPublisherSelect">
+                    <option value="qms_publisher">授权质量放行角色</option>
+                    <option value="mes_publisher">生产执行角色（验证越权拦截）</option>
+                  </select>
+                </label>
+                <label>签核人 <input id="qgrApproverInput" type="text" value="qa-lead-wang" /></label>
+              </div>
+              <div class="actions-inline" style="margin-bottom:10px;">
+                <button id="btnReleaseGate" class="btn primary">签发质量门放行并锁定实装清册</button>
+                <button id="btnExportPackage" class="btn secondary">生成并下载单件质量包</button>
+              </div>
+              <div id="qualityPkgPreview" class="kv-box">尚未导出单件质量包。</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. 连接 -->
+        <section id="tab-connections" class="tab-panel">
+          <div id="connectionsRoot"></div>
+        </section>
+
+        <!-- 2a. 设备型号模板与一键实例化 -->
+        <section id="tab-device-profiles" class="tab-panel">
+          <div id="deviceProfilesRoot"></div>
+        </section>
+
+        <!-- 3. 采集预处理规则 -->
+        <section id="tab-conditions" class="tab-panel">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">采集预处理规则</h1>
+              <div class="page-subtitle">仅开放小幅波动过滤、时间窗统计与断流超时提醒三类受控规则；禁止手写黑盒脚本，不替代工艺公差判定。</div>
+            </div>
+            <div class="actions-inline">
+              <input id="condSearchInput" type="search" placeholder="搜索规则名称…" style="width:190px;" />
+              <select id="condFilterType" style="width:160px;">
+                <option value="">全部受控类型</option>
+                <option value="condition.aggregate">时间窗统计</option>
+                <option value="condition.deadband">小幅波动过滤</option>
+                <option value="condition.alarm">断流超时提醒</option>
+              </select>
+              <button id="btnToggleNewCond" class="btn primary">＋ 新建规则</button>
+            </div>
+          </div>
+
+          <div id="newConditionDrawer" class="card hidden">
+            <div class="card-head">
+              <h3>暂存受控预处理规则到草稿</h3>
+              <button id="btnCloseNewCond" class="btn secondary sm">收起</button>
+            </div>
+            <form id="formStageCondition">
+              <div class="form-row">
+                <label>规则编号 <input name="conditionId" required placeholder="例如：cond-angle-window" /></label>
+                <label>规则名称 <input name="name" required placeholder="例如：转角 15 秒周期统计" /></label>
+                <label>规则类型
+                  <select name="conditionType" id="condTypeSelect">
+                    <option value="condition.aggregate">时间窗统计</option>
+                    <option value="condition.deadband">小幅波动过滤</option>
+                    <option value="condition.alarm">断流超时提醒</option>
+                  </select>
+                </label>
+                <label>绑定标准测点 <select name="pointId" id="condPointSelect"></select></label>
+              </div>
+              <div class="form-row">
+                <label>统计周期 / 超时阈值（毫秒） <input name="windowIntervalMs" type="number" value="15000" min="100" /></label>
+                <label>最小变化幅度（选「小幅波动过滤」时生效） <input name="deadbandValue" type="number" step="0.01" value="0.2" min="0" /></label>
+              </div>
+              <button type="submit" class="btn primary">校验规则并暂存草稿</button>
+            </form>
+          </div>
+
+          <div class="split-master-detail">
+            <div class="card">
+              <div class="card-head">
+                <h3>受控规则清单</h3>
+                <span id="condCountBadge" class="badge muted">0 条</span>
+              </div>
+              <div class="table-wrap">
+                <table id="tblConditions">
+                  <thead>
+                    <tr>
+                      <th>规则名称</th>
+                      <th>类型</th>
+                      <th>关联测点</th>
+                      <th>运行状态</th>
+                      <th>窗口缓存数</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <h3 id="condDetailTitle">请选择左侧一条规则</h3>
+                <span id="condDetailTypeBadge" class="badge info">-</span>
+              </div>
+              <div class="subtabs" id="condDetailSubtabs">
+                <button class="subtab-btn active" data-subtab="cond-overview">规则概览与试运行</button>
+                <button class="subtab-btn" data-subtab="cond-index">窗口样本缓存</button>
+              </div>
+
+              <div id="subtab-cond-overview" class="subtab-pane active">
+                <div id="condDetailMeta" class="kv-box" style="margin-bottom:10px;">在左侧表格选中一条规则即可查看配置并试运行。</div>
+                <div id="condTestControls" class="actions-inline" style="margin-bottom:10px;"></div>
+                <div id="conditionTestResultBox" class="kv-box">点击「立即试运行」查看最新计算结果与执行耗时。</div>
+              </div>
+
+              <div id="subtab-cond-index" class="subtab-pane">
+                <div class="actions-inline" style="margin-bottom:10px;">
+                  <button id="btnSelectedCondIndex" class="btn secondary">刷新窗口样本</button>
+                  <button id="btnSelectedCondReset" class="btn secondary">清空缓存</button>
+                </div>
+                <div id="conditionIndexBox" class="kv-box">点击「刷新窗口样本」查看当前统计周期内缓存的采样记录；断流超时提醒不缓存历史点。</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. 配置变更与回滚 -->
+        <section id="tab-changes" class="tab-panel">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">配置变更与回滚</h1>
+              <div class="page-subtitle">所有修改先存入草稿；核对变化清单后发布（系统自动留存备份），支持从历史快照一键回滚。</div>
+            </div>
+            <div class="actions-inline">
+              <button id="btnPublishDraft" class="btn primary">发布草稿（先自动备份）</button>
+              <button id="btnDiscardDraft" class="btn secondary">丢弃草稿</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3>待发布草稿差异（新增 / 修改 / 移除）</h3></div>
+              <div id="draftSummaryBox" class="kv-box">当前无未发布草稿。</div>
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <h3>自动备份快照与一键回滚</h3>
+                <button id="btnRefreshBackups" class="btn secondary sm">刷新列表</button>
+              </div>
+              <div id="backupListBox" class="backup-list">暂无历史快照。</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3>辅助配置工具：手动绑定 · 表格导入 · 引用保护检查</h3></div>
+            <div class="grid-2">
+              <div>
+                <h4 class="subhead">手动添加测点绑定（先自动备份后生效）</h4>
+                <form id="formAddBinding" class="stack-form">
+                  <label>绑定编号 <input name="id" required placeholder="例如：pb-test-temp-01" /></label>
+                  <div class="form-row">
+                    <label>标准测点 <select name="pointId" id="bindPointSelect"></select></label>
+                    <label>物理设备 <select name="assetId" id="bindAssetSelect"></select></label>
+                  </div>
+                  <div class="form-row">
+                    <label>所属工位 <select name="roleId" id="bindRoleSelect"></select></label>
+                    <label>通信协议
+                      <select name="protocol">
+                        <option value="OPC_UA">工业标准总线（OPC UA）</option>
+                        <option value="MQTT">物联网消息协议（MQTT）</option>
+                        <option value="MODBUS_TCP">工业以太网（Modbus TCP）</option>
+                        <option value="REST">Web 接口客户端</option>
+                      </select>
+                    </label>
+                  </div>
+                  <label>设备采集地址 <input name="protocolAddress" required placeholder="例如：ns=2;s=Station3.Aux.Port" /></label>
+                  <button type="submit" class="btn primary">校验并保存绑定</button>
+                </form>
+              </div>
+              <div>
+                <h4 class="subhead">批量导入绑定表 &amp; 下游引用删除检查</h4>
+                <textarea id="csvBindingsInput" rows="4" class="textarea">binding_id,binding_revision,point_id,asset_id,role_id,protocol,protocol_address,data_origin,authority_status
+pb-test-aux-01,rev-001,pt-torque-nm,asset-nutrunner-07,role-tightening-03,OPC_UA,ns=2;s=Station3.AuxTorque,synthetic_demo,candidate_not_approved</textarea>
+                <div class="actions-inline" style="margin:8px 0;">
+                  <button id="btnImportCsv" class="btn secondary">校验并批量导入表格</button>
+                </div>
+                <hr class="sep" />
+                <label class="field-label">尝试删除配置项（若仍被下游引用将自动拦截保护）</label>
+                <div class="actions-inline" style="margin-bottom:8px;">
+                  <select id="dagDeleteSelect" style="flex:1;"></select>
+                  <button id="btnDeleteNode" class="btn danger">尝试删除所选项</button>
+                </div>
+                <div id="dagImpactBox" class="kv-box">提示：仍被下游使用的设备、测点或工位不可直接删除，防止破坏采集链路。</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. 现场实时消息流与路由规则 -->
+        <section id="tab-uns" class="tab-panel">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">现场实时消息流与通道规则</h1>
+              <div class="page-subtitle">严格隔离工程变更、业务单据、设备采集与底层设备通道，按授权校验谁能向哪个通道发消息。</div>
+            </div>
+            <div class="actions-inline">
+              <select id="liveUnsNsFilter" style="width:160px;">
+                <option value="">全部通道类别</option>
+                <option value="telemetry">设备运行采集</option>
+                <option value="business">业务单据事件</option>
+                <option value="engineering">工程标准变更</option>
+              </select>
+              <button id="btnRefreshLiveUns" class="btn secondary">刷新实时消息</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3>最近收到的现场消息流水（最近 50 条）</h3></div>
+            <div id="liveUnsFeedBox" class="table-wrap"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3>消息通道授权清单</h3></div>
+            <div id="unsTopologyBox"></div>
+          </div>
+        </section>
+
+        <!-- 6. 服务状态与运维 -->
+        <section id="tab-ops" class="tab-panel">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">服务状态与管道运维</h1>
+              <div class="page-subtitle">监控消息总线、时序数据库与统一业务台账运行状态，支持断网缓存补传演练与异常拦截查看。</div>
+            </div>
+            <div class="actions-inline">
+              <button id="btnProbeConnections" class="btn secondary">刷新服务状态检查</button>
+              <button id="btnRelayOutbox" class="btn primary">补发待投递业务消息</button>
+            </div>
+          </div>
+
+          <div class="grid-4" id="opsKpiGrid"></div>
+
+          <div class="card">
+            <div class="card-head"><h3>核心运行服务状态探测</h3></div>
+            <div id="connectionsGrid" class="grid-3"></div>
+            <div id="relayResultBox" class="kv-box" style="margin-top:10px;">点击上方「刷新服务状态检查」或「补发待投递业务消息」查看结果。</div>
+            <div id="pipelineSvgBar" style="margin-top:10px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>断网缓存与恢复补传演练</h3>
+              <button id="btnTestSaf" class="btn secondary">模拟断网缓存 2 条并恢复补传</button>
+            </div>
+            <div id="safStatsBox" class="kv-box"></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><h3>防错采集流转记录</h3></div>
+              <div class="table-wrap">
+                <table id="tblActivity">
+                  <thead><tr><th>时间</th><th>处理环节</th><th>结果</th><th>说明</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>异常与违规拦截问题队列</h3></div>
+              <div class="table-wrap">
+                <table id="tblIssues">
+                  <thead><tr><th>守卫规则</th><th class="tech-only">错误码</th><th>问题说明</th><th>时间</th></tr></thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. 操作审计与确权 -->
+        <section id="tab-audit" class="tab-panel">
+          <div class="page-header">
+            <div>
+              <h1 class="page-title">操作审计与业务确权</h1>
+              <div class="page-subtitle">跟踪业务四方确认进度，并核查全部配置、异常处理与放行记录的防篡改存证链。</div>
+            </div>
+            <button id="btnVerifyAudit" class="btn primary">立即核验审计存证完整性</button>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h3>业务口径确权总览</h3>
+              <span id="phase0StatusBadge" class="badge warn">候选·未确权</span>
+            </div>
+            <div id="phase0ReviewBox"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><h3>关键操作留痕与防篡改审计记录</h3></div>
+            <div id="auditVerifyBox" class="kv-box" style="margin-bottom:10px;">点击右上角按钮核验审计存证链是否完整无篡改。</div>
+            <div class="table-wrap">
+              <table id="tblAudit">
+                <thead>
+                  <tr><th>序号</th><th>操作事项</th><th>涉及单据</th><th>操作人</th><th class="tech-only">防伪指纹</th><th>时间</th></tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========== 标准与门禁治理面页面 ========== -->
+
+        <!-- 8. 标准单据（列表 + HighByte Hero 详情多视图） -->
+        <section id="tab-gov-docs" class="tab-panel">
+          <div id="govDocsRoot"></div>
+        </section>
+
+        <!-- 9. 关系图谱（图谱 | 白名单表） -->
+        <section id="tab-gov-relations" class="tab-panel">
+          <div id="govRelationsRoot"></div>
+        </section>
+
+        <!-- 10. 代码对照表 -->
+        <section id="tab-gov-lookups" class="tab-panel">
+          <div id="govLookupsRoot"></div>
+        </section>
+
+        <!-- 11. 两层门禁与策略 -->
+        <section id="tab-gov-policies" class="tab-panel">
+          <div id="govPoliciesRoot"></div>
+        </section>
+
+        <!-- 12. 标准包与发版 -->
+        <section id="tab-gov-releases" class="tab-panel">
+          <div id="govReleasesRoot"></div>
+        </section>
+
+        <!-- 13. 本体投影与只读 MCP -->
+        <section id="tab-gov-projection" class="tab-panel">
+          <div id="govProjectionRoot"></div>
+        </section>
+
+        <!-- 14. 反馈档案（FDL） -->
+        <section id="tab-gov-fdl" class="tab-panel">
+          <div id="govFdlRoot"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- 顶栏「治理边界声明」精简弹窗 -->
+  <div id="govNoticeModal" class="modal-backdrop hidden">
+    <div class="modal-dialog">
+      <div class="card-head">
+        <h3>当前运行环境与治理边界说明</h3>
+        <button id="btnCloseGovModal" type="button" class="btn secondary sm">关闭</button>
+      </div>
+      <div id="govNoticeBody" class="kv-box"></div>
+      <div class="hint" style="margin-top:10px;">
+        提示：核心 4 域 16 张单据栏目由上游标准包版本受控管理，工厂现场控制面仅允许编排设备连接、端口映射、边缘预处理与第二层业务策略参数。
+      </div>
+    </div>
+  </div>
+
+  <!-- 治理面右侧滑出详情抽屉（对象四页签 / 规则与受控动作） -->
+  <div id="govDrawerBackdrop" class="drawer-backdrop hidden"></div>
+  <aside id="govSideDrawer" class="side-drawer hidden" aria-hidden="true"></aside>
+  <div id="govRuleTooltip" class="rule-tooltip hidden" role="tooltip"></div>
+
+  <script src="/static/i18n.js?v=20261218e"></script>
+  <script src="/static/app.js?v=20261218e"></script>
+  <script src="/static/connections.js?v=20261218e"></script>
+  <script src="/static/device_profiles.js?v=20261218e"></script>
+  <script src="/static/governance.js?v=20261218e"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:events/NonconformanceCreated.schema.json",
+  "title": "业务事件 - NonconformanceCreated",
+  "type": "object",
+  "required": ["eventType", "dataOrigin", "authorityStatus", "nonconformance", "occurredAt", "receivedAt"],
+  "properties": {
+    "eventType": { "const": "NonconformanceCreated" },
+    "dataOrigin": { "$ref": "common/metadata.schema.json#/$defs/DataOrigin" },
+    "authorityStatus": { "$ref": "common/metadata.schema.json#/$defs/AuthorityStatus" },
+    "nonconformance": { "$ref": "objects/Nonconformance.schema.json" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "receivedAt": { "type": "string", "format": "date-time" }
+  }
+}

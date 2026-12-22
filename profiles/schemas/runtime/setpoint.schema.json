@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:runtime/setpoint.schema.json",
+  "title": "运行帧 - setpoint（工艺设定值只读观测）",
+  "type": "object",
+  "required": ["dataClass", "schemaVersion", "pointId", "targetValue", "standardRef", "occurredAt", "receivedAt"],
+  "properties": {
+    "dataClass": { "const": "setpoint" },
+    "schemaVersion": { "type": "string" },
+    "pointId": { "type": "string", "minLength": 1 },
+    "targetValue": { "type": "number" },
+    "unit": { "type": "string" },
+    "standardRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "receivedAt": { "type": "string", "format": "date-time" }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:objects/OperationExecution.schema.json",
+  "title": "域 C - OperationExecution（工序/作业点执行实例）",
+  "allOf": [
+    { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
+    {
+      "type": "object",
+      "required": ["executionCode", "workOrderRef", "productSnRef", "operationDefRef", "roleRef", "executionState"],
+      "properties": {
+        "kind": { "const": "OperationExecution" },
+        "executionCode": { "type": "string", "minLength": 1 },
+        "workOrderRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "productSnRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "operationDefRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "roleRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "physicalAssetRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "workPointCode": { "type": "string", "minLength": 1 },
+        "executionState": { "type": "string", "enum": ["READY", "RUNNING", "HOLD", "COMPLETED", "ABORTED"] }
+      }
+    }
+  ]
+}

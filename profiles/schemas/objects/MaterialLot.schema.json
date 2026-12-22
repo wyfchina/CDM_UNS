@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:objects/MaterialLot.schema.json",
+  "title": "域 C - MaterialLot（物料批次/关键子件）",
+  "allOf": [
+    { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
+    {
+      "type": "object",
+      "required": ["lotNumber", "materialCode", "quantity", "unitOfMeasure", "lotStatus"],
+      "properties": {
+        "kind": { "const": "MaterialLot" },
+        "lotNumber": { "type": "string", "minLength": 1 },
+        "materialCode": { "type": "string", "minLength": 1 },
+        "supplierCode": { "type": "string" },
+        "quantity": { "type": "number", "minimum": 0 },
+        "unitOfMeasure": { "type": "string", "minLength": 1 },
+        "lotStatus": { "type": "string", "enum": ["AVAILABLE", "ALLOCATED", "CONSUMED", "QUARANTINED"] }
+      }
+    }
+  ]
+}

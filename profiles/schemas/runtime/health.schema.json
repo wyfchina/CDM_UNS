@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:runtime/health.schema.json",
+  "title": "运行帧 - health（网关/采集器在线状态与时钟偏差）",
+  "type": "object",
+  "required": ["dataClass", "schemaVersion", "gatewayId", "online", "clockOffsetMs", "bufferFillRatio", "occurredAt", "receivedAt"],
+  "properties": {
+    "dataClass": { "const": "health" },
+    "schemaVersion": { "type": "string" },
+    "gatewayId": { "type": "string", "minLength": 1 },
+    "online": { "type": "boolean" },
+    "clockOffsetMs": { "type": "integer" },
+    "bufferFillRatio": { "type": "number", "minimum": 0, "maximum": 1 },
+    "droppedPackets": { "type": "integer", "minimum": 0 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "receivedAt": { "type": "string", "format": "date-time" }
+  }
+}

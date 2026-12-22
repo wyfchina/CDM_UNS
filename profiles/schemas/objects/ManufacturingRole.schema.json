@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:objects/ManufacturingRole.schema.json",
+  "title": "域 A - ManufacturingRole（制造范围与角色）",
+  "allOf": [
+    { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
+    {
+      "type": "object",
+      "required": ["roleCode", "hierarchyScope"],
+      "properties": {
+        "kind": { "const": "ManufacturingRole" },
+        "roleCode": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "displayName": { "type": "string", "minLength": 1 },
+        "hierarchyScope": {
+          "type": "object",
+          "required": ["enterprise", "site", "area", "workCenter", "workUnit"],
+          "properties": {
+            "enterprise": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+            "site": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+            "area": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+            "workCenter": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+            "workUnit": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" }
+          }
+        },
+        "capabilityTags": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  ]
+}

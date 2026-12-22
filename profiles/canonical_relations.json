@@ -1,0 +1,168 @@
+{
+  "registryVersion": "0.3.0",
+  "description": "Phase 1 规范关系注册表（遵循一事一主关系、双端带修订、禁止宽泛关系与 ER-xxx 铁律）",
+  "forbiddenBroadRelations": [
+    "includesMember",
+    "hasMember",
+    "containsMember",
+    "linksEvidence",
+    "hasEvidence",
+    "relatedTo",
+    "associatedWith"
+  ],
+  "relationFamilies": {
+    "ROLE_BOUND_TO_ASSET": {
+      "description": "制造角色在有效期内绑定具体物理资产",
+      "writeStatus": "approved",
+      "cardinality": "many_to_many",
+      "approvedEndpointPairs": [
+        { "sourceKind": "ManufacturingRole", "targetKind": "PhysicalAsset" }
+      ]
+    },
+    "POINT_BOUND_BY_BINDING": {
+      "description": "标准数据点定义通过协议绑定关联到物理绑定实例",
+      "writeStatus": "approved",
+      "cardinality": "one_to_many",
+      "approvedEndpointPairs": [
+        { "sourceKind": "DataPointDefinition", "targetKind": "PointBinding" }
+      ]
+    },
+    "BINDING_ON_ASSET": {
+      "description": "协议点位绑定挂接在具体物理资产",
+      "writeStatus": "approved",
+      "cardinality": "many_to_one",
+      "approvedEndpointPairs": [
+        { "sourceKind": "PointBinding", "targetKind": "PhysicalAsset" }
+      ]
+    },
+    "BOP_CONTAINS_OPERATION": {
+      "description": "工艺路线包含有序工序定义",
+      "writeStatus": "approved",
+      "cardinality": "one_to_many",
+      "approvedEndpointPairs": [
+        { "sourceKind": "BOPRoute", "targetKind": "OperationDefinition" }
+      ]
+    },
+    "OPERATION_SPECIFIED_BY_STANDARD": {
+      "description": "工序定义引用受控工艺参数标准",
+      "writeStatus": "approved",
+      "cardinality": "many_to_many",
+      "approvedEndpointPairs": [
+        { "sourceKind": "OperationDefinition", "targetKind": "ProcessStandard" }
+      ]
+    },
+    "WORK_ORDER_ADOPTS_BOP": {
+      "description": "生产工单下达时冻结采用特定版本工艺路线",
+      "writeStatus": "approved",
+      "cardinality": "many_to_one",
+      "approvedEndpointPairs": [
+        { "sourceKind": "WorkOrder", "targetKind": "BOPRoute" }
+      ]
+    },
+    "WORK_ORDER_USES_STANDARD": {
+      "description": "生产工单固化引用特定版本工艺参数标准",
+      "writeStatus": "approved",
+      "cardinality": "many_to_many",
+      "approvedEndpointPairs": [
+        { "sourceKind": "WorkOrder", "targetKind": "ProcessStandard" }
+      ]
+    },
+    "EXECUTION_FOR_WORK_ORDER": {
+      "description": "工序执行实例归属于具体生产工单",
+      "writeStatus": "approved",
+      "cardinality": "many_to_one",
+      "approvedEndpointPairs": [
+        { "sourceKind": "OperationExecution", "targetKind": "WorkOrder" }
+      ]
+    },
+    "EXECUTION_OF_PRODUCT_SN": {
+      "description": "工序执行实例作用于具体产品序列号",
+      "writeStatus": "approved",
+      "cardinality": "many_to_one",
+      "approvedEndpointPairs": [
+        { "sourceKind": "OperationExecution", "targetKind": "ProductSN" }
+      ]
+    },
+    "EXECUTION_AT_ROLE": {
+      "description": "工序执行实例在特定制造角色工位发生",
+      "writeStatus": "approved",
+      "cardinality": "many_to_one",
+      "approvedEndpointPairs": [
+        { "sourceKind": "OperationExecution", "targetKind": "ManufacturingRole" }
+      ]
+    },
+    "PARAMETER_FOR_EXECUTION": {
+      "description": "过程参数实测记录归属于工序执行实例",
+      "writeStatus": "approved",
+      "cardinality": "many_to_one",
+      "approvedEndpointPairs": [
+        { "sourceKind": "ProcessParameterRecord", "targetKind": "OperationExecution" }
+      ]
+    },
+    "PARAMETER_CHECKED_BY_STANDARD": {
+      "description": "过程参数实测依据受控工艺标准判定 PASS/FAIL",
+      "writeStatus": "approved",
+      "cardinality": "many_to_one",
+      "approvedEndpointPairs": [
+        { "sourceKind": "ProcessParameterRecord", "targetKind": "ProcessStandard" }
+      ]
+    },
+    "INSPECTION_FOR_EXECUTION": {
+      "description": "检验记录针对特定工序执行实例出具",
+      "writeStatus": "approved",
+      "cardinality": "many_to_one",
+      "approvedEndpointPairs": [
+        { "sourceKind": "InspectionRecord", "targetKind": "OperationExecution" }
+      ]
+    },
+    "NCR_TRIGGERED_BY_PARAMETER": {
+      "description": "异常/不合格品记录由超差过程参数或不良检验触发",
+      "writeStatus": "approved",
+      "cardinality": "many_to_one",
+      "approvedEndpointPairs": [
+        { "sourceKind": "Nonconformance", "targetKind": "ProcessParameterRecord" },
+        { "sourceKind": "Nonconformance", "targetKind": "InspectionRecord" }
+      ]
+    },
+    "QUALITY_GATE_FOR_PRODUCT_SN": {
+      "description": "质量门放行签核针对具体产品序列号",
+      "writeStatus": "approved",
+      "cardinality": "many_to_one",
+      "approvedEndpointPairs": [
+        { "sourceKind": "QualityGateRelease", "targetKind": "ProductSN" }
+      ]
+    },
+    "AS_BUILT_CONSUMES_LOT": {
+      "description": "实装谱系绑定实际装入/消耗的物料批次",
+      "writeStatus": "approved",
+      "cardinality": "many_to_many",
+      "approvedEndpointPairs": [
+        { "sourceKind": "AsBuiltRelation", "targetKind": "MaterialLot" }
+      ]
+    },
+    "AS_BUILT_BACKED_BY_GATE": {
+      "description": "实装谱系关联放行该单件的质量门签核",
+      "writeStatus": "approved",
+      "cardinality": "many_to_many",
+      "approvedEndpointPairs": [
+        { "sourceKind": "AsBuiltRelation", "targetKind": "QualityGateRelease" }
+      ]
+    },
+    "AS_BUILT_FOR_PRODUCT_SN": {
+      "description": "实装谱系唯一归属于交付产品序列号",
+      "writeStatus": "approved",
+      "cardinality": "many_to_one",
+      "approvedEndpointPairs": [
+        { "sourceKind": "AsBuiltRelation", "targetKind": "ProductSN" }
+      ]
+    },
+    "EXECUTION_USES_PROGRAM_PACKAGE": {
+      "description": "二期预留候选关系（EC-030 程序包引用），待业务确权前禁止写入正式事实区",
+      "writeStatus": "pendingReview",
+      "cardinality": "many_to_one",
+      "approvedEndpointPairs": [
+        { "sourceKind": "OperationExecution", "targetKind": "OperationDefinition" }
+      ]
+    }
+  }
+}

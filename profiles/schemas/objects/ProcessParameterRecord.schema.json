@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:objects/ProcessParameterRecord.schema.json",
+  "title": "域 C - ProcessParameterRecord（过程参数实测记录）",
+  "allOf": [
+    { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
+    {
+      "type": "object",
+      "required": [
+        "workOrderRef",
+        "productSnRef",
+        "executionRef",
+        "standardRef",
+        "roleRef",
+        "pointId",
+        "workPointCode",
+        "measuredValue",
+        "engineeringUnit",
+        "resultCode",
+        "timeQualityStatus"
+      ],
+      "properties": {
+        "kind": { "const": "ProcessParameterRecord" },
+        "workOrderRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "productSnRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "executionRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "standardRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "roleRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "physicalAssetRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "pointId": { "type": "string", "minLength": 1 },
+        "workPointCode": { "type": "string", "minLength": 1 },
+        "materialLotRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "measuredValue": { "type": "number" },
+        "engineeringUnit": { "type": "string", "minLength": 1 },
+        "resultCode": { "type": "string", "enum": ["PASS", "FAIL"] },
+        "timeQualityStatus": { "type": "string", "enum": ["OK", "CLOCK_SKEW_EXCEEDED"] },
+        "clockSkewMs": { "type": "integer", "minimum": 0 },
+        "iotdbPointer": {
+          "type": "object",
+          "required": ["devicePath", "measurement", "timestampMs"],
+          "properties": {
+            "devicePath": { "type": "string", "minLength": 1 },
+            "measurement": { "type": "string", "minLength": 1 },
+            "timestampMs": { "type": "integer", "minimum": 0 }
+          }
+        }
+      }
+    }
+  ]
+}

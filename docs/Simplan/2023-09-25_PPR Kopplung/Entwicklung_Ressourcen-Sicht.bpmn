@@ -1,0 +1,19 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<bpmn2:definitions xmlns:bpmn2="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="sample-diagram" targetNamespace="http://bpmn.io/schema/bpmn" xsi:schemaLocation="http://www.omg.org/spec/BPMN/20100524/MODEL BPMN20.xsd">
+  <bpmn2:collaboration id="Collaboration_0i5yu8p">
+    <bpmn2:participant id="Participant_1cnvnx9" name="Systems Engineer | Basic Engineer  [mit Kompetenzabgrenzungen]" processRef="Process_1" />
+  </bpmn2:collaboration>
+  <bpmn2:process id="Process_1" isExecutable="false">
+    <bpmn2:task id="Task_0mdqiti" name="Definition von Ressourcentypen für die Prozesse" />
+  </bpmn2:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_0i5yu8p">
+      <bpmndi:BPMNShape id="Participant_1cnvnx9_di" bpmnElement="Participant_1cnvnx9" isHorizontal="true">
+        <dc:Bounds x="0" y="0" width="900" height="300" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_0mdqiti_di" bpmnElement="Task_0mdqiti">
+        <dc:Bounds x="250" y="100" width="100" height="80" />
+      </bpmndi:BPMNShape>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn2:definitions>

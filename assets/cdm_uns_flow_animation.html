@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CDM &amp; UNS 数据流与防错内核动态演示</title>
+  <style>
+    :root {
+      --bg: #f4f6fa;
+      --surface: #ffffff;
+      --card: #ffffff;
+      --card-sub: #f8fafc;
+      --border: #d5dce6;
+      --card-border: #cbd5e1;
+      --foreground: #0f172a;
+      --muted-foreground: #475569;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --secondary: #e2e8f0;
+      --secondary-foreground: #1e293b;
+      --success: #15803d;
+      --warning: #d97706;
+      --error: #dc2626;
+      --chart-1: #0284c7;
+      --chart-2: #0d9488;
+      --chart-3: #d97706;
+      --chart-5: #7c3aed;
+      --shadow: 0 8px 28px rgba(15, 23, 42, 0.08);
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --card: #182234;
+      --card-sub: #0f172a;
+      --border: #334155;
+      --card-border: #2c3a4f;
+      --foreground: #f1f5f9;
+      --muted-foreground: #94a3b8;
+      --primary: #3b82f6;
+      --primary-foreground: #ffffff;
+      --secondary: #334155;
+      --secondary-foreground: #f1f5f9;
+      --success: #22c55e;
+      --warning: #f59e0b;
+      --error: #ef4444;
+      --chart-1: #38bdf8;
+      --chart-2: #2dd4bf;
+      --chart-3: #fbbf24;
+      --chart-5: #a78bfa;
+      --shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px 16px;
+      background: var(--bg);
+      color: var(--foreground);
+      font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", system-ui, -apple-system, sans-serif;
+      line-height: 1.5;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      padding: 18px 22px;
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--foreground);
+    }
+
+    .subtitle {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--muted-foreground);
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--card-border);
+      margin-bottom: 14px;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--foreground);
+      cursor: pointer;
+      transition: opacity 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:hover {
+      opacity: 0.88;
+    }
+
+    .speed-select {
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--foreground);
+      cursor: pointer;
+    }
+
+    .stage-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    .stage-svg {
+      display: block;
+      width: 100%;
+      min-width: 780px;
+      height: auto;
+    }
+
+    .stage-svg text {
+      user-select: none;
+    }
+
+    .node-box rect {
+      transition: stroke 0.25s ease, stroke-width 0.25s ease;
+    }
+
+    .footer-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--card-border);
+      font-size: 14px;
+    }
+
+    .narration-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .pill {
+      flex-shrink: 0;
+      padding: 3px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      background: var(--primary);
+      color: var(--primary-foreground);
+    }
+
+    .narration-text {
+      color: var(--foreground);
+      font-weight: 500;
+    }
+
+    .progress-readout {
+      flex-shrink: 0;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 13px;
+      color: var(--muted-foreground);
+      font-variant-numeric: tabular-nums;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1 class="title">CDM &amp; UNS 架构原理动态演示（本地离线版）</h1>
+        <p class="subtitle">左端多源接入经「可变配置」转成统一语义，过中间「固定规则内核」安检、判公差并记入权威账本，再由 EMQX 邮局分发下游</p>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="btn-group">
+        <button type="button" data-scene="normal" class="scene-btn">1. 正常放行</button>
+        <button type="button" data-scene="oot" class="scene-btn">2. 超差建单</button>
+        <button type="button" data-scene="swap" class="scene-btn">3. 换备枪不断链</button>
+        <button type="button" data-scene="guard" class="scene-btn">4. 越权拦截</button>
+      </div>
+      <div class="btn-group">
+        <label style="display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted-foreground);">
+          速度
+          <select id="speedSelect" class="speed-select">
+            <option value="0.7">0.7×</option>
+            <option value="1" selected>1.0×</option>
+            <option value="1.5">1.5×</option>
+          </select>
+        </label>
+        <button id="togglePlayBtn" type="button">暂停</button>
+        <button id="replayBtn" type="button">重播</button>
+        <button id="themeBtn" type="button">切换深色</button>
+      </div>
+    </div>
+
+    <div class="stage-wrap">
+      <svg id="stageSvg" class="stage-svg" viewBox="0 0 940 326" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arrowMuted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--muted-foreground)" />
+          </marker>
+          <marker id="arrowRule" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 1 1 L 9 5 L 1 9 z" fill="var(--chart-5)" />
+          </marker>
+        </defs>
+
+        <!-- 连线骨架 -->
+        <g stroke="var(--muted-foreground)" stroke-width="1.8" stroke-opacity="0.55">
+          <path d="M 190 54 L 250 54 L 274 96" marker-end="url(#arrowMuted)" />
+          <path d="M 190 134 L 274 134" marker-end="url(#arrowMuted)" />
+          <path d="M 190 214 L 250 214 L 274 172" marker-end="url(#arrowMuted)" />
+          <path d="M 466 90 L 530 76" marker-end="url(#arrowMuted)" />
+          <path d="M 466 124 L 530 114" marker-end="url(#arrowMuted)" />
+          <path d="M 466 188 L 502 222 L 530 222" marker-end="url(#arrowMuted)" />
+          <path d="M 702 70 L 758 54" marker-end="url(#arrowMuted)" />
+          <path d="M 702 110 L 736 110 L 758 134" marker-end="url(#arrowMuted)" />
+          <path d="M 702 126 L 738 166 L 758 214" marker-end="url(#arrowMuted)" />
+        </g>
+
+        <!-- 第 1 列：多源输入 -->
+        <g id="node-nutrunner" class="node-box">
+          <rect x="16" y="22" width="174" height="64" rx="9" fill="var(--card)" stroke="var(--card-border)" stroke-width="1.6" />
+          <text x="30" y="44" font-size="13" font-weight="700" fill="var(--foreground)">电动拧紧枪</text>
+          <text id="nutrunnerSub" x="30" y="64" font-size="12" fill="var(--muted-foreground)">7号主枪 · 8号备枪</text>
+          <rect id="nutrunnerBadgeBg" x="132" y="28" width="50" height="22" rx="5" fill="var(--secondary)" />
+          <text id="nutrunnerBadgeTxt" x="157" y="43" font-size="12" text-anchor="middle" font-weight="700" fill="var(--secondary-foreground)">7号主</text>
+        </g>
+
+        <g id="node-helium" class="node-box">
+          <rect x="16" y="102" width="174" height="64" rx="9" fill="var(--card)" stroke="var(--card-border)" stroke-width="1.6" />
+          <text x="30" y="124" font-size="13" font-weight="700" fill="var(--foreground)">氦质谱检漏仪</text>
+          <text x="30" y="144" font-size="12" fill="var(--muted-foreground)">2号设备 · 漏率采集</text>
+        </g>
+
+        <g id="node-workorder" class="node-box">
+          <rect x="16" y="182" width="174" height="64" rx="9" fill="var(--card)" stroke="var(--card-border)" stroke-width="1.6" />
+          <text x="30" y="204" font-size="13" font-weight="700" fill="var(--foreground)">冻结工单与公差</text>
+          <text x="30" y="224" font-size="12" fill="var(--muted-foreground)">扭矩 30.5–33.5 N·m</text>
+        </g>
+
+        <!-- 第 2 列：可变现场配置 + 固定规则内核 -->
+        <g id="node-siteconfig" class="node-box">
+          <rect x="278" y="22" width="188" height="44" rx="9" fill="var(--card-sub)" stroke="var(--card-border)" stroke-width="1.6" stroke-dasharray="5 3" />
+          <text x="372" y="40" font-size="12" font-weight="700" text-anchor="middle" fill="var(--foreground)">可变现场配置 (映射)</text>
+          <text id="siteConfigSub" x="372" y="57" font-size="12" text-anchor="middle" fill="var(--muted-foreground)">role-tightening-03 ← 7号</text>
+        </g>
+
+        <g id="node-core" class="node-box">
+          <rect x="278" y="74" width="188" height="174" rx="10" fill="var(--card)" stroke="var(--chart-5)" stroke-width="2.2" />
+          <text x="372" y="96" font-size="14" font-weight="700" text-anchor="middle" fill="var(--foreground)">固定规则内核</text>
+          <text x="372" y="114" font-size="12" text-anchor="middle" fill="var(--muted-foreground)">CDM 契约 + 4段管道</text>
+
+          <g id="lamp-1">
+            <rect x="292" y="126" width="160" height="31" rx="6" fill="var(--card-sub)" stroke="var(--border)" stroke-width="1" />
+            <circle id="lamp1-dot" cx="308" cy="141.5" r="5.5" fill="var(--muted-foreground)" />
+            <text x="322" y="146" font-size="12" font-weight="600" fill="var(--foreground)">① 安检 (格式/来源/时间)</text>
+          </g>
+          <g id="lamp-2">
+            <rect x="292" y="163" width="160" height="31" rx="6" fill="var(--card-sub)" stroke="var(--border)" stroke-width="1" />
+            <circle id="lamp2-dot" cx="308" cy="178.5" r="5.5" fill="var(--muted-foreground)" />
+            <text x="322" y="183" font-size="12" font-weight="600" fill="var(--foreground)">② 判公差 (防错/NCR)</text>
+          </g>
+          <g id="lamp-3">
+            <rect x="292" y="200" width="160" height="31" rx="6" fill="var(--card-sub)" stroke="var(--border)" stroke-width="1" />
+            <circle id="lamp3-dot" cx="308" cy="215.5" r="5.5" fill="var(--muted-foreground)" />
+            <text x="322" y="220" font-size="12" font-weight="600" fill="var(--foreground)">③ 写账本 + 写发件箱</text>
+          </g>
+        </g>
+
+        <!-- 紫色「规则」箭头明确指向固定规则内核 -->
+        <g id="rule-callout">
+          <path d="M 488 292 Q 422 292 388 256" stroke="var(--chart-5)" stroke-width="2.6" fill="none" marker-end="url(#arrowRule)" />
+          <text x="498" y="292" font-size="13" font-weight="700" fill="var(--chart-5)">规则（跨厂不变）</text>
+          <text x="498" y="310" font-size="12" fill="var(--muted-foreground)">真正把关在这里，不在 EMQX 邮局里</text>
+        </g>
+
+        <!-- 第 3 列：EMQX 邮局 + 统一账本与时序库 -->
+        <g id="node-emqx" class="node-box">
+          <rect x="534" y="26" width="168" height="124" rx="10" fill="var(--card)" stroke="var(--card-border)" stroke-width="1.6" />
+          <text x="618" y="48" font-size="13" font-weight="700" text-anchor="middle" fill="var(--foreground)">EMQX / UNS 邮局</text>
+          <text x="618" y="65" font-size="12" text-anchor="middle" fill="var(--muted-foreground)">只路由分发 · 权限隔离</text>
+
+          <g>
+            <rect x="548" y="75" width="140" height="29" rx="6" fill="var(--card-sub)" stroke="var(--border)" stroke-width="1" />
+            <path d="M 556 83 L 574 83 L 574 96 L 556 96 Z M 556 83 L 565 90 L 574 83" stroke="var(--chart-1)" stroke-width="1.5" fill="none" />
+            <text x="582" y="94" font-size="12" font-weight="600" fill="var(--foreground)">运行帧 metric/state</text>
+          </g>
+          <g>
+            <rect x="548" y="110" width="140" height="29" rx="6" fill="var(--card-sub)" stroke="var(--border)" stroke-width="1" />
+            <path d="M 556 118 L 574 118 L 574 131 L 556 131 Z M 556 118 L 565 125 L 574 118" stroke="var(--chart-2)" stroke-width="1.5" fill="none" />
+            <text id="env2-txt" x="582" y="129" font-size="12" font-weight="600" fill="var(--foreground)">业务事件 Outbox</text>
+          </g>
+        </g>
+
+        <g id="node-ledger" class="node-box">
+          <rect x="534" y="174" width="168" height="74" rx="10" fill="var(--card)" stroke="var(--card-border)" stroke-width="1.6" />
+          <text x="618" y="198" font-size="13" font-weight="700" text-anchor="middle" fill="var(--foreground)">统一账本 &amp; 时序库</text>
+          <text id="ledgerSub1" x="618" y="218" font-size="12" text-anchor="middle" fill="var(--muted-foreground)">实绩 · NCR · 审计链</text>
+          <text x="618" y="236" font-size="12" text-anchor="middle" fill="var(--muted-foreground)">+ IoTDB 历史曲线</text>
+        </g>
+
+        <!-- 第 4 列：下游消费 -->
+        <g id="node-board" class="node-box">
+          <rect x="762" y="22" width="162" height="64" rx="9" fill="var(--card)" stroke="var(--card-border)" stroke-width="1.6" />
+          <text x="843" y="46" font-size="13" font-weight="700" text-anchor="middle" fill="var(--foreground)">现场防错看板</text>
+          <text id="boardSub" x="843" y="66" font-size="12" text-anchor="middle" fill="var(--muted-foreground)">实时状态 / 超差告警</text>
+        </g>
+
+        <g id="node-qms" class="node-box">
+          <rect x="762" y="102" width="162" height="64" rx="9" fill="var(--card)" stroke="var(--card-border)" stroke-width="1.6" />
+          <text x="843" y="126" font-size="13" font-weight="700" text-anchor="middle" fill="var(--foreground)">单件质量包 / QMS</text>
+          <text id="qmsSub" x="843" y="146" font-size="12" text-anchor="middle" fill="var(--muted-foreground)">放行门禁与实装追溯</text>
+        </g>
+
+        <g id="node-ai" class="node-box">
+          <rect x="762" y="182" width="162" height="64" rx="9" fill="var(--card)" stroke="var(--card-border)" stroke-width="1.6" />
+          <text x="843" y="206" font-size="13" font-weight="700" text-anchor="middle" fill="var(--foreground)">AI 与追溯分析</text>
+          <text x="843" y="226" font-size="12" text-anchor="middle" fill="var(--muted-foreground)">统一目录即插即用</text>
+        </g>
+
+        <g id="packetLayer"></g>
+      </svg>
+    </div>
+
+    <div class="footer-bar">
+      <div class="narration-wrap">
+        <span id="statusPill" class="pill">正常放行</span>
+        <span id="narrationText" class="narration-text">准备启动数据流演示...</span>
+      </div>
+      <span id="stepCounter" class="progress-readout">0%</span>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const SVG_NS = "http://www.w3.org/2000/svg";
+      const packetLayer = document.getElementById("packetLayer");
+      const narrationText = document.getElementById("narrationText");
+      const statusPill = document.getElementById("statusPill");
+      const stepCounter = document.getElementById("stepCounter");
+      const togglePlayBtn = document.getElementById("togglePlayBtn");
+      const replayBtn = document.getElementById("replayBtn");
+      const themeBtn = document.getElementById("themeBtn");
+      const speedSelect = document.getElementById("speedSelect");
+
+      const nutrunnerSub = document.getElementById("nutrunnerSub");
+      const nutrunnerBadgeBg = document.getElementById("nutrunnerBadgeBg");
+      const nutrunnerBadgeTxt = document.getElementById("nutrunnerBadgeTxt");
+      const siteConfigSub = document.getElementById("siteConfigSub");
+      const env2Txt = document.getElementById("env2-txt");
+      const ledgerSub1 = document.getElementById("ledgerSub1");
+      const boardSub = document.getElementById("boardSub");
+      const qmsSub = document.getElementById("qmsSub");
+
+      const SCENES = {
+        normal: {
+          pill: "正常放行",
+          pillBg: "var(--success)",
+          duration: 6200,
+          nutrunnerSub: "7号主枪 · 8号备枪",
+          nutrunnerBadge: "7号主",
+          nutrunnerColor: "var(--success)",
+          siteConfig: "role-tightening-03 ← 7号",
+          env2: "已建实绩事件",
+          ledger1: "已记实绩 · 审计链有效",
+          board: "状态：接收中 · PASS",
+          qms: "实绩已归档可放行",
+          packets: [
+            {
+              label: "32.1 N·m",
+              color: "var(--chart-1)",
+              tStart: 0.0,
+              tEnd: 0.34,
+              pts: [[190, 54], [250, 54], [278, 112], [372, 141]],
+            },
+            {
+              label: "30.5–33.5",
+              color: "var(--chart-3)",
+              tStart: 0.02,
+              tEnd: 0.34,
+              pts: [[190, 214], [250, 214], [278, 178], [372, 178]],
+            },
+            {
+              label: "✉ PASS",
+              color: "var(--success)",
+              tStart: 0.56,
+              tEnd: 0.96,
+              pts: [[466, 108], [534, 90], [618, 90], [702, 70], [762, 54]],
+            },
+            {
+              label: "✉ 质量包",
+              color: "var(--success)",
+              tStart: 0.58,
+              tEnd: 0.96,
+              pts: [[466, 124], [534, 124], [618, 124], [702, 110], [762, 134]],
+            },
+            {
+              label: "入账+审计",
+              color: "var(--chart-2)",
+              tStart: 0.56,
+              tEnd: 0.92,
+              pts: [[466, 200], [502, 222], [534, 222], [618, 212]],
+            },
+          ],
+          steps: [
+            { at: 0.0, lamps: [0, 0, 0], nodes: ["node-nutrunner", "node-workorder"], text: "7号拧紧枪上报实测 32.1 N·m，同步带入冻结工单公差（30.5–33.5）" },
+            { at: 0.32, lamps: [1, 0, 0], nodes: ["node-core"], text: "① 固定规则内核先过安检：格式、来源标记与时间偏差全部合规" },
+            { at: 0.44, lamps: [2, 2, 0], nodes: ["node-core"], text: "② 按固定规则比对工单公差：32.1 在范围内，判定 PASS 放行" },
+            { at: 0.56, lamps: [2, 2, 2], nodes: ["node-emqx", "node-ledger"], text: "③ 实绩与审计链写入统一账本；EMQX 邮局只负责装信封往外发" },
+            { at: 0.84, lamps: [2, 2, 2], nodes: ["node-board", "node-qms", "node-ai"], text: "防错看板切为「接收中 / PASS」，单件质量包与 AI 同步拿到统一数据" },
+          ],
+        },
+        oot: {
+          pill: "超差建单",
+          pillBg: "var(--error)",
+          duration: 6400,
+          nutrunnerSub: "7号主枪 · 8号备枪",
+          nutrunnerBadge: "7号主",
+          nutrunnerColor: "var(--warning)",
+          siteConfig: "role-tightening-03 ← 7号",
+          env2: "NCR 不合格事件",
+          ledger1: "已建 NCR + 审计链",
+          board: "超差告警！35.8 > 33.5",
+          qms: "质量门已拦截锁定",
+          packets: [
+            {
+              label: "35.8 N·m!",
+              color: "var(--error)",
+              tStart: 0.0,
+              tEnd: 0.34,
+              pts: [[190, 54], [250, 54], [278, 112], [372, 141]],
+            },
+            {
+              label: "✉ NCR告警",
+              color: "var(--error)",
+              tStart: 0.58,
+              tEnd: 0.96,
+              pts: [[466, 124], [534, 124], [618, 124], [702, 70], [762, 54]],
+            },
+            {
+              label: "✉ 锁门禁",
+              color: "var(--error)",
+              tStart: 0.60,
+              tEnd: 0.96,
+              pts: [[466, 124], [534, 124], [618, 124], [702, 110], [762, 134]],
+            },
+            {
+              label: "建NCR单",
+              color: "var(--error)",
+              tStart: 0.58,
+              tEnd: 0.92,
+              pts: [[466, 200], [502, 222], [534, 222], [618, 212]],
+            },
+          ],
+          steps: [
+            { at: 0.0, lamps: [0, 0, 0], nodes: ["node-nutrunner", "node-workorder"], text: "7号拧紧枪实测 35.8 N·m（高于工单上限 33.5），进入标准内核" },
+            { at: 0.32, lamps: [2, 0, 0], nodes: ["node-core"], text: "① 安检通过：数值格式和来源合法，问题不在传输，而在工艺超差" },
+            { at: 0.44, lamps: [2, 3, 0], nodes: ["node-core"], text: "② 固定规则判公差亮红 FAIL：当场拦截并触发自动建不合格单（NCR）" },
+            { at: 0.58, lamps: [2, 3, 2], nodes: ["node-ledger", "node-emqx"], text: "③ 账本同事务落盘 NCR 与审计链；EMQX 把红信封推送给下游" },
+            { at: 0.84, lamps: [2, 3, 2], nodes: ["node-board", "node-qms"], text: "现场看板立即红灯告警，QMS 质量门锁住该件，没闭环不准放行" },
+          ],
+        },
+        swap: {
+          pill: "换备枪不断链",
+          pillBg: "var(--primary)",
+          duration: 6400,
+          nutrunnerSub: "7号停用 → 8号接管",
+          nutrunnerBadge: "8号备",
+          nutrunnerColor: "var(--primary)",
+          siteConfig: "切换：role-tightening-03 ← 8号",
+          env2: "同一 UNS 路径发出",
+          ledger1: "新实绩归属 08 号枪",
+          board: "看板/路径零改动",
+          qms: "自动记录换枪追溯",
+          packets: [
+            {
+              label: "08号 32.1",
+              color: "var(--primary)",
+              tStart: 0.0,
+              tEnd: 0.36,
+              pts: [[190, 54], [250, 54], [278, 44], [372, 44], [372, 141]],
+            },
+            {
+              label: "✉ 原路径PASS",
+              color: "var(--success)",
+              tStart: 0.58,
+              tEnd: 0.96,
+              pts: [[466, 108], [534, 90], [618, 90], [702, 70], [762, 54]],
+            },
+            {
+              label: "归属08号枪",
+              color: "var(--primary)",
+              tStart: 0.58,
+              tEnd: 0.92,
+              pts: [[466, 200], [502, 222], [534, 222], [618, 212]],
+            },
+          ],
+          steps: [
+            { at: 0.0, lamps: [0, 0, 0], nodes: ["node-nutrunner", "node-siteconfig"], text: "7号枪故障退出、8号备枪上线：只调整上方「可变现场配置」挂接关系" },
+            { at: 0.34, lamps: [2, 0, 0], nodes: ["node-core", "node-siteconfig"], text: "固定规则内核一行代码不改！配置把 8号枪 映射到同一逻辑工位" },
+            { at: 0.48, lamps: [2, 2, 0], nodes: ["node-core"], text: "② 依然走同一套安检与公差门禁：32.1 N·m 判定 PASS" },
+            { at: 0.62, lamps: [2, 2, 2], nodes: ["node-ledger", "node-emqx"], text: "③ 账本精确追溯到「08号枪」；EMQX 仍发往同一 UNS 工位路径" },
+            { at: 0.86, lamps: [2, 2, 2], nodes: ["node-board", "node-qms", "node-ai"], text: "右边看板、质量包、AI 全部零改动、不断链，换设备不影响上层系统" },
+          ],
+        },
+        guard: {
+          pill: "越权拦截",
+          pillBg: "var(--error)",
+          duration: 5800,
+          nutrunnerSub: "仿真来源冒充生产已批准",
+          nutrunnerBadge: "越权!",
+          nutrunnerColor: "var(--error)",
+          siteConfig: "治理红线：严禁仿真冒充生产",
+          env2: "未发送（零污染）",
+          ledger1: "零脏数据写入",
+          board: "保持原状态不受污染",
+          qms: "拒绝未确权数据",
+          packets: [
+            {
+              label: "仿真冒充批准!",
+              color: "var(--error)",
+              tStart: 0.0,
+              tEnd: 0.34,
+              pts: [[190, 54], [250, 54], [278, 128]],
+            },
+            {
+              label: "✕ 已拒收",
+              color: "var(--error)",
+              tStart: 0.36,
+              tEnd: 0.68,
+              pts: [[278, 128], [226, 102], [202, 128]],
+            },
+          ],
+          steps: [
+            { at: 0.0, lamps: [0, 0, 0], nodes: ["node-nutrunner"], text: "异常数据来袭：标着「simulation 仿真」的数据试图冒充「生产已批准」" },
+            { at: 0.34, lamps: [3, 0, 0], nodes: ["node-core"], text: "① 撞上固定规则内核安检红线！当场拒收拦截，并记入问题队列" },
+            { at: 0.62, lamps: [3, 0, 0], nodes: ["node-core"], text: "门禁硬阻断：不合格/越权数据根本进不了 EMQX 邮局，也写不进账本" },
+            { at: 0.84, lamps: [3, 0, 0], nodes: ["node-emqx", "node-ledger"], text: "邮局和统一账本保持零污染——这就叫「把关靠规则内核，不靠事后擦屁股」" },
+          ],
+        },
+      };
+
+      let currentKey = "normal";
+      let playing = true;
+      let speed = 1.0;
+      let elapsed = 0;
+      let lastTs = null;
+
+      function setLamp(idx, state) {
+        const dot = document.getElementById("lamp" + idx + "-dot");
+        const colors = [
+          "var(--muted-foreground)",
+          "var(--warning)",
+          "var(--success)",
+          "var(--error)",
+        ];
+        dot.setAttribute("fill", colors[state] || colors[0]);
+      }
+
+      function highlightNodes(activeIds, sceneKey) {
+        const all = [
+          "node-nutrunner",
+          "node-helium",
+          "node-workorder",
+          "node-siteconfig",
+          "node-core",
+          "node-emqx",
+          "node-ledger",
+          "node-board",
+          "node-qms",
+          "node-ai",
+        ];
+        const activeColor =
+          sceneKey === "oot" || sceneKey === "guard" ? "var(--error)" : "var(--primary)";
+        all.forEach((id) => {
+          const g = document.getElementById(id);
+          const rect = g.querySelector("rect");
+          if (id === "node-core") {
+            rect.setAttribute(
+              "stroke",
+              activeIds.includes(id) && (sceneKey === "oot" || sceneKey === "guard")
+                ? "var(--error)"
+                : "var(--chart-5)"
+            );
+            rect.setAttribute("stroke-width", activeIds.includes(id) ? "2.8" : "2.2");
+          } else if (activeIds.includes(id)) {
+            rect.setAttribute("stroke", activeColor);
+            rect.setAttribute("stroke-width", "2.4");
+          } else {
+            rect.setAttribute("stroke", "var(--card-border)");
+            rect.setAttribute("stroke-width", "1.6");
+          }
+        });
+      }
+
+      function interpolatePath(pts, u) {
+        if (pts.length === 1) return pts[0];
+        let total = 0;
+        const segs = [];
+        for (let i = 0; i < pts.length - 1; i++) {
+          const dx = pts[i + 1][0] - pts[i][0];
+          const dy = pts[i + 1][1] - pts[i][1];
+          const len = Math.hypot(dx, dy);
+          segs.push({ a: pts[i], b: pts[i + 1], len: len });
+          total += len;
+        }
+        let target = Math.max(0, Math.min(1, u)) * total;
+        for (const s of segs) {
+          if (target <= s.len || s === segs[segs.length - 1]) {
+            const ratio = s.len === 0 ? 0 : target / s.len;
+            return [s.a[0] + (s.b[0] - s.a[0]) * ratio, s.a[1] + (s.b[1] - s.a[1]) * ratio];
+          }
+          target -= s.len;
+        }
+        return pts[pts.length - 1];
+      }
+
+      function renderFrame(progress) {
+        const scene = SCENES[currentKey];
+        let activeStep = scene.steps[0];
+        for (const st of scene.steps) {
+          if (progress >= st.at) activeStep = st;
+        }
+        narrationText.textContent = activeStep.text;
+        stepCounter.textContent = Math.round(progress * 100) + "%";
+        setLamp(1, activeStep.lamps[0]);
+        setLamp(2, activeStep.lamps[1]);
+        setLamp(3, activeStep.lamps[2]);
+        highlightNodes(activeStep.nodes, currentKey);
+
+        packetLayer.innerHTML = "";
+        for (const p of scene.packets) {
+          if (progress < p.tStart || progress > p.tEnd) continue;
+          const u = (progress - p.tStart) / (p.tEnd - p.tStart);
+          const pos = interpolatePath(p.pts, u);
+          const x = pos[0];
+          const y = pos[1];
+          const g = document.createElementNS(SVG_NS, "g");
+          const width = Math.max(70, p.label.length * 8 + 20);
+          const rect = document.createElementNS(SVG_NS, "rect");
+          rect.setAttribute("x", String(x - width / 2));
+          rect.setAttribute("y", String(y - 12));
+          rect.setAttribute("width", String(width));
+          rect.setAttribute("height", "24");
+          rect.setAttribute("rx", "12");
+          rect.setAttribute("fill", p.color);
+          rect.setAttribute("stroke", "var(--surface)");
+          rect.setAttribute("stroke-width", "1.6");
+
+          const txt = document.createElementNS(SVG_NS, "text");
+          txt.setAttribute("x", String(x));
+          txt.setAttribute("y", String(y + 4));
+          txt.setAttribute("font-size", "12");
+          txt.setAttribute("font-weight", "700");
+          txt.setAttribute("text-anchor", "middle");
+          txt.setAttribute("fill", "var(--primary-foreground)");
+          txt.textContent = p.label;
+
+          g.appendChild(rect);
+          g.appendChild(txt);
+          packetLayer.appendChild(g);
+        }
+      }
+
+      function applySceneMeta(key) {
+        currentKey = key;
+        elapsed = 0;
+        const s = SCENES[key];
+        statusPill.textContent = s.pill;
+        statusPill.style.backgroundColor = s.pillBg;
+        nutrunnerSub.textContent = s.nutrunnerSub;
+        nutrunnerBadgeTxt.textContent = s.nutrunnerBadge;
+        nutrunnerBadgeBg.setAttribute("fill", s.nutrunnerColor);
+        nutrunnerBadgeTxt.setAttribute("fill", "var(--primary-foreground)");
+        siteConfigSub.textContent = s.siteConfig;
+        env2Txt.textContent = s.env2;
+        ledgerSub1.textContent = s.ledger1;
+        boardSub.textContent = s.board;
+        qmsSub.textContent = s.qms;
+
+        document.querySelectorAll(".scene-btn").forEach((btn) => {
+          const isCur = btn.dataset.scene === key;
+          btn.style.backgroundColor = isCur ? "var(--primary)" : "var(--card)";
+          btn.style.color = isCur ? "var(--primary-foreground)" : "var(--foreground)";
+          btn.style.borderColor = isCur ? "var(--primary)" : "var(--border)";
+        });
+        renderFrame(0);
+      }
+
+      function tick(ts) {
+        if (lastTs === null) lastTs = ts;
+        const dt = ts - lastTs;
+        lastTs = ts;
+        if (playing) {
+          const dur = SCENES[currentKey].duration;
+          elapsed = (elapsed + dt * speed) % dur;
+          renderFrame(elapsed / dur);
+        }
+        requestAnimationFrame(tick);
+      }
+
+      document.querySelectorAll(".scene-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          applySceneMeta(btn.dataset.scene);
+          playing = true;
+          togglePlayBtn.textContent = "暂停";
+        });
+      });
+
+      togglePlayBtn.addEventListener("click", () => {
+        playing = !playing;
+        togglePlayBtn.textContent = playing ? "暂停" : "继续";
+      });
+
+      replayBtn.addEventListener("click", () => {
+        elapsed = 0;
+        playing = true;
+        togglePlayBtn.textContent = "暂停";
+        renderFrame(0);
+      });
+
+      speedSelect.addEventListener("change", () => {
+        speed = parseFloat(speedSelect.value) || 1.0;
+      });
+
+      themeBtn.addEventListener("click", () => {
+        const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+        if (isDark) {
+          document.documentElement.removeAttribute("data-theme");
+          themeBtn.textContent = "切换深色";
+        } else {
+          document.documentElement.setAttribute("data-theme", "dark");
+          themeBtn.textContent = "切换浅色";
+        }
+      });
+
+      applySceneMeta("normal");
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>

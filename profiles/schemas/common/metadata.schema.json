@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:common/metadata.schema.json",
+  "title": "CDM 全局通用元数据与身份定义",
+  "type": "object",
+  "$defs": {
+    "IdentityRef": {
+      "type": "object",
+      "required": ["kind", "id", "revision"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z0-9]{1,63}$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "revision": {
+          "type": "string",
+          "minLength": 1,
+          "not": {
+            "enum": ["latest", "current", "head", "newest", "default", "draft-latest", "LATEST"]
+          }
+        },
+        "externalVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mappingRef": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "dependentRequired": {
+        "externalVersion": ["mappingRef"]
+      }
+    },
+    "DataOrigin": {
+      "type": "string",
+      "enum": ["production", "synthetic_demo", "simulation"]
+    },
+    "AuthorityStatus": {
+      "type": "string",
+      "enum": ["approved", "field_verified", "candidate_not_approved"]
+    },
+    "TemporalGroup": {
+      "type": "string",
+      "enum": ["historical_current_state", "planned_future", "projected_suggestion"]
+    },
+    "StandardMappingMeta": {
+      "type": "object",
+      "required": ["sourceStandard", "standardEntity", "mappingType"],
+      "properties": {
+        "sourceStandard": { "type": "string", "minLength": 1 },
+        "standardEntity": { "type": "string", "minLength": 1 },
+        "mappingType": {
+          "type": "string",
+          "enum": ["direct", "profile_subset", "enterprise_extension"]
+        }
+      }
+    },
+    "BaseEntity": {
+      "type": "object",
+      "required": [
+        "kind",
+        "id",
+        "revision",
+        "dataOrigin",
+        "authorityStatus",
+        "sourceSystem",
+        "sourceRecordId",
+        "occurredAt",
+        "receivedAt",
+        "recordedAt",
+        "temporalGroup",
+        "standardMapping"
+      ],
+      "properties": {
+        "kind": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]{1,63}$" },
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "revision": {
+          "type": "string",
+          "minLength": 1,
+          "not": { "enum": ["latest", "current", "head", "newest", "default", "draft-latest"] }
+        },
+        "externalVersion": { "type": "string", "minLength": 1 },
+        "mappingRef": { "type": "string", "minLength": 1 },
+        "dataOrigin": { "$ref": "#/$defs/DataOrigin" },
+        "authorityStatus": { "$ref": "#/$defs/AuthorityStatus" },
+        "temporalGroup": { "$ref": "#/$defs/TemporalGroup" },
+        "sourceSystem": { "type": "string", "minLength": 1 },
+        "sourceRecordId": { "type": "string", "minLength": 1 },
+        "sourceLocation": { "type": "string" },
+        "contentSha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+        "occurredAt": { "type": "string", "format": "date-time" },
+        "receivedAt": { "type": "string", "format": "date-time" },
+        "recordedAt": { "type": "string", "format": "date-time" },
+        "standardMapping": { "$ref": "#/$defs/StandardMappingMeta" },
+        "localExtensions": {
+          "type": "object",
+          "properties": {
+            "extensionSchemaRef": { "type": "string", "minLength": 1 },
+            "dataSteward": { "type": "string", "minLength": 1 }
+          },
+          "additionalProperties": true
+        }
+      },
+      "dependentRequired": {
+        "externalVersion": ["mappingRef"]
+      }
+    }
+  }
+}

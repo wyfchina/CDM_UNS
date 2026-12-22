@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:objects/InspectionRecord.schema.json",
+  "title": "域 D - InspectionRecord（检验记录）",
+  "allOf": [
+    { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
+    {
+      "type": "object",
+      "required": ["inspectionType", "executionRef", "productSnRef", "inspectorId", "inspectionResult"],
+      "properties": {
+        "kind": { "const": "InspectionRecord" },
+        "inspectionType": { "type": "string", "enum": ["IN_PROCESS", "FINAL", "LEAK_TEST", "TORQUE_AUDIT"] },
+        "executionRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "productSnRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "inspectorId": { "type": "string", "minLength": 1 },
+        "inspectionResult": { "type": "string", "enum": ["PASS", "FAIL", "CONDITIONAL"] },
+        "summaryNote": { "type": "string" }
+      }
+    }
+  ]
+}

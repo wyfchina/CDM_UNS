@@ -1,0 +1,118 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<bpmn2:definitions xmlns:bpmn2="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:realizeSolution="https://plportal/#/demo/schema/realizeSolution/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" id="sample-diagram" targetNamespace="http://bpmn.io/schema/bpmn" xsi:schemaLocation="http://www.omg.org/spec/BPMN/20100524/MODEL BPMN20.xsd">
+  <bpmn2:collaboration id="Collaboration_0i5yu8p">
+    <bpmn2:participant id="Participant_1cnvnx9" name="Fabrikplaner" processRef="Process_1" />
+  </bpmn2:collaboration>
+  <bpmn2:process id="Process_1" isExecutable="false">
+    <bpmn2:task id="Task_1moh1id" name="Prüfung der technischen Nutzbarkeit">
+      <bpmn2:extensionElements>
+        <realizeSolution:properties>
+          <realizeSolution:io name="BOR (Entwurf)" id="161" state="" direction="In" />
+          <realizeSolution:io name="Bibo qualifizierter Ressourcen" id="163" state="" direction="In" />
+          <realizeSolution:io name="Inventarliste" id="164" state="" direction="In" />
+        </realizeSolution:properties>
+      </bpmn2:extensionElements>
+      <bpmn2:incoming>SequenceFlow_150lc8c</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_0el17ie</bpmn2:outgoing>
+    </bpmn2:task>
+    <bpmn2:task id="Task_0vf7soe" name="Prüfung der örtlichen Nutzbarkeit der ausgewählten Ressourcen">
+      <bpmn2:extensionElements>
+        <realizeSolution:properties>
+          <realizeSolution:io name="Layoutplan [inkl. ortsfeste Installationen &#38; Medien)" id="165" state="" direction="In" />
+        </realizeSolution:properties>
+      </bpmn2:extensionElements>
+      <bpmn2:incoming>SequenceFlow_0el17ie</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_0dpd71t</bpmn2:outgoing>
+    </bpmn2:task>
+    <bpmn2:task id="Task_1bt19h7" name="Prüfung der ausgewählten Ressourcen">
+      <bpmn2:extensionElements>
+        <realizeSolution:properties>
+          <realizeSolution:io name="Produktionsplan" id="166" state="" direction="In" />
+        </realizeSolution:properties>
+      </bpmn2:extensionElements>
+      <bpmn2:incoming>SequenceFlow_0dpd71t</bpmn2:incoming>
+      <bpmn2:outgoing>SequenceFlow_1i7wtw2</bpmn2:outgoing>
+    </bpmn2:task>
+    <bpmn2:startEvent id="StartEvent_1xqqaha">
+      <bpmn2:outgoing>SequenceFlow_150lc8c</bpmn2:outgoing>
+    </bpmn2:startEvent>
+    <bpmn2:sequenceFlow id="SequenceFlow_150lc8c" sourceRef="StartEvent_1xqqaha" targetRef="Task_1moh1id" />
+    <bpmn2:sequenceFlow id="SequenceFlow_0el17ie" sourceRef="Task_1moh1id" targetRef="Task_0vf7soe" />
+    <bpmn2:sequenceFlow id="SequenceFlow_0dpd71t" sourceRef="Task_0vf7soe" targetRef="Task_1bt19h7" />
+    <bpmn2:endEvent id="EndEvent_1qjpbla">
+      <bpmn2:incoming>SequenceFlow_1i7wtw2</bpmn2:incoming>
+    </bpmn2:endEvent>
+    <bpmn2:sequenceFlow id="SequenceFlow_1i7wtw2" sourceRef="Task_1bt19h7" targetRef="EndEvent_1qjpbla" />
+    <bpmn2:association id="Association_1vxnuxm" sourceRef="Task_1moh1id" targetRef="TextAnnotation_1xz5pll" />
+    <bpmn2:textAnnotation id="TextAnnotation_1xz5pll">
+      <bpmn2:text>ggf. vorhandener oder zu beschaffender Ressourcen und deren Auswahl (Ressourcen-Sicht)</bpmn2:text>
+    </bpmn2:textAnnotation>
+    <bpmn2:association id="Association_0wlzp8y" sourceRef="Task_0vf7soe" targetRef="TextAnnotation_1eebovo" />
+    <bpmn2:textAnnotation id="TextAnnotation_1eebovo">
+      <bpmn2:text>hinsichtlich Lokalisation und Ablauf (Ressourcen-Sicht)</bpmn2:text>
+    </bpmn2:textAnnotation>
+    <bpmn2:association id="Association_189hvoy" sourceRef="Task_1bt19h7" targetRef="TextAnnotation_143b1s2" />
+    <bpmn2:textAnnotation id="TextAnnotation_143b1s2">
+      <bpmn2:text>hinsichtlich verfügbarer Kapazitäten</bpmn2:text>
+    </bpmn2:textAnnotation>
+  </bpmn2:process>
+  <bpmndi:BPMNDiagram id="BPMNDiagram_1">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_0i5yu8p">
+      <bpmndi:BPMNShape id="Participant_1cnvnx9_di" bpmnElement="Participant_1cnvnx9" isHorizontal="true">
+        <dc:Bounds x="0" y="0" width="900" height="432" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_1moh1id_di" bpmnElement="Task_1moh1id">
+        <dc:Bounds x="130" y="110" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_0vf7soe_di" bpmnElement="Task_0vf7soe">
+        <dc:Bounds x="310" y="110" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="Task_1bt19h7_di" bpmnElement="Task_1bt19h7">
+        <dc:Bounds x="490" y="110" width="100" height="80" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNShape id="TextAnnotation_1xz5pll_di" bpmnElement="TextAnnotation_1xz5pll">
+        <dc:Bounds x="130" y="230" width="100" height="142" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Association_1vxnuxm_di" bpmnElement="Association_1vxnuxm">
+        <di:waypoint x="180" y="190" />
+        <di:waypoint x="180" y="230" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="TextAnnotation_1eebovo_di" bpmnElement="TextAnnotation_1eebovo">
+        <dc:Bounds x="320" y="270" width="100" height="84" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Association_0wlzp8y_di" bpmnElement="Association_0wlzp8y">
+        <di:waypoint x="362" y="190" />
+        <di:waypoint x="367" y="270" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="TextAnnotation_143b1s2_di" bpmnElement="TextAnnotation_143b1s2">
+        <dc:Bounds x="510" y="270" width="100" height="55" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="Association_189hvoy_di" bpmnElement="Association_189hvoy">
+        <di:waypoint x="545" y="190" />
+        <di:waypoint x="556" y="270" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="StartEvent_1xqqaha_di" bpmnElement="StartEvent_1xqqaha">
+        <dc:Bounds x="52" y="132" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="SequenceFlow_150lc8c_di" bpmnElement="SequenceFlow_150lc8c">
+        <di:waypoint x="88" y="150" />
+        <di:waypoint x="130" y="150" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SequenceFlow_0el17ie_di" bpmnElement="SequenceFlow_0el17ie">
+        <di:waypoint x="230" y="150" />
+        <di:waypoint x="310" y="150" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNEdge id="SequenceFlow_0dpd71t_di" bpmnElement="SequenceFlow_0dpd71t">
+        <di:waypoint x="410" y="150" />
+        <di:waypoint x="490" y="150" />
+      </bpmndi:BPMNEdge>
+      <bpmndi:BPMNShape id="EndEvent_1qjpbla_di" bpmnElement="EndEvent_1qjpbla">
+        <dc:Bounds x="672" y="132" width="36" height="36" />
+      </bpmndi:BPMNShape>
+      <bpmndi:BPMNEdge id="SequenceFlow_1i7wtw2_di" bpmnElement="SequenceFlow_1i7wtw2">
+        <di:waypoint x="590" y="150" />
+        <di:waypoint x="672" y="150" />
+      </bpmndi:BPMNEdge>
+    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn2:definitions>

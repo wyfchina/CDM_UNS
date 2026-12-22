@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:events/EngineeringBaselineApproved.schema.json",
+  "title": "工程治理事件 - EngineeringBaselineApproved（T06 演示隔离）",
+  "type": "object",
+  "required": [
+    "eventType",
+    "dataOrigin",
+    "authorityStatus",
+    "baselineRef",
+    "approvedBy",
+    "approvedArtifacts",
+    "occurredAt",
+    "receivedAt"
+  ],
+  "properties": {
+    "eventType": { "const": "EngineeringBaselineApproved" },
+    "dataOrigin": { "const": "production" },
+    "authorityStatus": { "const": "approved" },
+    "baselineRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+    "approvedBy": { "type": "string", "minLength": 1 },
+    "approvedArtifacts": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" }
+    },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "receivedAt": { "type": "string", "format": "date-time" }
+  }
+}

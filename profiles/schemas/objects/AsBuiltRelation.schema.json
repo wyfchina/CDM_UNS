@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:objects/AsBuiltRelation.schema.json",
+  "title": "域 D - AsBuiltRelation（实装与证据关联谱系）",
+  "allOf": [
+    { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
+    {
+      "type": "object",
+      "required": [
+        "productSnRef",
+        "workOrderRef",
+        "consumedMaterialLots",
+        "parameterRecordRefs",
+        "qualityGateRefs"
+      ],
+      "properties": {
+        "kind": { "const": "AsBuiltRelation" },
+        "productSnRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "workOrderRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "consumedMaterialLots": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["workPointCode", "materialLotRef", "consumedQuantity"],
+            "properties": {
+              "workPointCode": { "type": "string", "minLength": 1 },
+              "materialLotRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+              "consumedQuantity": { "type": "number", "exclusiveMinimum": 0 }
+            }
+          }
+        },
+        "parameterRecordRefs": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" }
+        },
+        "qualityGateRefs": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" }
+        }
+      }
+    }
+  ]
+}

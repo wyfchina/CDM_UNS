@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:objects/Nonconformance.schema.json",
+  "title": "域 D - Nonconformance（异常/不合格品闭环记录）",
+  "allOf": [
+    { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
+    {
+      "type": "object",
+      "required": ["ncrNumber", "productSnRef", "triggerRef", "severity", "ncrStatus", "defectSummary"],
+      "properties": {
+        "kind": { "const": "Nonconformance" },
+        "ncrNumber": { "type": "string", "minLength": 1 },
+        "productSnRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "triggerRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "severity": { "type": "string", "enum": ["MINOR", "MAJOR", "CRITICAL"] },
+        "ncrStatus": { "type": "string", "enum": ["CREATED", "DISPOSITION_DECIDED", "CLOSED"] },
+        "disposition": { "type": "string", "enum": ["REWORK", "SCRAP", "USE_AS_IS", "PENDING"] },
+        "defectSummary": { "type": "string", "minLength": 1 }
+      }
+    }
+  ]
+}
