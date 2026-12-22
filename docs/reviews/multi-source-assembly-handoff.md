@@ -59,11 +59,10 @@
 | v0.6 专项测试 | `.venv\Scripts\python.exe -m pytest tests\test_multi_source_assembly.py -q` | 21 passed（覆盖 A01–A23 中全部自动化断言，含 A11/A19/A21） |
 | 前端对齐回归 | `.venv\Scripts\python.exe -m pytest tests\test_ui_candidate_alignment.py -q` | 5 passed |
 | 全量离线回归 | `.venv\Scripts\python.exe -m pytest tests -m "not integration" -q` | **126 passed, 5 deselected** |
+| 集成 / 模拟器测试 | `.venv\Scripts\python.exe -m pytest tests -m integration -q` | **5 passed**（含 `test_pc2_simulator_integration.py`、`test_pc3_simulator_integration.py`、`test_pc4_simulator_integration.py`、`test_integration_t01_t10.py`，Docker 容器 `cdm-uns-simulator` / `cdm-uns-emqx` / `cdm-uns-iotdb` 均健康） |
 | 关键阶段回归 | `pytest tests\test_pc1_consistency.py tests\test_pc3_semantics.py tests\test_pc4_closed_loop.py tests\test_pc5_deployment_security.py -q` | 全部通过 |
 
-## 3. 未执行 / 遗留事项（如实说明）
+## 4. 未执行 / 遗留事项（如实说明）
 
-1. **Docker / 模拟器集成测试**：本轮未执行 `tests/test_pc2_simulator_integration.py`、`tests/test_pc3_simulator_integration.py`、`tests/test_pc4_simulator_integration.py`、`tests/test_docker_integration.py` 等需 Docker 或外部模拟器的用例，需在具备模拟器环境时单独补跑。
-2. **真实外部服务集成测试**：`tests/test_integration_t01_t10.py` 等依赖 EMQX/IoTDB 的测试未在本轮执行；此前实测该类测试易受外部服务残留状态影响，需在独立环境复测确认。
-3. **前端浏览器实测**：本轮 A21 为静态契约测试与 `node --check`，未启动 8092 服务做浏览器点击回归；建议在模拟器/演示场景中实机确认拼装面板与冲突裁决交互。
-4. **提交与推送**：本轮 Stage 3～Stage 5 改动需在确认后提交；远端 `origin` 尚未推送。
+1. **前端浏览器实测**：本轮 A21 为静态契约测试与 `node --check`，未启动 8092 服务做浏览器点击回归；建议在模拟器/演示场景中实机确认拼装面板与冲突裁决交互。
+2. **提交与推送**：本轮 Stage 3～Stage 5 已提交；远端 `origin` 是否推送以最新 Git 日志为准。
