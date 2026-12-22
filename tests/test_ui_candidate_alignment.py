@@ -211,5 +211,5 @@ def test_candidate_ui_html_and_scripts_alignment():
         assert needle in i18n_js, f"i18n.js 缺少 {needle}"
 
     styles = (STATIC / "styles.css").read_text(encoding="utf-8")
-    for needle in ("identity-switch", "identity-popover", "@media (max-width: 1360px)", "api-error-box", "trace-timeline"):
+    for needle in ("identity-switch", "identity-popover", "@media (max-width: 1360px)", "api-error-box", "trace-timeline", "select option", "max-height: calc(100vh - 40px)", "overflow-y: auto"):
         assert needle in styles, f"styles.css 缺少 {needle}"

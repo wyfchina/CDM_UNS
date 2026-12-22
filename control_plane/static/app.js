@@ -404,12 +404,11 @@ function renderValidationStatus(v) {
         <span class="badge ${s.verificationStatus === 'simulated_contract_verified' ? 'ok' : 'warn'}">${escapeHtml(s.verificationLabel)}</span>
       </div>
       <div class="hint" style="margin:4px 0;">验证环境：${escapeHtml(s.environment || v.environment.label)} · 协议：${escapeHtml((s.protocols || []).join(' / '))}</div>
-      <table>
-        <thead><tr><th>用例编号</th><th>用例说明</th><th>协议</th><th>证据</th></tr></thead>
+      <div class="table-wrap"><table><thead><tr><th>用例编号</th><th>用例说明</th><th>协议</th><th>证据</th></tr></thead>
         <tbody>
           ${(s.cases || []).map((c) => `<tr><td><code>${escapeHtml(c.caseId)}</code></td><td>${escapeHtml(c.description)}</td><td>${escapeHtml((c.protocols || []).join(' / '))}</td><td><code>${escapeHtml(c.evidence || '')}</code></td></tr>`).join('')}
         </tbody>
-      </table>
+      </table></div>
       <div class="hint" style="margin-top:4px;">场景证据：${(s.evidence || []).map((e) => `<code>${escapeHtml(e)}</code>`).join(' · ')}</div>
     </div>`).join('');
   const protocolsHtml = (v.protocols || []).map((p) => `
@@ -431,11 +430,11 @@ function renderValidationStatus(v) {
     <div><strong>契约测试摘要：</strong>共 ${contract.total ?? '-'} 项，通过 ${contract.passed ?? '-'}，失败 ${contract.failed ?? '-'}，跳过 ${contract.skipped ?? '-'}；证据 <code>${escapeHtml(contract.reportPath || '')}</code></div>
     <div class="hint" style="margin:6px 0;"><strong>边界声明：</strong>${escapeHtml(v.disclaimer || '')}</div>
     <h4 class="subhead">三级验证状态</h4>
-    <table><thead><tr><th>验证级别</th><th>状态</th><th>范围</th><th>证据 / 说明</th></tr></thead><tbody>${levelsHtml}</tbody></table>
+    <div class="table-wrap"><table><thead><tr><th>验证级别</th><th>状态</th><th>范围</th><th>证据 / 说明</th></tr></thead><tbody>${levelsHtml}</tbody></table></div>
     <h4 class="subhead">场景、协议、用例与证据</h4>
     ${scenariosHtml}
     <h4 class="subhead">协议契约测试集</h4>
-    <table><thead><tr><th>协议</th><th>状态</th><th>用例编号</th><th>覆盖内容</th><th>报告</th></tr></thead><tbody>${protocolsHtml}</tbody></table>
+    <div class="table-wrap"><table><thead><tr><th>协议</th><th>状态</th><th>用例编号</th><th>覆盖内容</th><th>报告</th></tr></thead><tbody>${protocolsHtml}</tbody></table></div>
     <h4 class="subhead">验证证据清单</h4>
     <ul style="margin:4px 0 0 18px;padding:0;">${evidenceHtml}</ul>
     <div class="hint" style="margin-top:6px;">已知限制：${(v.knownLimitations || []).map((x) => escapeHtml(x)).join('；')}</div>

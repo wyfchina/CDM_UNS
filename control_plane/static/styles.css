@@ -2,6 +2,7 @@
 
 :root,
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --bg-canvas: #151c22;
   --bg-topbar: #13191e;
   --bg-sidebar: #1a2228;
@@ -46,6 +47,7 @@
 }
 
 :root[data-theme="light"] {
+  color-scheme: light;
   --bg-canvas: #f3f6f9;
   --bg-topbar: #161e24;
   --bg-sidebar: #ffffff;
@@ -480,6 +482,22 @@ input, select, .textarea, textarea {
   font-family: inherit;
 }
 textarea { resize: vertical; }
+select option {
+  background-color: var(--bg-surface);
+  color: var(--text-strong);
+}
+.topbar select {
+  color-scheme: dark;
+}
+.topbar select option {
+  background-color: #1e2830;
+  color: #eef2f5;
+}
+.topbar select option:checked,
+.topbar select option:hover {
+  background-color: #0d84b0;
+  color: #ffffff;
+}
 input:focus, select:focus, .textarea:focus, textarea:focus {
   outline: none;
   border-color: var(--cyan);
@@ -903,10 +921,22 @@ body.rel-dragging, body.rel-dragging .rel-node { cursor: grabbing !important; us
 .modal-backdrop {
   position: fixed; inset: 0; background: rgba(10, 14, 18, 0.65); z-index: 900;
   display: flex; align-items: center; justify-content: center; padding: 20px;
+  overflow-y: auto; overscroll-behavior: contain;
 }
 .modal-dialog {
-  width: 100%; max-width: 560px; background: var(--bg-surface); border: 1px solid var(--border-strong);
+  width: 100%; max-width: 560px; max-height: calc(100vh - 40px);
+  overflow-y: auto; overscroll-behavior: contain;
+  background: var(--bg-surface); border: 1px solid var(--border-strong);
   border-radius: 10px; box-shadow: var(--shadow); padding: 18px 20px;
+}
+#validationModal .modal-dialog {
+  max-width: 940px;
+}
+#validationModal .modal-dialog .table-wrap {
+  margin: 6px 0 10px;
+}
+#validationModal .modal-dialog .table-wrap table {
+  min-width: 720px;
 }
 
 .toast {
