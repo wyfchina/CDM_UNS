@@ -84,7 +84,7 @@ $env:CDM_E2E_ARTIFACT_DIR = (Resolve-Path docs\reviews\e2e).Path
    - 位置：`control_plane/static/styles.css`、`control_plane/static/index.html`
    - 原因：390px 视口下侧栏固定 220px、顶栏单行溢出遮挡工作面按钮、集成表格被压缩到约 118px 主区域。
    - 修复：≤760px 时顶栏改为双行（品牌/工作面一行，状态与身份区可横向滚动）、侧栏收窄为 56px 只保留图标、主内容区缩小内边距、表格保持 820px 最小宽度在 `table-wrap` 内横向滚动、首列不换行、弹窗适配视口。
-   - 缓存版本同步更新：`styles.css?v=20261222h`、`governance-integration-v2.js?v=20261222e`。
+   - 缓存版本同步更新：`styles.css?v=20261222h`、`governance-integration-v2.js?v=20261222e`（2026-12-23 审核收口后为 `20261223a`）。
 
 5. **静态契约测试版本号同步**
    - 位置：`tests/test_multi_source_assembly.py` 的 `test_a21_frontend_business_copy_and_assembly_panels_contract`
@@ -95,12 +95,13 @@ $env:CDM_E2E_ARTIFACT_DIR = (Resolve-Path docs\reviews\e2e).Path
 | 验证项 | 命令 | 结果 |
 | :--- | :--- | :--- |
 | 前端语法检查 | `node --check` 检查 `governance-integration-v2.js`、`app.js`、`identity.js`、`i18n.js` | 全部通过（exit 0） |
-| 浏览器 E2E | `.venv\Scripts\python.exe -m pytest tests\e2e -q` | **6 passed**（44.25s） |
-| 全量离线回归 | `.venv\Scripts\python.exe -m pytest tests -m "not integration and not e2e" -q` | **126 passed, 11 deselected**（113.67s） |
+| 浏览器 E2E | `.venv\Scripts\python.exe -m pytest tests\e2e -q` | **6 passed**（2026-12-23 复核重跑 67.91s） |
+| 全量离线回归 | `.venv\Scripts\python.exe -m pytest tests -m "not integration and not e2e" -q` | **128 passed, 11 deselected**（2026-12-23 复核 68.84s） |
+| v0.6 专项测试 | `.venv\Scripts\python.exe -m pytest tests\test_multi_source_assembly.py -q` | **23 passed**（2026-12-23 复核） |
 | 契约与权威矩阵校验 | `.venv\Scripts\python.exe scripts\validate_contracts.py` | `overall_passed=True`，8/8 PASS |
 | UI 静态契约 / 候选版对齐 | `.venv\Scripts\python.exe -m pytest tests\test_multi_source_assembly.py::test_a21_frontend_business_copy_and_assembly_panels_contract tests\test_ui_candidate_alignment.py -q` | **6 passed** |
 
-本次未改动后端业务逻辑，未重新运行依赖 Docker 的 `integration` 集成测试。
+2026-12-22 初版未改后端业务逻辑；2026-12-23 审核意见收口已修改后端边界（基线来源/版本校验、裁决候选同步、HTTP 身份回退）并重跑离线与 E2E，依赖 Docker 的 `integration` 集成测试本次未重跑。
 
 ## 6. 截图证据
 

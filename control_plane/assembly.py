@@ -500,6 +500,7 @@ class AssemblyEngine:
             "contributions": [self._row_to_contribution(dict(row)) for row in rows],
             "latestProvenance": latest_prov,
             "latestComputedFields": latest_prov.get("computedFields", {}) if latest_prov else {},
+            "latestOfficialObject": self._current_official(target_kind, target_id),
         }
 
     def _latest_provenance_row(self, target_kind: str, target_id: str) -> dict[str, Any] | None:
@@ -714,6 +715,33 @@ class AssemblyEngine:
             ),
         )
         return contribution_id
+
+    def _promote_participating_candidates(
+        self,
+        *,
+        active: list[dict[str, Any]],
+        actor: str,
+        now: str,
+        revision: str,
+        current_candidate_id: str | None = None,
+    ) -> None:
+        participant_ids = [current_candidate_id] if current_candidate_id else []
+        for item in active:
+            if item.get("candidate_id"):
+                participant_ids.append(item["candidate_id"])
+        for cid in list(dict.fromkeys(participant_ids)):
+            existing = self.conn.execute(
+                "SELECT status FROM integration_candidates WHERE candidate_id = ?", (cid,)
+            ).fetchone()
+            if existing is None:
+                continue
+            if cid == current_candidate_id or existing["status"] == "STAGED_IN_ASSEMBLY":
+                self.conn.execute(
+                    """UPDATE integration_candidates
+                       SET status = 'PROMOTED', promoted_at = ?, promoted_by = ?, official_revision = ?
+                       WHERE candidate_id = ?""",
+                    (now, actor, revision, cid),
+                )
 
     def _upsert_state(
         self,
@@ -1019,7 +1047,21 @@ class AssemblyEngine:
                 payload={"candidate": candidate_obj, "orderStatus": latest_official.get("orderStatus")},
             )
 
-        # 7. 既有正式对象首次基线比对
+        # 7. 版本格式校验（必须先于基线接管与版本序比较）
+        version_format = str(group.get("sourceVersionFormat") or "integer")
+        try:
+            incoming_version_key = parse_source_version(version_format, source_version)
+        except ValueError as exc:
+            self._raise_error(
+                row,
+                candidate_obj,
+                stage="ASSEMBLY_VERSION_FORMAT",
+                error_code=E_ASSEMBLY_STALE_SOURCE_VERSION,
+                message=str(exc),
+                payload={"candidate": candidate_obj, "groupId": group_id, "sourceVersion": source_version},
+            )
+
+        # 8. 既有正式对象首次基线比对
         if state_row is None and latest_official is not None:
             baseline_adoption_result = self._handle_baseline(
                 row=row,
@@ -1044,19 +1086,7 @@ class AssemblyEngine:
                 return baseline_adoption_result["response"]
             state_row = self._state_row(target_kind, target_id)
 
-        # 8. 版本格式、版本序与内容冲突
-        version_format = str(group.get("sourceVersionFormat") or "integer")
-        try:
-            parse_source_version(version_format, source_version)
-        except ValueError as exc:
-            self._raise_error(
-                row,
-                candidate_obj,
-                stage="ASSEMBLY_VERSION_FORMAT",
-                error_code=E_ASSEMBLY_STALE_SOURCE_VERSION,
-                message=str(exc),
-                payload={"candidate": candidate_obj, "groupId": group_id, "sourceVersion": source_version},
-            )
+        # 9. 版本序与内容冲突
         prev_row = self.conn.execute(
             """SELECT * FROM object_field_contributions
                WHERE target_kind = ? AND target_id = ? AND group_id = ? AND status = 'ACTIVE'
@@ -1066,12 +1096,10 @@ class AssemblyEngine:
         prev = dict(prev_row) if prev_row else None
         if prev is not None and prev.get("origin_mode") != "EXISTING_OFFICIAL_BASELINE":
             try:
-                incoming_key = parse_source_version(version_format, source_version)
                 prev_key = parse_source_version(version_format, prev["source_version"])
             except ValueError:
                 prev_key = -1
-                incoming_key = 0
-            if incoming_key < prev_key:
+            if incoming_version_key < prev_key:
                 self._raise_error(
                     row,
                     candidate_obj,
@@ -1080,7 +1108,7 @@ class AssemblyEngine:
                     message=f"字段组 {group_id} 收到旧版本 {source_version}（当前生效 {prev['source_version']}），保留现有片段不变",
                     payload={"candidate": candidate_obj, "groupId": group_id, "currentVersion": prev["source_version"]},
                 )
-            if incoming_key == prev_key:
+            if incoming_version_key == prev_key:
                 if content_sha == prev["content_sha256"]:
                     if state_row and state_row["status"] == "PROMOTED" and state_row.get("last_promoted_revision"):
                         self.conn.execute(
@@ -1165,7 +1193,7 @@ class AssemblyEngine:
                     stage="ASSEMBLY_CONTENT_CONFLICT",
                 )
 
-        # 9. 来源隔离交叉检查（同组旧 ACTIVE 即将被替换，不计入交叉对象）
+        # 10. 来源隔离交叉检查（同组旧 ACTIVE 即将被替换，不计入交叉对象）
         other_active = [
             dict(item)
             for item in self.conn.execute(
@@ -1234,7 +1262,7 @@ class AssemblyEngine:
                 stage="ASSEMBLY_ORIGIN_MIX",
             )
 
-        # 10. 内层保存点：暂存片段、凑齐判定、计算求值与原子升版
+        # 11. 内层保存点：暂存片段、凑齐判定、计算求值与原子升版
         try:
             with self.conn:
                 return self._stage_and_maybe_promote(
@@ -1294,6 +1322,65 @@ class AssemblyEngine:
         now: str,
         baseline: dict[str, Any],
     ) -> dict[str, Any]:
+        baseline_origin = str(baseline.get("dataOrigin") or data_origin)
+        if data_origin != baseline_origin:
+            contribution_id = self._insert_contribution(
+                target_kind=target_kind,
+                target_id=target_id,
+                group_id=group_id,
+                source_system=source_system,
+                connector_id=row["connector_id"],
+                candidate_id=row["candidate_id"],
+                dataset_id=row["dataset_id"],
+                source_record_id=row["source_record_id"],
+                source_version=source_version,
+                data_origin=data_origin,
+                authority_status=authority_status,
+                origin_mode="INBOUND_CONTRIBUTION",
+                fields=fields_to_store,
+                content_sha256=content_sha,
+                status="CONFLICTED",
+                observed_at=observed_at,
+                recorded_at=now,
+                recorded_by=actor,
+            )
+            message = (
+                f"来源隔离阻断：接入片段 dataOrigin={data_origin}，现有正式基线 "
+                f"dataOrigin={baseline_origin}，禁止混拼"
+            )
+            quarantine = self._quarantine_candidate(
+                row,
+                candidate_obj,
+                stage="ASSEMBLY_ORIGIN_MIX",
+                error_code=E_ASSEMBLY_ORIGIN_MIX_FORBIDDEN,
+                message=message,
+                payload={
+                    "candidate": candidate_obj,
+                    "groupId": group_id,
+                    "conflictContributionId": contribution_id,
+                    "baselineRevision": baseline["revision"],
+                    "incomingDataOrigin": data_origin,
+                    "existingDataOrigin": baseline_origin,
+                },
+            )
+            self._mark_conflict(
+                target_kind=target_kind,
+                target_id=target_id,
+                assembly_mode=assembly_mode,
+                quarantine_id=quarantine["quarantineId"],
+                reason=E_ASSEMBLY_ORIGIN_MIX_FORBIDDEN,
+                last_promoted_revision=str(baseline["revision"]),
+                actor=actor,
+                now=now,
+            )
+            raise AssemblyPromoteError(
+                E_ASSEMBLY_ORIGIN_MIX_FORBIDDEN,
+                message,
+                quarantine_id=quarantine["quarantineId"],
+                assembly=self.public_assembly(target_kind, target_id),
+                stage="ASSEMBLY_ORIGIN_MIX",
+            )
+
         differences: dict[str, dict[str, Any]] = {}
         for field_name in fields_to_store:
             if field_name in baseline:
@@ -1738,23 +1825,13 @@ class AssemblyEngine:
             actor=actor,
             updated_at=now,
         )
-        participant_ids = [row["candidate_id"]]
-        for item in active:
-            if item.get("candidate_id"):
-                participant_ids.append(item["candidate_id"])
-        for cid in list(dict.fromkeys(participant_ids)):
-            existing = self.conn.execute(
-                "SELECT status FROM integration_candidates WHERE candidate_id = ?", (cid,)
-            ).fetchone()
-            if existing is None:
-                continue
-            if cid == row["candidate_id"] or existing["status"] == "STAGED_IN_ASSEMBLY":
-                self.conn.execute(
-                    """UPDATE integration_candidates
-                       SET status = 'PROMOTED', promoted_at = ?, promoted_by = ?, official_revision = ?
-                       WHERE candidate_id = ?""",
-                    (now, actor, obj["revision"], cid),
-                )
+        self._promote_participating_candidates(
+            active=active,
+            actor=actor,
+            now=now,
+            revision=obj["revision"],
+            current_candidate_id=row["candidate_id"],
+        )
         write_audit_record(
             self.conn,
             tx_id=f"tx-assembly-{uuid.uuid4().hex[:16]}",
@@ -2583,12 +2660,13 @@ class AssemblyEngine:
             actor=actor,
             updated_at=now,
         )
-        if candidate_id:
-            self.conn.execute(
-                "UPDATE integration_candidates SET status = 'PROMOTED', promoted_at = ?, promoted_by = ?, official_revision = ? "
-                "WHERE candidate_id = ?",
-                (now, actor, obj["revision"], candidate_id),
-            )
+        self._promote_participating_candidates(
+            active=active,
+            actor=actor,
+            now=now,
+            revision=obj["revision"],
+            current_candidate_id=candidate_id,
+        )
         write_audit_record(
             self.conn,
             tx_id=f"tx-assembly-{uuid.uuid4().hex[:16]}",

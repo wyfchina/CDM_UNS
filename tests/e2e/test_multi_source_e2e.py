@@ -102,13 +102,15 @@ def test_promotion_stages_then_completes_and_links_provenance_panel(live_app, pa
     assert f"拼装血缘详情 · {ids['wo_id']}" in detail_text
     assert "已拼齐生效" in detail_text
     assert "rev-001" in detail_text
-    assert "外部系统权威写入" in detail_text
+    assert "ERP 权威写入" in detail_text and "PLM 权威写入" in detail_text
     assert "系统自动计算（只读）" in detail_text
     assert "生产工单号" in detail_text and "WO-E2E-PROMO-001" in detail_text
     assert "计划数量" in detail_text and "10" in detail_text
     assert "采用工艺路线" in detail_text
     assert "公差规格数量" in detail_text and "2" in detail_text
     assert "冻结公差规格" in detail_text
+    order_status_row = detail.locator("tbody tr", has_text="工单状态").inner_text()
+    assert "已下达" in order_status_row and "以正式修订为准" not in order_status_row
 
     # 业务视角默认隐藏技术编码；切到工程视角后技术折叠块展开
     assert page.locator("#assemblyDetailCard .tech-only").first.evaluate("el => getComputedStyle(el).display") == "none"
@@ -163,6 +165,10 @@ def test_conflict_quarantine_notice_authorization_and_resolution_linkage(live_ap
     assert "什么时候触发" in detail_text
     assert "系统会做什么" in detail_text
     assert "现场怎么处理" in detail_text
+    assert "dataOrigin=" not in detail_text
+    assert "同一版本号下的内容与已生效版本不一致" in detail_text
+    hash_row = detail.locator("tbody tr", has_text="冻结公差指纹").inner_text()
+    assert "…" in hash_row
     assert detail.locator("#assemblyResolveReason").count() == 1
     keep_btn = detail.locator('[data-assembly-resolve="KEEP_CURRENT_ACTIVE"]')
     accept_btn = detail.locator('[data-assembly-resolve="ACCEPT_INCOMING_AS_NEXT_REVISION"]')

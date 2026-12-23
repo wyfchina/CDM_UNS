@@ -379,10 +379,19 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
     app.state.service = svc
     app.state.hub = hub
 
-    def _require_api_action(request: Request, action: str) -> JSONResponse | None:
-        actor = (request.headers.get("X-Actor-Id") or "").strip()
-        role = (request.headers.get("X-Actor-Role") or "").strip() or None
-        report = authorize_action(role, action, actor=actor or "anonymous")
+    def _require_api_action(
+        request: Request,
+        action: str,
+        *,
+        actor_fallback: str = "",
+        role_fallback: str | None = None,
+    ) -> JSONResponse | None:
+        actor, role = _resolve_request_identity(
+            request,
+            actor_fallback=actor_fallback or "anonymous",
+            role_fallback=role_fallback,
+        )
+        report = authorize_action(role, action, actor=actor)
         if report.passed:
             return None
         first = report.issues[0] if report.issues else None
@@ -1253,7 +1262,12 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
     async def promote_integration_candidate(
         candidate_id: str, req: IntegrationCandidatePromoteRequest, request: Request
     ) -> JSONResponse:
-        denied = _require_api_action(request, "PromoteIntegrationCandidate")
+        denied = _require_api_action(
+            request,
+            "PromoteIntegrationCandidate",
+            actor_fallback=req.actor,
+            role_fallback=req.role,
+        )
         if denied is not None:
             return denied
         actor, role = _resolve_request_identity(
@@ -1317,7 +1331,12 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
         req: AssemblyConflictResolveRequest,
         request: Request,
     ) -> JSONResponse:
-        denied = _require_api_action(request, "ResolveAssemblyConflict")
+        denied = _require_api_action(
+            request,
+            "ResolveAssemblyConflict",
+            actor_fallback=req.actor or "governance-approver",
+            role_fallback=req.role,
+        )
         if denied is not None:
             return denied
         actor, role = _resolve_request_identity(

@@ -740,6 +740,118 @@ def test_a17_baseline_adoption_preserves_fields_and_conflict_reports_baseline_re
     ).fetchone()[0] == 1
 
 
+def test_baseline_adoption_checks_origin_and_version_format_before_adoption(tmp_path: Path) -> None:
+    service, integration = _setup(tmp_path)
+    baseline_id = "wo-baseline-guard-1"
+    baseline = _seed_baseline(service, integration, tmp_path, baseline_id)
+
+    # 同业务值但来源不同：不得直接走 BASELINE_ADOPTED，必须按来源混拼隔离
+    mismatch = _candidate(
+        integration,
+        ERP_CONN,
+        _erp_payload(
+            wo_id=baseline_id,
+            code=baseline["workOrderCode"],
+            product=baseline["productCode"],
+            quantity=baseline["targetQuantity"],
+            role=baseline["assignedRoleId"],
+            version="2",
+            origin="production",
+            authority="field_verified",
+        ),
+        source_record_id="baseline-origin-mismatch",
+    )
+    with pytest.raises(AssemblyPromoteError) as excinfo:
+        integration.promote_candidate(mismatch["candidateId"], actor="steward-1")
+    assert excinfo.value.error_code == ERRORS["ORIGIN"]
+    assert integration.get_candidate(mismatch["candidateId"])["status"] == "QUARANTINED"
+    mismatch_state = integration.get_assembly("WorkOrder", baseline_id)["assembly"]
+    assert mismatch_state["status"] == "CONFLICTED"
+    assert mismatch_state["lastPromotedRevision"] == "rev-001"
+    assert any(q["error_code"] == ERRORS["ORIGIN"] for q in _quarantines(integration))
+    assert integration.ledger.conn.execute(
+        "SELECT COUNT(*) FROM cdm_objects WHERE kind = 'WorkOrder' AND id = ?", (baseline_id,)
+    ).fetchone()[0] == 1
+
+    # 非法版本格式也必须在基线接管之前拦截
+    bad_version_id = "wo-baseline-guard-2"
+    baseline2 = _seed_baseline(service, integration, tmp_path, bad_version_id)
+    bad_version = _candidate(
+        integration,
+        ERP_CONN,
+        _erp_payload(
+            wo_id=bad_version_id,
+            code=baseline2["workOrderCode"],
+            product=baseline2["productCode"],
+            quantity=baseline2["targetQuantity"],
+            role=baseline2["assignedRoleId"],
+            version="bad-ver",
+        ),
+        source_record_id="baseline-bad-version",
+    )
+    with pytest.raises(AssemblyPromoteError) as excinfo:
+        integration.promote_candidate(bad_version["candidateId"], actor="steward-1")
+    assert excinfo.value.error_code == ERRORS["STALE"]
+    assert integration.get_candidate(bad_version["candidateId"])["status"] == "QUARANTINED"
+    assert any(q["error_code"] == ERRORS["STALE"] for q in _quarantines(integration))
+    assert integration.ledger.conn.execute(
+        "SELECT COUNT(*) FROM cdm_objects WHERE kind = 'WorkOrder' AND id = ?", (bad_version_id,)
+    ).fetchone()[0] == 1
+
+
+def test_resolve_conflict_accept_promotes_all_staged_candidates(tmp_path: Path) -> None:
+    service, integration = _setup(tmp_path)
+    first = _assemble(service, integration)
+    assert first["object"]["revision"] == "rev-001"
+
+    conflict = _candidate(
+        integration,
+        ERP_CONN,
+        _erp_payload(version="1", quantity=999),
+        source_record_id="resolve-sync-conflict",
+    )
+    with pytest.raises(AssemblyPromoteError) as excinfo:
+        integration.promote_candidate(conflict["candidateId"], actor="steward-1")
+    assert excinfo.value.error_code == ERRORS["CONFLICT"]
+
+    # 模拟另一组已处于暂存状态的候选，接受冲突片段后应一并转为正式对象
+    other = _candidate(
+        integration,
+        PLM_CONN,
+        _plm_payload(version="2"),
+        source_record_id="resolve-sync-other",
+    )
+    with integration.ledger.conn:
+        integration.ledger.conn.execute(
+            "UPDATE integration_candidates SET status = 'STAGED_IN_ASSEMBLY' WHERE candidate_id = ?",
+            (other["candidateId"],),
+        )
+        integration.ledger.conn.execute(
+            "UPDATE object_field_contributions SET candidate_id = ? "
+            "WHERE target_kind = 'WorkOrder' AND target_id = ? AND group_id = 'plm_process' AND status = 'ACTIVE'",
+            (other["candidateId"], WO_ID),
+        )
+
+    accepted = integration.resolve_assembly_conflict(
+        "WorkOrder",
+        WO_ID,
+        decision="ACCEPT_INCOMING_AS_NEXT_REVISION",
+        reason="经审批采用新计划数量",
+        actor="governance-approver",
+    )
+    assert accepted["outcome"] == "ACCEPT_INCOMING_AS_NEXT_REVISION"
+    assert accepted["revision"] == "rev-002"
+    rows = integration.ledger.conn.execute(
+        "SELECT candidate_id, status, official_revision FROM integration_candidates WHERE candidate_id IN (?, ?)",
+        (conflict["candidateId"], other["candidateId"]),
+    ).fetchall()
+    by_id = {row["candidate_id"]: row for row in rows}
+    assert by_id[conflict["candidateId"]]["status"] == "PROMOTED"
+    assert by_id[conflict["candidateId"]]["official_revision"] == "rev-002"
+    assert by_id[other["candidateId"]]["status"] == "PROMOTED"
+    assert by_id[other["candidateId"]]["official_revision"] == "rev-002"
+
+
 # ----------------------------------------------------------------------
 # A22 保存点回滚留痕 / A23 五类哈希
 # ----------------------------------------------------------------------
@@ -1005,9 +1117,10 @@ def test_a19_http_promote_resolve_permissions_and_provenance_endpoints(tmp_path:
         assert client.post(
             f"/api/v1/integrations/candidates/{erp_candidate['candidateId']}/promote", json={}, headers=operator_headers
         ).status_code == 403
-        # governance-approver 可提升：ERP 暂存，PLM 补齐后晋升 rev-001
+        # 请求体 role 回退与请求头解析保持一致：无请求头但请求体带治理审批人角色可提升
         resp = client.post(
-            f"/api/v1/integrations/candidates/{erp_candidate['candidateId']}/promote", json={}, headers=gov_headers
+            f"/api/v1/integrations/candidates/{erp_candidate['candidateId']}/promote",
+            json={"role": "governance-approver", "actor": "governance-approver"},
         )
         assert resp.status_code == 200 and resp.json()["outcome"] == "STAGED_INCOMPLETE"
         resp = client.post(
@@ -1075,8 +1188,12 @@ def test_a19_http_promote_resolve_permissions_and_provenance_endpoints(tmp_path:
         ).status_code == 409
         accepted = client.post(
             resolve_url,
-            json={"decision": "ACCEPT_INCOMING_AS_NEXT_REVISION", "reason": "经审批采用新值"},
-            headers=gov_headers,
+            json={
+                "decision": "ACCEPT_INCOMING_AS_NEXT_REVISION",
+                "reason": "经审批采用新值",
+                "role": "governance-approver",
+                "actor": "governance-approver",
+            },
         )
         assert accepted.status_code == 200
         acc_body = accepted.json()
@@ -1131,8 +1248,15 @@ def test_a21_frontend_business_copy_and_assembly_panels_contract() -> None:
     # 缓存版本同步更新
     assert "i18n.js?v=20261222d" in index_html
     assert "identity.js?v=20261222d" in index_html
-    assert "governance-integration-v2.js?v=20261222e" in index_html
+    assert "governance-integration-v2.js?v=20261223a" in index_html
     assert "styles.css?v=20261222h" in index_html
     # 候选提升失败后保留详情卡片并刷新拼装面板；业务视角展示业务化拼装错误
     assert "friendlyAssemblyError" in gov_js
     assert "本次数据已进入隔离区" in gov_js
+    # 业务视角字段值与来源可读性：受控动作展示正式值、来源标明系统、隔离原因与哈希业务化
+    for needle in (
+        "latestOfficialObject", "assemblySourceText", "quarantineReasonLabel",
+        "权威写入", "受控动作写入", "frozenToleranceSha256", "…",
+        "zhOrderStatus(value)", "quarantineReasonLabel(item)", "tech-only",
+    ):
+        assert needle in gov_js, f"governance-integration-v2.js 缺少 {needle}"

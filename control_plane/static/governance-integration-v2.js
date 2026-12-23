@@ -208,6 +208,14 @@
     return QUARANTINE_STATUS_LABELS[String(value || '').toUpperCase()] || '待处理';
   }
 
+  function quarantineReasonLabel(item) {
+    const code = item && item.errorCode;
+    const assemblyErrors = (typeof I18N_ZH !== 'undefined' && I18N_ZH.assemblyError) || {};
+    if (code && assemblyErrors[code]) return assemblyErrors[code];
+    if (item && item.stage && QUARANTINE_STAGE_LABELS[item.stage]) return QUARANTINE_STAGE_LABELS[item.stage];
+    return '数据需人工核对';
+  }
+
   function datasetIdentityLabel(value) {
     return DATASET_IDENTITY_LABELS[String(value || '').toUpperCase()] || '已接收';
   }
@@ -217,12 +225,29 @@
     return present.includes(groupId);
   }
 
-  function assemblyValueText(value) {
+  function assemblyValueText(field, value) {
     if (value == null || value === '') return '—';
     if (Array.isArray(value)) return `共 ${value.length} 项`;
     if (typeof value === 'object') return '业务对象（见技术详情）';
     if (typeof value === 'boolean') return value ? '是' : '否';
+    if (field === 'orderStatus' && typeof zhOrderStatus === 'function') return zhOrderStatus(value);
+    if (field === 'receivedAt') return UI.fmtTime(value);
+    if (field === 'frozenToleranceSha256' && /^[0-9a-f]{64}$/i.test(String(value))) {
+      const text = String(value);
+      return `${text.slice(0, 12)}…${text.slice(-8)}`;
+    }
     return String(value);
+  }
+
+  function assemblySourceText(meta) {
+    if (!meta || !meta.originMode) return '来源待确认';
+    if (meta.originMode === 'INBOUND_CONTRIBUTION' || meta.originMode === 'CONTROLLED_ACTION') {
+      const sys = String(meta.sourceSystem || '').trim().toUpperCase();
+      if (sys) {
+        return `${sys} ${meta.originMode === 'INBOUND_CONTRIBUTION' ? '权威写入' : '受控动作写入'}`;
+      }
+    }
+    return zhAssemblyOriginMode(meta.originMode);
   }
 
   function assemblyFieldValue(detail, fieldName) {
@@ -235,6 +260,8 @@
       const fields = item.fields && typeof item.fields === 'object' ? item.fields : {};
       if (Object.prototype.hasOwnProperty.call(fields, fieldName)) return fields[fieldName];
     }
+    const official = detail && detail.latestOfficialObject;
+    if (official && Object.prototype.hasOwnProperty.call(official, fieldName)) return official[fieldName];
     if (prov && prov.fieldProvenance && prov.fieldProvenance[fieldName]) {
       const source = prov.fieldProvenance[fieldName];
       return source.sourceValue != null ? source.sourceValue : '以正式修订为准';
@@ -1004,10 +1031,15 @@
     const rows = [];
     Object.entries(fieldProv).forEach(([field, meta]) => {
       if (Object.prototype.hasOwnProperty.call(computedFields, field)) return;
-      const source = meta && meta.originMode ? zhAssemblyOriginMode(meta.originMode) : '来源待确认';
+      const source = assemblySourceText(meta);
+      const rawValue = assemblyFieldValue(detail, field);
+      const displayValue = assemblyValueText(field, rawValue);
+      const hiddenRaw = field === 'frozenToleranceSha256' && rawValue && displayValue !== String(rawValue)
+        ? `<div class="tech-only"><code>${esc(rawValue)}</code></div>`
+        : '';
       rows.push(`<tr>
         <td><strong>${esc(zhAssemblyField(field))}</strong><div class="tech-only"><code>${esc(field)}</code></div></td>
-        <td>${esc(assemblyValueText(assemblyFieldValue(detail, field)))}</td>
+        <td>${esc(displayValue)}${hiddenRaw}</td>
         <td>${esc(source)}</td>
         <td>${esc((meta && meta.sourceVersion) || '—')}</td>
         <td>${esc(UI.fmtTime(meta && (meta.recordedAt || meta.observedAt)))}</td>
@@ -1015,9 +1047,13 @@
     });
     Object.entries(computedFields).forEach(([field, value]) => {
       const cmeta = computedProv[field] || {};
+      const displayValue = assemblyValueText(field, value);
+      const hiddenRaw = field === 'frozenToleranceSha256' && value && displayValue !== String(value)
+        ? `<div class="tech-only"><code>${esc(value)}</code></div>`
+        : '';
       rows.push(`<tr>
         <td><strong>${esc(zhAssemblyField(field))}</strong><div class="tech-only"><code>${esc(field)}</code></div></td>
-        <td>${esc(assemblyValueText(value))}</td>
+        <td>${esc(displayValue)}${hiddenRaw}</td>
         <td>${esc(zhAssemblyOriginMode('ASSEMBLY_COMPUTED'))}</td>
         <td>${esc(cmeta.formulaVersion || '—')}</td>
         <td>${esc(UI.fmtTime(prov && prov.recordedAt))}</td>
@@ -1129,7 +1165,7 @@
         <td><strong>${esc(item.sourceRecordId || '-')}</strong><div class="hint">第 ${esc(item.sourceVersion || '1')} 版</div></td>
         <td>${esc(connectorLabel(item.connectorId))}</td>
         <td>${esc(quarantineStageLabel(item.stage))}</td>
-        <td>${esc(item.message || '未提供原因')}</td>
+        <td>${esc(quarantineReasonLabel(item))}${item.message ? `<div class="tech-only"><code>${esc(item.message)}</code></div>` : ''}</td>
         <td>${UI.badge(quarantineStatusLabel(item.status), item.status === 'OPEN' ? 'warn' : 'muted')}</td>
         <td>${esc(UI.fmtTime(item.createdAt))}</td>
       </tr>`).join('')}</tbody>
