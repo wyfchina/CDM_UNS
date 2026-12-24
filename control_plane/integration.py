@@ -567,6 +567,7 @@ _CANDIDATE_META_KEYS = frozenset(
         "connectorId",
         "mappingVersion",
         "candidateStatus",
+        "sourceLocation",
     }
 )
 
@@ -1757,6 +1758,11 @@ class IntegrationService:
         ).fetchone()
         if existing is not None:
             return self._row_to_quarantine(dict(existing), duplicate=True)
+        payload, _source_location = self._attach_source_location(
+            payload,
+            source_record_id=source_record_id,
+            source_version=source_version,
+        )
         self.ledger.conn.execute(
             """
             INSERT INTO integration_quarantine (
@@ -1800,7 +1806,74 @@ class IntegrationService:
             pass
         return result
 
+    def _attach_source_location(
+        self,
+        payload: Any,
+        *,
+        source_record_id: str | None = None,
+        source_version: str | None = None,
+    ) -> tuple[Any, dict[str, Any] | None]:
+        """把来源定位收敛到 payload_json.sourceLocation，兼容嵌套候选/载荷结构。"""
+        if not isinstance(payload, dict):
+            return payload, None
+        location: dict[str, Any] | None = None
+        for candidate in (payload.get("sourceLocation"), payload.get("payload"), payload.get("candidate")):
+            if isinstance(candidate, dict) and isinstance(candidate.get("sourceLocation"), dict):
+                location = dict(candidate["sourceLocation"])
+                break
+        if location is None and any(
+            payload.get(key) for key in ("sourceDb", "sourceTable")
+        ):
+            location = {
+                "sourceDb": payload.get("sourceDb"),
+                "sourceTable": payload.get("sourceTable"),
+                "sourceRecordId": payload.get("sourceRecordId") or source_record_id,
+                "sourceVersion": payload.get("sourceVersion") or source_version,
+                "field": payload.get("field") or payload.get("fieldPath"),
+            }
+        if location is None:
+            return payload, None
+        # 字段路径必须指向实际失败字段；跨字段/记录级错误使用对象级路径 "$"。
+        errors = payload.get("errors")
+        if not location.get("field") and isinstance(errors, list) and errors:
+            first = errors[0] if isinstance(errors[0], dict) else {}
+            location["field"] = first.get("sourcePath") or first.get("field") or "$"
+        if not location.get("field"):
+            location["field"] = payload.get("field") or payload.get("fieldPath") or "$"
+        if not location.get("sourceRecordId"):
+            location["sourceRecordId"] = source_record_id
+        if not location.get("sourceVersion"):
+            location["sourceVersion"] = payload.get("sourceVersion") or source_version
+        normalized = {
+            "sourceDb": location.get("sourceDb"),
+            "sourceTable": location.get("sourceTable"),
+            "sourceRecordId": location.get("sourceRecordId") or source_record_id,
+            "field": location.get("field") or "$",
+            "sourceVersion": location.get("sourceVersion") or source_version,
+        }
+        enriched = dict(payload)
+        enriched["sourceLocation"] = normalized
+        return enriched, normalized
+
     def _row_to_quarantine(self, row: dict[str, Any], *, duplicate: bool = False) -> dict[str, Any]:
+        payload = _json_loads(row.get("payload_json"), {})
+        source_location = None
+        if isinstance(payload, dict):
+            raw_location = payload.get("sourceLocation")
+            if isinstance(raw_location, dict):
+                source_location = {
+                    "sourceDb": raw_location.get("sourceDb"),
+                    "sourceTable": raw_location.get("sourceTable"),
+                    "sourceRecordId": raw_location.get("sourceRecordId") or row.get("source_record_id"),
+                    "field": raw_location.get("field") or "$",
+                    "sourceVersion": raw_location.get("sourceVersion") or row.get("source_version"),
+                }
+            else:
+                source_location = self._attach_source_location(
+                    payload,
+                    source_record_id=row.get("source_record_id"),
+                    source_version=row.get("source_version"),
+                )[1]
         return {
             "quarantineId": row["quarantine_id"],
             "connectorId": row["connector_id"],
@@ -1808,10 +1881,11 @@ class IntegrationService:
             "mappingVersion": row.get("mapping_version"),
             "sourceRecordId": row.get("source_record_id"),
             "sourceVersion": row.get("source_version"),
+            "sourceLocation": source_location,
             "stage": row["stage"],
             "errorCode": row["error_code"],
             "message": row["message"],
-            "payload": _json_loads(row.get("payload_json"), {}),
+            "payload": payload,
             "status": row["status"],
             "createdAt": row["created_at"],
             "resolvedAt": row.get("resolved_at"),
@@ -2191,15 +2265,21 @@ class IntegrationService:
                         "UPDATE integration_sync_batches SET records_received = records_received + 1, records_rejected = records_rejected + 1 WHERE sync_batch_id = ?",
                         (batch["syncBatchId"],),
                     )
-        effective_cursor = next_cursor if next_cursor is not None else current_cursor
-        if effective_cursor is not None:
-            with self.ledger.conn:
-                self._set_sync_cursor(
-                    connector_id,
-                    cursor=effective_cursor,
-                    last_batch_id=batch["syncBatchId"],
-                    source_cursor=next_cursor,
-                )
+        # 游标提交契约（v0.7 §7）：仅当整批全部成功入账时才推进并持久化游标。
+        # PARTIAL（存在拒收记录）时保留旧游标，下一次同步会从旧游标重放；
+        # 已成功记录依靠数据集幂等身份去重，未成功记录不会因游标前移而丢失。
+        if rejected == 0:
+            effective_cursor = next_cursor if next_cursor is not None else current_cursor
+            if effective_cursor is not None:
+                with self.ledger.conn:
+                    self._set_sync_cursor(
+                        connector_id,
+                        cursor=effective_cursor,
+                        last_batch_id=batch["syncBatchId"],
+                        source_cursor=next_cursor,
+                    )
+        else:
+            effective_cursor = current_cursor
         final_status = "PARTIAL" if rejected else "SUCCEEDED"
         finished = self.finish_sync_batch(batch["syncBatchId"], status=final_status, cursor_after=effective_cursor)
         with self.ledger.conn:
@@ -2831,6 +2911,8 @@ class IntegrationService:
                     "connectorId": connector_id,
                     "mappingVersion": mapping_version,
                 }
+                if isinstance(payload.get("sourceLocation"), dict):
+                    candidate_obj["sourceLocation"] = payload["sourceLocation"]
                 for key, value in candidate_fields.items():
                     if key not in _CANDIDATE_META_KEYS:
                         candidate_obj[key] = value
