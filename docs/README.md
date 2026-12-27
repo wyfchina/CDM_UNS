@@ -22,6 +22,7 @@
 | [ADR 0001：以通用系统契约模拟界定产品候选版](adr/0001-product-candidate-validation-boundary.md) | `已接受（v1.0）` | 界定产品候选版定位、Q1–Q15 产品决策，以及模拟验收与客户环境验收的边界 |
 | [ADR 0002：候选版技术基线](adr/0002-candidate-technical-baseline.md) | `已接受（v1.2）` | 确定候选版 SQLite 单机存储、不引入重型中间件、单写者事务语义、统一迁移入口、备份恢复与最小权限切片 |
 | [ADR 0003：第二场景决策](adr/0003-scenario-2-decision.md) | `已接受（v1.1，PC-6 已实现）` | 锁定第二场景为物料批次影响分析，记录与首场景的结构差异判据、PC-6 复用约束与实现状态 |
+| [待开发功能与演进清单（Backlog）](backlog.md) | `持续维护` | 统一登记已评审暂缓实施的待开发项目、设计要点与启动前置条件（含 VSM 4.0 风格数据归属与通道流向图等） |
 | [产品候选版开发计划](product-candidate-development-plan.md) | `v1.0（PC-1～PC-7 完成）` | 把 ADR 0001 的 Q1–Q15 转换为 PC-0 至 PC-7 工作包、依赖关系与验收门 |
 | [CDM/UNS 制造运营平台改造开发方案](refactor-development-plan.md) | `v1.0` | 六个工作区、总体架构与第二至第八阶段长期规划（执行口径以产品候选版开发计划为准） |
 | [已完成事项业务逻辑完备性与一致性审查](business-logic-consistency-review.md) | `审查记录（快照 commit 9f6c87d 前）` | 记录既有实现的一致性缺口与修复优先级，是 Q5 与 PC-1 的基线依据 |
@@ -44,6 +45,8 @@
 | [模拟器使用说明](operations/simulator-usage.md) | `PC-7 交付文档` | 模拟器启动/样例/重置/故障注入/第二场景样例与契约测试运行方式 |
 | [备份与恢复手册](operations/backup-recovery.md) | `PC-7 交付文档` | 部署级备份内容、备份/恢复命令、恢复后验证、演练步骤与失败码处理 |
 | [客户接入与验收清单](operations/customer-integration-acceptance-checklist.md) | `PC-7 交付文档（模板）` | 客户测试环境准入、部署安全、契约测试、数据语义、业务演练、容量/恢复/FAT/SAT 与结论模板 |
+| [多库脏数据沙盘验证对照表](operations/dirty-sandbox-verification-checklist.md) | `可累加执行清单（v0.7）` | 面向业务与验证人员的并排对照表：业务目的、PowerShell 指令、预期结果、状态记录与后续待累加扩展区 |
+| [v0.7 脏数据沙盘验证与交流改动清单](reviews/v0.7-validation-action-items.md) | `待复核与实施` | 记录已本地修复的 6 个文件与待开发者实施的 4 项改进（信任锚点、发布包排除、未裁决快照、极端脏数据） |
 | [通用外部系统模拟器与连接器契约 v1](specs/simulator-contract-v1.md) | `v1.0 冻结（PC-2 已实施）` | 连接器插件协议、模拟器 REST/MQTT 契约、故障注入、仿真来源标记与契约测试映射 |
 
 ## 商业与交付规划文档
