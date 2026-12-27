@@ -7,6 +7,15 @@
 - 支持基于 ``(cursor_time, record_id)`` 的复合游标增量分页、固定高水位、分页上限与超时；
 - 仅提供 4 类显式声明的无损/确定性字段规范化钩子，解析失败保留原值并标记错误，不做猜测。
 
+生产接入红线（v0.8 文档收口）：
+- 连接器注册时应显式配置 ``enforcedDataOrigin``（如 ``production`` / ``simulation``），
+  候选生成以连接器配置为唯一来源信任锚点，外部报文不得自报升级为生产来源；
+- 面向生产 PLM 的只读视图**必须**显式带入生命周期状态过滤条件，例如仅放行
+  ``STATE = 'RELEASED'`` 或批产冻结版本，排除草稿、工艺仿真预研方案与未发布版本；
+  不得直接对全量 PLM 主表提供无过滤只读查询。
+
+客户接入示例配置见 ``docs/operations/sql-readonly-connector-guide.md``。
+
 本模块仅依赖标准库，不反向依赖 ``control_plane`` 的运行状态；异常类型复用
 ``control_plane.integration.IntegrationCallError`` 以接入统一错误分类。
 """

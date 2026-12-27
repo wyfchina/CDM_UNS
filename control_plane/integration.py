@@ -26,12 +26,19 @@ from typing import Any, Callable
 
 from control_plane.assembly import AssemblyEngine, AssemblyPromoteError
 from control_plane.authorization import authorize_action
+from core.business_rules import (
+    validate_business_code_value,
+    validate_tolerance_specs,
+    validate_work_order_business_rules,
+)
 from core.errors import (
     E_ASSEMBLY_COMPUTED_CYCLE_DETECTED,
     E_ASSEMBLY_COMPUTED_FIELD_READONLY,
     E_ASSEMBLY_INCOMPLETE,
+    E_BUSINESS_CODE_INVALID,
     E_COND_CUSTOM_SCRIPT_FORBIDDEN,
     E_CONFIG_INVALID,
+    E_GOV_ORIGIN_OVERRIDE_FORBIDDEN,
 )
 from core.governance import AuthorityStatus, DataOrigin, validate_governance
 from core.identity import compare_revisions, validate_identity
@@ -499,6 +506,23 @@ _STRING_FIELDS = frozenset(
     }
 )
 _DATE_FIELDS = frozenset({"receivedAt", "occurredAt", "recordedAt", "plannedStartAt", "plannedEndAt", "completedAt"})
+_BUSINESS_CODE_FIELDS = frozenset(
+    {
+        "id",
+        "workOrderCode",
+        "productCode",
+        "productSn",
+        "lotNumber",
+        "materialCode",
+        "routeCode",
+        "operationCode",
+        "executionCode",
+        "roleCode",
+        "assetSerialNumber",
+        "ncrNumber",
+        "gateCode",
+    }
+)
 
 # 目标对象主键字段及可回退的载荷主键字段。
 _PRIMARY_ID_FIELDS: dict[str, tuple[str, ...]] = {
@@ -568,6 +592,7 @@ _CANDIDATE_META_KEYS = frozenset(
         "mappingVersion",
         "candidateStatus",
         "sourceLocation",
+        "originDowngraded",
     }
 )
 
@@ -832,7 +857,10 @@ class IntegrationService:
         mapping_version: str,
         capabilities: list[str] | set[str] | None = None,
         health_handler: Callable[[], Any] | None = None,
+        enforced_data_origin: str | None = None,
+        **compat_kwargs: Any,
     ) -> dict[str, Any]:
+        enforced_origin = self._resolve_enforced_origin(enforced_data_origin, compat_kwargs)
         caps = list(capabilities) if capabilities is not None else ["invoke"]
         record = {
             "connectorId": connector_id,
@@ -842,9 +870,25 @@ class IntegrationService:
             "healthHandler": health_handler,
             "capabilities": caps,
             "mappingVersion": mapping_version,
+            "enforcedDataOrigin": enforced_origin,
         }
         self._connectors[connector_id] = record
         return self._public_connector(record)
+
+    @staticmethod
+    def _resolve_enforced_origin(value: str | None, compat_kwargs: dict[str, Any]) -> str | None:
+        if "enforcedDataOrigin" in compat_kwargs:
+            alias_value = compat_kwargs.pop("enforcedDataOrigin")
+            if value is not None and alias_value is not None and value != alias_value:
+                raise ValueError("enforcedDataOrigin 与 enforced_data_origin 不一致")
+            value = alias_value if value is None else value
+        if compat_kwargs:
+            raise TypeError(f"register_connector 收到未识别参数: {sorted(compat_kwargs)}")
+        if value is None:
+            return None
+        if value not in ("production", "synthetic_demo", "simulation"):
+            raise ValueError("enforcedDataOrigin 必须为 production、synthetic_demo 或 simulation")
+        return str(value)
 
     @staticmethod
     def _supports_pagination(read_method: Callable[..., Any]) -> bool:
@@ -865,8 +909,15 @@ class IntegrationService:
         connector_type: str,
         mapping_version: str = "unmapped",
         capabilities: list[str] | set[str] | None = None,
+        enforced_data_origin: str | None = None,
+        **compat_kwargs: Any,
     ) -> dict[str, Any]:
         """注册连接器插件，兼容统一 read/write/incremental/health_check 协议与自定义 invoke 插件。"""
+        if enforced_data_origin is None and "enforcedDataOrigin" not in compat_kwargs:
+            enforced_data_origin = getattr(plugin, "enforcedDataOrigin", None) or getattr(
+                plugin, "enforced_data_origin", None
+            )
+        enforced_origin = self._resolve_enforced_origin(enforced_data_origin, compat_kwargs)
         explicit_capabilities = capabilities if capabilities is not None else getattr(plugin, "capabilities", None)
         read_method = getattr(plugin, "read", None)
         read_method = read_method if callable(read_method) else None
@@ -925,6 +976,7 @@ class IntegrationService:
             "capabilities": declared,
             "mappingVersion": mapping_version if mapping_version and mapping_version != "unmapped" else (getattr(plugin, "mapping_version", None) or getattr(plugin, "mappingVersion", None) or mapping_version or "v1"),
             "plugin": plugin,
+            "enforcedDataOrigin": enforced_origin,
         }
         self._connectors[connector_id] = record
         return self._public_connector(record)
@@ -937,6 +989,7 @@ class IntegrationService:
             "capabilities": list(record.get("capabilities") or []),
             "supportsPagination": "pagination" in (record.get("capabilities") or []),
             "mappingVersion": record.get("mappingVersion") or "v1",
+            "enforcedDataOrigin": record.get("enforcedDataOrigin"),
             "registered": True,
         }
 
@@ -1780,7 +1833,7 @@ class IntegrationService:
                 stage,
                 error_code,
                 message,
-                json.dumps(payload, ensure_ascii=False, sort_keys=True),
+                json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str),
                 now,
             ),
         )
@@ -2418,6 +2471,19 @@ class IntegrationService:
                     elif isinstance(value, list):
                         if len(value) != 2 or not all(isinstance(v, str) for v in value):
                             add("transform.replace", "replace 列表必须为 [old, new] 两个字符串")
+        if target_kind == "WorkOrder" and target_field == "frozenToleranceSpecs" and "default" in transform:
+            tolerance_report = validate_tolerance_specs(
+                transform.get("default"),
+                path="$.mapping.transform.default",
+            )
+            for issue in tolerance_report.issues:
+                errors.append(
+                    {
+                        "field": "transform.default",
+                        "code": issue.code,
+                        "message": issue.message,
+                    }
+                )
         if enum_map is None:
             enum_map = {}
         if not isinstance(enum_map, dict):
@@ -2644,12 +2710,18 @@ class IntegrationService:
         if target_field in _NUMERIC_FIELDS:
             if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise ValueError(f"字段 {target_field} 需要数值类型，得到 {type(value).__name__}")
+            if target_field == "targetQuantity" and value <= 0:
+                raise ValueError("字段 targetQuantity 必须为大于 0 的数值")
         elif target_field in _STRING_FIELDS:
             if not isinstance(value, str):
                 raise ValueError(f"字段 {target_field} 需要字符串类型，得到 {type(value).__name__}")
         elif target_field in _DATE_FIELDS:
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"字段 {target_field} 需要非空日期时间字符串")
+        if target_field in _BUSINESS_CODE_FIELDS:
+            ok, message = validate_business_code_value(value, field=target_field)
+            if not ok:
+                raise ValueError(f"{E_BUSINESS_CODE_INVALID}: {message}")
         if isinstance(value, (dict, list)) and target_field not in (
             "evidenceRefs",
             "tags",
@@ -2830,7 +2902,11 @@ class IntegrationService:
                     except ValueError as exc:
                         errors.append((mapping["targetField"], mapping["sourcePath"], str(exc)))
                 if errors:
-                    first = errors[0]
+                    quarantine_error_code = (
+                        E_BUSINESS_CODE_INVALID
+                        if any(msg.startswith(f"{E_BUSINESS_CODE_INVALID}:") for _f, _p, msg in errors)
+                        else "E_MAPPING_VALIDATION"
+                    )
                     quarantine = self._record_quarantine(
                         connector_id=connector_id,
                         dataset_id=dataset_id,
@@ -2838,7 +2914,7 @@ class IntegrationService:
                         source_record_id=source_record_id,
                         source_version=source_version,
                         stage="MAPPING_TRANSFORM",
-                        error_code="E_MAPPING_VALIDATION",
+                        error_code=quarantine_error_code,
                         message="; ".join(f"{field}<-{path}: {message}" for field, path, message in errors),
                         payload={"errors": [{"field": f, "sourcePath": p, "message": m} for f, p, m in errors], "payload": payload},
                     )
@@ -2877,8 +2953,40 @@ class IntegrationService:
                     )
                     continue
 
-                data_origin = payload.get("dataOrigin") or payload.get("data_origin")
-                if data_origin not in ("production", "synthetic_demo", "simulation"):
+                connector_meta = self._connectors.get(connector_id, {})
+                declared_origin = payload.get("dataOrigin") or payload.get("data_origin")
+                enforced_origin = connector_meta.get("enforcedDataOrigin")
+                origin_downgraded = False
+                if enforced_origin:
+                    if declared_origin is not None and declared_origin != enforced_origin:
+                        quarantined.append(
+                            self._record_quarantine(
+                                connector_id=connector_id,
+                                dataset_id=dataset_id,
+                                mapping_version=mapping_version,
+                                source_record_id=source_record_id,
+                                source_version=source_version,
+                                stage="MAPPING_GOVERNANCE",
+                                error_code=E_GOV_ORIGIN_OVERRIDE_FORBIDDEN,
+                                message="数据来源声明与连接器配置不一致，已隔离",
+                                payload={
+                                    "connectorId": connector_id,
+                                    "enforcedDataOrigin": enforced_origin,
+                                    "declaredDataOrigin": declared_origin,
+                                    "sourceRecordId": source_record_id,
+                                    "payload": _mask_secrets(payload) if isinstance(payload, dict) else payload,
+                                },
+                            )
+                        )
+                        continue
+                    data_origin = enforced_origin
+                elif declared_origin == "production":
+                    # 未配置连接器级来源信任锚点时，报文不得自报升级为生产来源。
+                    data_origin = "synthetic_demo"
+                    origin_downgraded = True
+                elif declared_origin in ("synthetic_demo", "simulation"):
+                    data_origin = declared_origin
+                else:
                     data_origin = (
                         "simulation"
                         if str(payload.get("source") or "").lower() == "simulated"
@@ -2892,7 +3000,6 @@ class IntegrationService:
                     if requested_status in ("approved", "field_verified", "candidate_not_approved"):
                         authority_status = requested_status
                 revision = payload.get("revision") or f"rev-{source_version}"
-                connector_meta = self._connectors.get(connector_id, {})
                 candidate_obj = {
                     "kind": target_kind,
                     "id": target_id,
@@ -2911,6 +3018,8 @@ class IntegrationService:
                     "connectorId": connector_id,
                     "mappingVersion": mapping_version,
                 }
+                if origin_downgraded:
+                    candidate_obj["originDowngraded"] = True
                 if isinstance(payload.get("sourceLocation"), dict):
                     candidate_obj["sourceLocation"] = payload["sourceLocation"]
                 for key, value in candidate_fields.items():
@@ -2922,6 +3031,8 @@ class IntegrationService:
                     "mappedFields": sorted(k for k in candidate_fields if k not in _CANDIDATE_META_KEYS),
                     "mappingIds": [m["mappingId"] for m in mapping_rows],
                 }
+                if origin_downgraded:
+                    validation_payload["originDowngraded"] = True
                 if not validate_governance(data_origin, authority_status).passed:
                     quarantined.append(
                         self._record_quarantine(
@@ -3362,10 +3473,22 @@ class IntegrationService:
                 else:
                     identity_report = validate_identity(object_payload, path="$.object")
                     governance_report = validate_governance(object_payload.get("dataOrigin"), object_payload.get("authorityStatus"))
+                    business_report = validate_work_order_business_rules(object_payload, path="$.object")
                     pre_report = ValidationReport()
                     pre_report.merge(identity_report)
                     pre_report.merge(governance_report)
+                    pre_report.merge(business_report)
                     if not pre_report.passed:
+                        first_business = next(
+                            (issue for issue in business_report.issues if issue.code.startswith("E_TOLERANCE_")),
+                            None,
+                        )
+                        quarantine_code = first_business.code if first_business is not None else "E_PROMOTION_VALIDATION"
+                        quarantine_message = (
+                            "候选对象业务校验失败: " + "; ".join(issue.message for issue in business_report.issues[:3])
+                            if first_business is not None
+                            else "候选对象身份或治理校验失败"
+                        )
                         quarantine = self._record_quarantine(
                             connector_id=candidate_row["connector_id"],
                             dataset_id=candidate_row["dataset_id"],
@@ -3373,15 +3496,17 @@ class IntegrationService:
                             source_record_id=candidate_row["source_record_id"],
                             source_version=candidate_row["source_version"],
                             stage="PROMOTION_VALIDATION",
-                            error_code="E_PROMOTION_VALIDATION",
-                            message="候选对象身份或治理校验失败",
+                            error_code=quarantine_code,
+                            message=quarantine_message,
                             payload=object_payload,
                         )
                         self.ledger.conn.execute(
                             "UPDATE integration_candidates SET status = 'QUARANTINED' WHERE candidate_id = ?",
                             (candidate_id,),
                         )
-                        error_to_raise = ValueError(f"候选提升校验失败，已进入隔离区 {quarantine['quarantineId']}")
+                        error_to_raise = ValueError(
+                            f"候选提升校验失败（{quarantine_code}），已进入隔离区 {quarantine['quarantineId']}: {quarantine_message}"
+                        )
                     else:
                         report = self.ledger.upsert_cdm_object_and_outbox(
                             obj=object_payload,

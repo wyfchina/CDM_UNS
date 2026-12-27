@@ -90,7 +90,7 @@ class SimulateRequest(BaseModel):
 class DisposeNcrRequest(BaseModel):
     disposition: str
     ncrStatus: str = "CLOSED"
-    actor: str = "qa-engineer"
+    actor: str | None = None
     role: str | None = None
     summaryNote: str = ""
     idempotencyKey: str | None = None
@@ -106,32 +106,82 @@ class QualityGateReleaseRequest(BaseModel):
     idempotencyKey: str | None = None
 
 
+def _clean_identity_value(value: Any) -> str | None:
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _resolve_identity_parts(
+    *,
+    header_actor: Any,
+    header_role: Any,
+    body_actor: Any,
+    body_role: Any,
+    actor_fallback: str | None = "",
+    role_fallback: str | None = None,
+) -> tuple[str, str | None, dict[str, Any] | None]:
+    """统一解析请求头/请求体身份；两侧同时出现且不一致时返回冲突详情。"""
+    h_actor = _clean_identity_value(header_actor)
+    h_role = _clean_identity_value(header_role)
+    b_actor = _clean_identity_value(body_actor)
+    b_role = _clean_identity_value(body_role)
+    conflict: dict[str, Any] | None = None
+    if h_actor is not None and b_actor is not None and h_actor != b_actor:
+        conflict = {
+            "field": "actor",
+            "headerActor": h_actor,
+            "bodyActor": b_actor,
+            "headerRole": h_role,
+            "bodyRole": b_role,
+        }
+    elif h_role is not None and b_role is not None and h_role != b_role:
+        conflict = {
+            "field": "role",
+            "headerActor": h_actor,
+            "bodyActor": b_actor,
+            "headerRole": h_role,
+            "bodyRole": b_role,
+        }
+    if conflict is not None:
+        return "", None, conflict
+    actor = h_actor or b_actor or _clean_identity_value(actor_fallback) or "anonymous"
+    role = h_role or b_role or _clean_identity_value(role_fallback)
+    return actor, role, None
+
+
 def _resolve_request_identity(
     request: Request,
     *,
-    actor_fallback: str,
-    role_fallback: str | None,
-) -> tuple[str, str | None]:
-    """请求头身份优先，缺失时回退请求体/历史默认值，保证与顶栏角色切换一致。"""
-    header_actor = (request.headers.get("X-Actor-Id") or "").strip()
-    header_role = (request.headers.get("X-Actor-Role") or "").strip()
-    actor = header_actor or actor_fallback
-    role = header_role or ((role_fallback or "").strip() or None)
-    return actor, role
+    body_actor: Any = None,
+    body_role: Any = None,
+    actor_fallback: str | None = "",
+    role_fallback: str | None = None,
+) -> tuple[str, str | None, dict[str, Any] | None]:
+    """请求头与请求体共用统一身份解析，返回 (actor, role, conflict)。"""
+    return _resolve_identity_parts(
+        header_actor=request.headers.get("X-Actor-Id"),
+        header_role=request.headers.get("X-Actor-Role"),
+        body_actor=body_actor,
+        body_role=body_role,
+        actor_fallback=actor_fallback,
+        role_fallback=role_fallback,
+    )
 
 
 class IntegrationCallRequest(BaseModel):
     connectorId: str
     operation: str
     payload: dict[str, Any] = {}
-    actor: str = "integration-operator"
+    actor: str | None = None
     idempotencyKey: str
     maxAttempts: int = 3
 
 
 class AdoptWorkOrderRequest(BaseModel):
     workOrderId: str
-    actor: str = "workbench-operator"
+    actor: str | None = None
     role: str | None = None
     idempotencyKey: str | None = None
 
@@ -139,7 +189,7 @@ class AdoptWorkOrderRequest(BaseModel):
 class ConfirmProductRequest(BaseModel):
     productSnId: str
     workOrderId: str | None = None
-    actor: str = "workbench-operator"
+    actor: str | None = None
     role: str | None = None
     idempotencyKey: str | None = None
 
@@ -149,7 +199,7 @@ class StartOperationRequest(BaseModel):
     productSnId: str
     roleId: str = "role-tightening-03"
     operationDefId: str = "op-torque-seal-10"
-    actor: str = "workbench-operator"
+    actor: str | None = None
     role: str | None = None
     idempotencyKey: str | None = None
 
@@ -160,7 +210,7 @@ class ConsumeMaterialRequest(BaseModel):
     quantity: float
     workPointCode: str
     unitOfMeasure: str | None = None
-    actor: str = "workbench-operator"
+    actor: str | None = None
     role: str | None = None
     idempotencyKey: str | None = None
 
@@ -173,7 +223,7 @@ class RequestInspectionRequest(BaseModel):
     inspectorId: str
     inspectionResult: str = "CONDITIONAL"
     summaryNote: str = ""
-    actor: str = "quality-engineer"
+    actor: str | None = None
     role: str | None = None
     idempotencyKey: str | None = None
 
@@ -181,7 +231,7 @@ class RequestInspectionRequest(BaseModel):
 class RevokeQualityReleaseRequest(BaseModel):
     productSnId: str
     reason: str = ""
-    actor: str = "qa-lead-wang"
+    actor: str | None = None
     role: str | None = None
     idempotencyKey: str | None = None
 
@@ -197,7 +247,7 @@ class IntegrationMappingRequest(BaseModel):
 
 
 class ConfirmMappingRequest(BaseModel):
-    actor: str = "data-steward"
+    actor: str | None = None
 
 
 class IntegrationDatasetRequest(BaseModel):
@@ -212,12 +262,12 @@ class IntegrationDatasetRequest(BaseModel):
 class IntegrationMappingExecuteRequest(BaseModel):
     connectorId: str
     mappingVersion: str = "v1"
-    actor: str = "data-steward"
+    actor: str | None = None
     datasetIds: list[str] | None = None
 
 
 class IntegrationCandidatePromoteRequest(BaseModel):
-    actor: str = "data-steward"
+    actor: str | None = None
     action: str | None = None
     role: str | None = None
 
@@ -236,18 +286,18 @@ class IntegrationSyncRequest(BaseModel):
     operation: str = "incremental-work-orders"
     payload: dict[str, Any] = {}
     cursor: str | None = None
-    actor: str = "integration-operator"
+    actor: str | None = None
 
 
 class IntegrationReconcileRequest(BaseModel):
-    actor: str = "integration-operator"
+    actor: str | None = None
     resolution: str
     note: str = ""
     response: dict[str, Any] | None = None
 
 
 class IntegrationResumeRequest(BaseModel):
-    actor: str = "integration-operator"
+    actor: str | None = None
     note: str = ""
 
 
@@ -284,14 +334,14 @@ class RuntimeBackupRequest(BaseModel):
 
 
 class ClosedLoopResumeRequest(BaseModel):
-    actor: str = "workbench-operator"
+    actor: str | None = None
 
 
 class SourceRevisionRequest(BaseModel):
     workOrderId: str
     sourceVersion: str
     payload: dict[str, Any]
-    actor: str = "data-steward"
+    actor: str | None = None
 
 
 class ClosedLoopAsyncEventRequest(BaseModel):
@@ -308,17 +358,17 @@ class ChangeRequestCreate(BaseModel):
 
 
 class ChangeRequestApproval(BaseModel):
-    actor: str = "governance-approver"
-    role: str = "governance-approver"
+    actor: str | None = None
+    role: str | None = None
     effectiveFrom: str | None = None
 
 
 class ChangeRequestApply(BaseModel):
-    actor: str = "release-manager"
+    actor: str | None = None
 
 
 class ChangeRequestRollback(BaseModel):
-    actor: str = "release-manager"
+    actor: str | None = None
     backupName: str
 
 
@@ -379,18 +429,102 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
     app.state.service = svc
     app.state.hub = hub
 
+    def _identity_conflict_response(
+        request: Request,
+        conflict: dict[str, Any],
+        *,
+        action: str = "",
+    ) -> JSONResponse:
+        append_structured_log(
+            svc.runtime_dir,
+            "identity_conflict",
+            level="WARNING",
+            method=request.method,
+            path=request.url.path,
+            action=action or None,
+            headerActor=conflict.get("headerActor"),
+            bodyActor=conflict.get("bodyActor"),
+            headerRole=conflict.get("headerRole"),
+            bodyRole=conflict.get("bodyRole"),
+            field=conflict.get("field"),
+        )
+        try:
+            with svc.ledger.conn:
+                write_audit_record(
+                    svc.ledger.conn,
+                    tx_id=f"tx-{uuid.uuid4().hex[:12]}",
+                    action="IDENTITY_CONFLICT_BLOCKED",
+                    actor="anonymous",
+                    target_kind="IdentityConflict",
+                    target_id=f"{request.method} {request.url.path}",
+                    target_revision=str(conflict.get("field") or "identity"),
+                    before_state={
+                        "path": request.url.path,
+                        "method": request.method,
+                        "action": action or None,
+                        **conflict,
+                    },
+                    after_state={
+                        "errorCode": "E_IDENTITY_CONFLICT",
+                        "blocked": True,
+                    },
+                    recorded_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                )
+        except Exception:  # noqa: BLE001
+            append_structured_log(
+                svc.runtime_dir,
+                "identity_conflict_audit_failed",
+                level="ERROR",
+                method=request.method,
+                path=request.url.path,
+                action=action or None,
+            )
+        return JSONResponse(
+            status_code=400,
+            content={
+                "errorCode": "E_IDENTITY_CONFLICT",
+                "detail": "请求头身份与请求体身份不一致，已拒绝本次操作。",
+            },
+        )
+
+    def _resolve_or_response(
+        request: Request,
+        *,
+        body_actor: Any = None,
+        body_role: Any = None,
+        actor_fallback: str | None = "",
+        role_fallback: str | None = None,
+        action: str = "",
+    ) -> tuple[str, str | None, JSONResponse | None]:
+        actor, role, conflict = _resolve_request_identity(
+            request,
+            body_actor=body_actor,
+            body_role=body_role,
+            actor_fallback=actor_fallback,
+            role_fallback=role_fallback,
+        )
+        if conflict is not None:
+            return "", None, _identity_conflict_response(request, conflict, action=action)
+        return actor, role, None
+
     def _require_api_action(
         request: Request,
         action: str,
         *,
         actor_fallback: str = "",
         role_fallback: str | None = None,
+        body_actor: Any = None,
+        body_role: Any = None,
     ) -> JSONResponse | None:
-        actor, role = _resolve_request_identity(
+        actor, role, conflict = _resolve_request_identity(
             request,
+            body_actor=body_actor,
+            body_role=body_role,
             actor_fallback=actor_fallback or "anonymous",
             role_fallback=role_fallback,
         )
+        if conflict is not None:
+            return _identity_conflict_response(request, conflict, action=action)
         report = authorize_action(role, action, actor=actor)
         if report.passed:
             return None
@@ -658,34 +792,68 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
             return JSONResponse(status_code=404, content={"error": "change request not found"})
 
     @app.post("/api/v1/governance/change-requests/{change_id}/approve")
-    async def approve_change_request(change_id: str, req: ChangeRequestApproval) -> JSONResponse:
+    async def approve_change_request(change_id: str, req: ChangeRequestApproval, request: Request) -> JSONResponse:
+        actor, role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            body_role=req.role,
+            actor_fallback="governance-approver",
+            role_fallback="governance-approver",
+            action="ApproveChangeRequest",
+        )
+        if conflict is not None:
+            return conflict
         try:
-            return {"changeRequest": svc.change_governance.approve(change_id, actor=req.actor, role=req.role, effective_from=req.effectiveFrom)}
+            return {"changeRequest": svc.change_governance.approve(change_id, actor=actor, role=role, effective_from=req.effectiveFrom)}
         except KeyError:
             return JSONResponse(status_code=404, content={"error": "change request not found"})
         except ValueError as exc:
             return JSONResponse(status_code=409, content={"error": str(exc)})
 
     @app.post("/api/v1/governance/change-requests/{change_id}/apply")
-    async def apply_change_request(change_id: str, req: ChangeRequestApply) -> JSONResponse:
+    async def apply_change_request(change_id: str, req: ChangeRequestApply, request: Request) -> JSONResponse:
+        actor, _role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            actor_fallback="release-manager",
+            action="ApplyChangeRequest",
+        )
+        if conflict is not None:
+            return conflict
         try:
-            return {"changeRequest": svc.change_governance.apply(change_id, actor=req.actor)}
+            return {"changeRequest": svc.change_governance.apply(change_id, actor=actor)}
         except KeyError:
             return JSONResponse(status_code=404, content={"error": "change request not found"})
         except ValueError as exc:
             return JSONResponse(status_code=409, content={"error": str(exc)})
 
     @app.post("/api/v1/governance/change-requests/{change_id}/activate")
-    async def activate_change_request(change_id: str, req: ChangeRequestApply) -> JSONResponse:
+    async def activate_change_request(change_id: str, req: ChangeRequestApply, request: Request) -> JSONResponse:
+        actor, _role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            actor_fallback="release-manager",
+            action="ApplyChangeRequest",
+        )
+        if conflict is not None:
+            return conflict
         try:
-            return {"changeRequest": svc.change_governance.activate(change_id, actor=req.actor)}
+            return {"changeRequest": svc.change_governance.activate(change_id, actor=actor)}
         except (KeyError, ValueError) as exc:
             return JSONResponse(status_code=409, content={"error": str(exc)})
 
     @app.post("/api/v1/governance/change-requests/{change_id}/rollback")
-    async def rollback_change_request(change_id: str, req: ChangeRequestRollback) -> JSONResponse:
+    async def rollback_change_request(change_id: str, req: ChangeRequestRollback, request: Request) -> JSONResponse:
+        actor, _role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            actor_fallback="release-manager",
+            action="RollbackChangeRequest",
+        )
+        if conflict is not None:
+            return conflict
         try:
-            return {"changeRequest": svc.change_governance.rollback(change_id, actor=req.actor, backup_name=req.backupName)}
+            return {"changeRequest": svc.change_governance.rollback(change_id, actor=actor, backup_name=req.backupName)}
         except (KeyError, ValueError) as exc:
             return JSONResponse(status_code=409, content={"error": str(exc)})
 
@@ -1037,7 +1205,15 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
 
     @app.post("/api/v1/workbench/ncr/{ncr_id}/dispose")
     async def dispose_ncr(ncr_id: str, req: DisposeNcrRequest, request: Request) -> JSONResponse:
-        actor, role = _resolve_request_identity(request, actor_fallback=req.actor, role_fallback=req.role)
+        actor, role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            body_role=req.role,
+            actor_fallback="qa-engineer",
+            action="DisposeNonconformance",
+        )
+        if conflict is not None:
+            return conflict
         action = svc.business_actions.execute(
             "DisposeNonconformance", actor=actor, idempotency_key=req.idempotencyKey, role=role,
             request={"ncrId": ncr_id, "disposition": req.disposition, "ncrStatus": req.ncrStatus, "summaryNote": req.summaryNote},
@@ -1066,11 +1242,16 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
 
     @app.post("/api/v1/workbench/quality-gate/release")
     async def release_quality_gate(req: QualityGateReleaseRequest, request: Request) -> JSONResponse:
-        actor, role = _resolve_request_identity(
+        actor, role, conflict = _resolve_or_response(
             request,
+            body_actor=req.actor,
+            body_role=req.role,
             actor_fallback=req.actor or req.approverId,
             role_fallback=req.role,
+            action="RequestQualityRelease",
         )
+        if conflict is not None:
+            return conflict
         action = svc.business_actions.execute(
             "RequestQualityRelease", actor=actor, idempotency_key=req.idempotencyKey, role=role,
             request={"productSnId": req.productSnId, "gateCode": req.gateCode, "publisherId": req.publisherId},
@@ -1116,28 +1297,82 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
         return JSONResponse(status_code=200, content={"passed": True, "result": business, "actionId": action_result.action_id, "replayed": action_result.replayed})
 
     @app.post("/api/v1/workbench/actions/adopt-work-order")
-    async def adopt_work_order(req: AdoptWorkOrderRequest) -> JSONResponse:
-        return _action_response(svc.adopt_work_order(req.workOrderId, actor=req.actor, idempotency_key=req.idempotencyKey, role=req.role))
+    async def adopt_work_order(req: AdoptWorkOrderRequest, request: Request) -> JSONResponse:
+        actor, role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            body_role=req.role,
+            actor_fallback="workbench-operator",
+            action="AdoptWorkOrder",
+        )
+        if conflict is not None:
+            return conflict
+        return _action_response(svc.adopt_work_order(req.workOrderId, actor=actor, idempotency_key=req.idempotencyKey, role=role))
 
     @app.post("/api/v1/workbench/actions/confirm-product")
-    async def confirm_product(req: ConfirmProductRequest) -> JSONResponse:
-        return _action_response(svc.confirm_product(req.productSnId, work_order_id=req.workOrderId, actor=req.actor, idempotency_key=req.idempotencyKey, role=req.role))
+    async def confirm_product(req: ConfirmProductRequest, request: Request) -> JSONResponse:
+        actor, role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            body_role=req.role,
+            actor_fallback="workbench-operator",
+            action="ConfirmProduct",
+        )
+        if conflict is not None:
+            return conflict
+        return _action_response(svc.confirm_product(req.productSnId, work_order_id=req.workOrderId, actor=actor, idempotency_key=req.idempotencyKey, role=role))
 
     @app.post("/api/v1/workbench/actions/start-operation")
-    async def start_operation(req: StartOperationRequest) -> JSONResponse:
-        return _action_response(svc.start_operation(req.executionCode, product_sn_id=req.productSnId, role_id=req.roleId, operation_def_id=req.operationDefId, actor=req.actor, idempotency_key=req.idempotencyKey, role=req.role))
+    async def start_operation(req: StartOperationRequest, request: Request) -> JSONResponse:
+        actor, role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            body_role=req.role,
+            actor_fallback="workbench-operator",
+            action="StartOperation",
+        )
+        if conflict is not None:
+            return conflict
+        return _action_response(svc.start_operation(req.executionCode, product_sn_id=req.productSnId, role_id=req.roleId, operation_def_id=req.operationDefId, actor=actor, idempotency_key=req.idempotencyKey, role=role))
 
     @app.post("/api/v1/workbench/actions/consume-material")
-    async def consume_material(req: ConsumeMaterialRequest) -> JSONResponse:
-        return _action_response(svc.consume_material(product_sn_id=req.productSnId, material_lot_id=req.materialLotId, quantity=req.quantity, work_point_code=req.workPointCode, actor=req.actor, idempotency_key=req.idempotencyKey, unit_of_measure=req.unitOfMeasure, role=req.role))
+    async def consume_material(req: ConsumeMaterialRequest, request: Request) -> JSONResponse:
+        actor, role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            body_role=req.role,
+            actor_fallback="workbench-operator",
+            action="ConsumeMaterial",
+        )
+        if conflict is not None:
+            return conflict
+        return _action_response(svc.consume_material(product_sn_id=req.productSnId, material_lot_id=req.materialLotId, quantity=req.quantity, work_point_code=req.workPointCode, actor=actor, idempotency_key=req.idempotencyKey, unit_of_measure=req.unitOfMeasure, role=role))
 
     @app.post("/api/v1/workbench/actions/request-inspection")
-    async def request_inspection(req: RequestInspectionRequest) -> JSONResponse:
-        return _action_response(svc.request_inspection(inspection_id=req.inspectionId, execution_id=req.executionId, product_sn_id=req.productSnId, inspection_type=req.inspectionType, inspector_id=req.inspectorId, result=req.inspectionResult, summary_note=req.summaryNote, actor=req.actor, idempotency_key=req.idempotencyKey, role=req.role))
+    async def request_inspection(req: RequestInspectionRequest, request: Request) -> JSONResponse:
+        actor, role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            body_role=req.role,
+            actor_fallback="quality-engineer",
+            action="RequestInspection",
+        )
+        if conflict is not None:
+            return conflict
+        return _action_response(svc.request_inspection(inspection_id=req.inspectionId, execution_id=req.executionId, product_sn_id=req.productSnId, inspection_type=req.inspectionType, inspector_id=req.inspectorId, result=req.inspectionResult, summary_note=req.summaryNote, actor=actor, idempotency_key=req.idempotencyKey, role=role))
 
     @app.post("/api/v1/workbench/actions/revoke-quality-release")
-    async def revoke_quality_release(req: RevokeQualityReleaseRequest) -> JSONResponse:
-        return _action_response(svc.revoke_quality_release(req.productSnId, reason=req.reason, actor=req.actor, idempotency_key=req.idempotencyKey, role=req.role))
+    async def revoke_quality_release(req: RevokeQualityReleaseRequest, request: Request) -> JSONResponse:
+        actor, role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            body_role=req.role,
+            actor_fallback="qa-lead-wang",
+            action="RevokeQualityRelease",
+        )
+        if conflict is not None:
+            return conflict
+        return _action_response(svc.revoke_quality_release(req.productSnId, reason=req.reason, actor=actor, idempotency_key=req.idempotencyKey, role=role))
 
     @app.get("/api/v1/integrations/connectors")
     async def list_integration_connectors() -> dict[str, Any]:
@@ -1152,10 +1387,18 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
         return JSONResponse(status_code=200 if result.get("status") == "HEALTHY" else 503, content={"passed": result.get("status") == "HEALTHY", **result})
 
     @app.post("/api/v1/integrations/call")
-    async def call_integration(req: IntegrationCallRequest) -> JSONResponse:
+    async def call_integration(req: IntegrationCallRequest, request: Request) -> JSONResponse:
+        actor, _role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            actor_fallback="integration-operator",
+            action="IntegrationCall",
+        )
+        if conflict is not None:
+            return conflict
         try:
             result = svc.integrations.invoke(
-                req.connectorId, req.operation, req.payload, actor=req.actor,
+                req.connectorId, req.operation, req.payload, actor=actor,
                 idempotency_key=req.idempotencyKey, max_attempts=max(1, min(req.maxAttempts, 5)),
             )
         except (KeyError, ValueError) as exc:
@@ -1196,10 +1439,18 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
             return JSONResponse(status_code=404, content={"passed": False, "error": str(exc)})
 
     @app.post("/api/v1/integrations/calls/{call_id}/reconcile")
-    async def reconcile_integration_call(call_id: str, req: IntegrationReconcileRequest) -> JSONResponse:
+    async def reconcile_integration_call(call_id: str, req: IntegrationReconcileRequest, request: Request) -> JSONResponse:
+        actor, _role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            actor_fallback="integration-operator",
+            action="ReconcileIntegrationCall",
+        )
+        if conflict is not None:
+            return conflict
         try:
             return JSONResponse(content=svc.integrations.reconcile_call(
-                call_id, actor=req.actor, resolution=req.resolution, note=req.note, response=req.response,
+                call_id, actor=actor, resolution=req.resolution, note=req.note, response=req.response,
             ))
         except KeyError as exc:
             return JSONResponse(status_code=404, content={"passed": False, "error": str(exc)})
@@ -1207,9 +1458,17 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
             return JSONResponse(status_code=400, content={"passed": False, "error": str(exc)})
 
     @app.post("/api/v1/integrations/calls/{call_id}/resume")
-    async def resume_integration_call(call_id: str, req: IntegrationResumeRequest) -> JSONResponse:
+    async def resume_integration_call(call_id: str, req: IntegrationResumeRequest, request: Request) -> JSONResponse:
+        actor, _role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            actor_fallback="integration-operator",
+            action="ResumeIntegrationCall",
+        )
+        if conflict is not None:
+            return conflict
         try:
-            return JSONResponse(content=svc.integrations.resume_call(call_id, actor=req.actor, note=req.note))
+            return JSONResponse(content=svc.integrations.resume_call(call_id, actor=actor, note=req.note))
         except KeyError as exc:
             return JSONResponse(status_code=404, content={"passed": False, "error": str(exc)})
         except ValueError as exc:
@@ -1232,10 +1491,18 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
         return JSONResponse(status_code=200 if validation["passed"] else 422, content=validation)
 
     @app.post("/api/v1/integrations/mappings/execute")
-    async def execute_integration_mapping(req: IntegrationMappingExecuteRequest) -> JSONResponse:
+    async def execute_integration_mapping(req: IntegrationMappingExecuteRequest, request: Request) -> JSONResponse:
+        actor, _role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            actor_fallback="data-steward",
+            action="ExecuteIntegrationMapping",
+        )
+        if conflict is not None:
+            return conflict
         try:
             result = svc.integrations.execute_mapping(
-                req.connectorId, mapping_version=req.mappingVersion, actor=req.actor, dataset_ids=req.datasetIds,
+                req.connectorId, mapping_version=req.mappingVersion, actor=actor, dataset_ids=req.datasetIds,
             )
         except KeyError as exc:
             return JSONResponse(status_code=404, content={"passed": False, "error": str(exc)})
@@ -1265,14 +1532,21 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
         denied = _require_api_action(
             request,
             "PromoteIntegrationCandidate",
-            actor_fallback=req.actor,
-            role_fallback=req.role,
+            actor_fallback="data-steward",
+            body_actor=req.actor,
+            body_role=req.role,
         )
         if denied is not None:
             return denied
-        actor, role = _resolve_request_identity(
-            request, actor_fallback=req.actor, role_fallback=req.role
+        actor, role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            body_role=req.role,
+            actor_fallback="data-steward",
+            action="PromoteIntegrationCandidate",
         )
+        if conflict is not None:
+            return conflict
         try:
             result = svc.integrations.promote_candidate(
                 candidate_id,
@@ -1334,16 +1608,21 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
         denied = _require_api_action(
             request,
             "ResolveAssemblyConflict",
-            actor_fallback=req.actor or "governance-approver",
-            role_fallback=req.role,
+            actor_fallback="governance-approver",
+            body_actor=req.actor,
+            body_role=req.role,
         )
         if denied is not None:
             return denied
-        actor, role = _resolve_request_identity(
+        actor, role, conflict = _resolve_or_response(
             request,
-            actor_fallback=req.actor or "governance-approver",
-            role_fallback=req.role,
+            body_actor=req.actor,
+            body_role=req.role,
+            actor_fallback="governance-approver",
+            action="ResolveAssemblyConflict",
         )
+        if conflict is not None:
+            return conflict
         idempotency_key = req.idempotencyKey or f"resolve-{target_kind}-{target_id}-{uuid.uuid4().hex[:12]}"
         try:
             action_result = svc.business_actions.execute(
@@ -1423,10 +1702,18 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
         return svc.integrations.get_sync_cursor(connectorId)
 
     @app.post("/api/v1/integrations/sync/incremental")
-    async def run_integration_incremental_sync(req: IntegrationSyncRequest) -> JSONResponse:
+    async def run_integration_incremental_sync(req: IntegrationSyncRequest, request: Request) -> JSONResponse:
+        actor, _role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            actor_fallback="integration-operator",
+            action="IntegrationIncrementalSync",
+        )
+        if conflict is not None:
+            return conflict
         try:
             result = svc.integrations.sync_incremental(
-                req.connectorId, operation=req.operation, payload=req.payload, cursor=req.cursor, actor=req.actor,
+                req.connectorId, operation=req.operation, payload=req.payload, cursor=req.cursor, actor=actor,
             )
         except KeyError as exc:
             return JSONResponse(status_code=404, content={"passed": False, "error": str(exc)})
@@ -1447,9 +1734,17 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
             return JSONResponse(status_code=400, content={"passed": False, "error": str(exc)})
 
     @app.post("/api/v1/integrations/mappings/{mapping_id}/confirm")
-    async def confirm_integration_mapping(mapping_id: str, req: ConfirmMappingRequest) -> JSONResponse:
+    async def confirm_integration_mapping(mapping_id: str, req: ConfirmMappingRequest, request: Request) -> JSONResponse:
+        actor, _role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            actor_fallback="data-steward",
+            action="ConfirmIntegrationMapping",
+        )
+        if conflict is not None:
+            return conflict
         try:
-            return {"mapping": svc.integrations.confirm_mapping(mapping_id, actor=req.actor)}
+            return {"mapping": svc.integrations.confirm_mapping(mapping_id, actor=actor)}
         except KeyError as exc:
             return JSONResponse(status_code=404, content={"passed": False, "error": str(exc)})
         except ValueError as exc:
@@ -1600,12 +1895,25 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
 
     @app.post("/api/v1/closed-loop/runs/{run_id}/resume")
     async def closed_loop_resume(run_id: str, request: Request, req: ClosedLoopResumeRequest) -> JSONResponse:
-        denied = _require_api_action(request, "ResumeClosedLoop")
+        denied = _require_api_action(
+            request,
+            "ResumeClosedLoop",
+            body_actor=req.actor,
+            actor_fallback="workbench-operator",
+        )
         if denied is not None:
             return denied
+        actor, _role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            actor_fallback="workbench-operator",
+            action="ResumeClosedLoop",
+        )
+        if conflict is not None:
+            return conflict
         loop = _closed_loop()
         try:
-            result = loop.resume(run_id, actor=req.actor)
+            result = loop.resume(run_id, actor=actor)
         except KeyError as exc:
             return JSONResponse(status_code=404, content={"passed": False, "error": str(exc)})
         except ValueError as exc:
@@ -1627,13 +1935,26 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
 
     @app.post("/api/v1/closed-loop/source-revisions")
     async def closed_loop_source_revision(request: Request, req: SourceRevisionRequest) -> JSONResponse:
-        denied = _require_api_action(request, "ApplySourceRevision")
+        denied = _require_api_action(
+            request,
+            "ApplySourceRevision",
+            body_actor=req.actor,
+            actor_fallback="data-steward",
+        )
         if denied is not None:
             return denied
+        actor, _role, conflict = _resolve_or_response(
+            request,
+            body_actor=req.actor,
+            actor_fallback="data-steward",
+            action="ApplySourceRevision",
+        )
+        if conflict is not None:
+            return conflict
         loop = _closed_loop()
         try:
             result = loop.apply_work_order_source_revision(
-                req.workOrderId, req.payload, source_version=req.sourceVersion, actor=req.actor
+                req.workOrderId, req.payload, source_version=req.sourceVersion, actor=actor
             )
         except KeyError as exc:
             return JSONResponse(status_code=404, content={"passed": False, "error": str(exc)})

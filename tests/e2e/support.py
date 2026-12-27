@@ -10,14 +10,23 @@ ERP_CONN = "e2e-erp"
 PLM_CONN = "e2e-plm"
 
 
-def register_connectors(integration: Any) -> None:
-    for connector_id, system_kind in ((ERP_CONN, "ERP"), (PLM_CONN, "PLM")):
+def register_connectors(
+    integration: Any,
+    *,
+    erp_origin: str = "simulation",
+    plm_origin: str = "simulation",
+) -> None:
+    for connector_id, system_kind, enforced_origin in (
+        (ERP_CONN, "ERP", erp_origin),
+        (PLM_CONN, "PLM", plm_origin),
+    ):
         integration.register_connector(
             connector_id,
             system_kind=system_kind,
             connector_type="mock",
             handler=lambda operation, payload: {"ok": True},
             mapping_version="v1",
+            enforcedDataOrigin=enforced_origin,
         )
 
 
@@ -219,7 +228,7 @@ def seed_conflict_scenario(integration: Any) -> dict[str, str]:
 def seed_origin_mix_scenario(integration: Any) -> dict[str, str]:
     """场景 3：生产 ERP 已暂存，仿真的 PLM 试图补齐，触发不可强接红线。"""
 
-    register_connectors(integration)
+    register_connectors(integration, erp_origin="production", plm_origin="simulation")
     save_mappings(integration)
     wo_id = "wo-e2e-origin-mix"
     erp = ingest_candidate(

@@ -639,7 +639,10 @@ def test_pc5_deploy_cli_install_status_verify_and_upgrade(tmp_path):
     script = str(ROOT_DIR / "scripts" / "deploy.py")
 
     def _run(*args: str) -> tuple[int, dict]:
-        proc = subprocess.run([py, script, *args], cwd=str(ROOT_DIR), capture_output=True, text=True, encoding="utf-8")
+        env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
+        proc = subprocess.run(
+            [py, script, *args], cwd=str(ROOT_DIR), capture_output=True, text=True, encoding="utf-8", env=env
+        )
         return proc.returncode, json.loads(proc.stdout)
 
     code, installed = _run("install", "--profile", str(PROFILE_PATH), "--deployment-root", str(root), "--package-version", "0.2.0")

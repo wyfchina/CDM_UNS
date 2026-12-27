@@ -9,8 +9,8 @@
       "required": ["lotNumber", "materialCode", "quantity", "unitOfMeasure", "lotStatus"],
       "properties": {
         "kind": { "const": "MaterialLot" },
-        "lotNumber": { "type": "string", "minLength": 1 },
-        "materialCode": { "type": "string", "minLength": 1 },
+        "lotNumber": { "$ref": "common/metadata.schema.json#/$defs/BusinessCode" },
+        "materialCode": { "$ref": "common/metadata.schema.json#/$defs/BusinessCode" },
         "supplierCode": { "type": "string" },
         "quantity": { "type": "number", "minimum": 0 },
         "unitOfMeasure": { "type": "string", "minLength": 1 },

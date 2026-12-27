@@ -36,6 +36,10 @@ from control_plane.version import APP_VERSION
 
 
 def main() -> int:
+    # Windows 中文路径/默认 GBK 控制台下显式切换 stdout/stderr 为 UTF-8，避免 JSON 输出乱码。
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description="CDM/UNS 独立部署安装、升级、备份恢复命令行")
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -94,13 +98,13 @@ def main() -> int:
         else:
             result = verify_deployment(args.deployment_root)
     except DeploymentError as exc:
-        print(json.dumps({"ok": False, "errorCode": exc.code, "detail": exc.message}, ensure_ascii=False, indent=2))
+        print(json.dumps({"ok": False, "errorCode": exc.code, "detail": exc.message}, ensure_ascii=True, indent=2))
         return 2
     except Exception as exc:  # noqa: BLE001
         print(json.dumps({"ok": False, "errorCode": "E_DEPLOYMENT_UNEXPECTED", "detail": str(exc)},
-                         ensure_ascii=False, indent=2))
+                         ensure_ascii=True, indent=2))
         return 3
-    print(json.dumps(result, ensure_ascii=False, indent=2))
+    print(json.dumps(result, ensure_ascii=True, indent=2))
     return 0
 
 

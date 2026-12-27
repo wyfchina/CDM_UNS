@@ -61,13 +61,23 @@ def _specs(lower: float = 30.0, upper: float = 35.0) -> list[dict[str, Any]]:
     ]
 
 
-def _register(integration: Any, connector_id: str, system_kind: str) -> None:
+def _register(
+    integration: Any,
+    connector_id: str,
+    system_kind: str,
+    *,
+    enforced_origin: str | None = None,
+) -> None:
+    kwargs: dict[str, Any] = {}
+    if enforced_origin is not None:
+        kwargs["enforcedDataOrigin"] = enforced_origin
     integration.register_connector(
         connector_id,
         system_kind=system_kind,
         connector_type="mock",
         handler=lambda operation, payload: {"ok": True},
         mapping_version="v1",
+        **kwargs,
     )
 
 
@@ -84,11 +94,16 @@ def _save_mappings(integration: Any, connector_id: str, defs: list[tuple[str, st
         integration.confirm_mapping(saved["mappingId"], actor="steward-1")
 
 
-def _setup(tmp_path: Path) -> tuple[ControlPlaneService, Any]:
+def _setup(
+    tmp_path: Path,
+    *,
+    erp_origin: str | None = None,
+    plm_origin: str | None = None,
+) -> tuple[ControlPlaneService, Any]:
     service = ControlPlaneService(runtime_dir=tmp_path / "runtime", initial_env="test")
     integration = service.integrations
-    _register(integration, ERP_CONN, "ERP")
-    _register(integration, PLM_CONN, "PLM")
+    _register(integration, ERP_CONN, "ERP", enforced_origin=erp_origin)
+    _register(integration, PLM_CONN, "PLM", enforced_origin=plm_origin)
     _save_mappings(
         integration,
         ERP_CONN,
@@ -318,7 +333,7 @@ def test_a03_reverse_arrival_order_is_equivalent(tmp_path: Path) -> None:
 
 
 def test_a18_synthesized_object_metadata_rules(tmp_path: Path) -> None:
-    service, integration = _setup(tmp_path)
+    service, integration = _setup(tmp_path, erp_origin="production", plm_origin="production")
     result = _assemble(
         service,
         integration,
@@ -340,7 +355,7 @@ def test_a18_synthesized_object_metadata_rules(tmp_path: Path) -> None:
     assert obj["occurredAt"] and obj["receivedAt"] and obj["recordedAt"]
     assert obj["revision"] == "rev-001"
     # 非生产来源强制保守权威等级
-    service2, integration2 = _setup(tmp_path / "sim")
+    service2, integration2 = _setup(tmp_path / "sim", erp_origin="simulation", plm_origin="simulation")
     sim_result = _assemble(
         service2,
         integration2,
@@ -457,11 +472,15 @@ def test_a07_same_version_different_content_quarantines_and_locks_conflict(tmp_p
     ]
     assert len(conflict_rows) == 1
     assert conflict_rows[0]["fields"]["targetQuantity"] == 999
-    assert any(q["error_code"] == ERRORS["CONFLICT"] for q in _quarantines(integration))
+    matched = [q for q in _quarantines(integration) if q["error_code"] == ERRORS["CONFLICT"]]
+    assert matched
+    q_payload = json.loads(matched[0]["payload_json"])
+    assert q_payload["sourceSystem"] == "ERP"
+    assert q_payload["differences"]["targetQuantity"] == {"active": 10, "incoming": 999}
 
 
 def test_a08_origin_mix_is_blocked_and_conflicted(tmp_path: Path) -> None:
-    service, integration = _setup(tmp_path)
+    service, integration = _setup(tmp_path, erp_origin="production", plm_origin="simulation")
     erp_candidate = _candidate(
         integration,
         ERP_CONN,
@@ -745,7 +764,8 @@ def test_baseline_adoption_checks_origin_and_version_format_before_adoption(tmp_
     baseline_id = "wo-baseline-guard-1"
     baseline = _seed_baseline(service, integration, tmp_path, baseline_id)
 
-    # 同业务值但来源不同：不得直接走 BASELINE_ADOPTED，必须按来源混拼隔离
+    # 同业务值但来源不同：必须先由连接器显式锚定生产来源，再隔离来源混拼
+    _register(integration, ERP_CONN, "ERP", enforced_origin="production")
     mismatch = _candidate(
         integration,
         ERP_CONN,
@@ -774,6 +794,7 @@ def test_baseline_adoption_checks_origin_and_version_format_before_adoption(tmp_
     ).fetchone()[0] == 1
 
     # 非法版本格式也必须在基线接管之前拦截
+    _register(integration, ERP_CONN, "ERP", enforced_origin="simulation")
     bad_version_id = "wo-baseline-guard-2"
     baseline2 = _seed_baseline(service, integration, tmp_path, bad_version_id)
     bad_version = _candidate(
@@ -1007,6 +1028,7 @@ def test_a11_conflict_resolution_keep_active_accept_next_revision_and_origin_gua
     assert prov["fieldProvenance"]["targetQuantity"]["groupId"] == "erp_plan"
 
     # 来源混拼红线：禁止 ACCEPT，但允许 KEEP 回退到未冲突状态
+    _register(integration, ERP_CONN, "ERP", enforced_origin="production")
     mixed_id = "wo-ms-origin-resolve"
     erp_candidate = _candidate(
         integration,
@@ -1248,7 +1270,7 @@ def test_a21_frontend_business_copy_and_assembly_panels_contract() -> None:
     # 缓存版本同步更新
     assert "i18n.js?v=20261222d" in index_html
     assert "identity.js?v=20261222d" in index_html
-    assert "governance-integration-v2.js?v=20261223a" in index_html
+    assert "governance-integration-v2.js?v=20261225a" in index_html
     assert "styles.css?v=20261222h" in index_html
     # 候选提升失败后保留详情卡片并刷新拼装面板；业务视角展示业务化拼装错误
     assert "friendlyAssemblyError" in gov_js
@@ -1256,6 +1278,7 @@ def test_a21_frontend_business_copy_and_assembly_panels_contract() -> None:
     # 业务视角字段值与来源可读性：受控动作展示正式值、来源标明系统、隔离原因与哈希业务化
     for needle in (
         "latestOfficialObject", "assemblySourceText", "quarantineReasonLabel",
+        "inferSystemKind", "冲突来源系统", "当前生效值", "本次传入值",
         "权威写入", "受控动作写入", "frozenToleranceSha256", "…",
         "zhOrderStatus(value)", "quarantineReasonLabel(item)", "tech-only",
     ):

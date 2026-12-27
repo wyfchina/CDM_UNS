@@ -9,7 +9,7 @@
       "required": ["gateCode", "productSnRef", "decision", "approverId", "evidenceRefs"],
       "properties": {
         "kind": { "const": "QualityGateRelease" },
-        "gateCode": { "type": "string", "minLength": 1 },
+        "gateCode": { "$ref": "common/metadata.schema.json#/$defs/BusinessCode" },
         "productSnRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
         "decision": { "type": "string", "enum": ["RELEASED", "BLOCKED", "CONDITIONAL_RELEASE"] },
         "approverId": { "type": "string", "minLength": 1 },

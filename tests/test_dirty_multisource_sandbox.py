@@ -676,3 +676,135 @@ def test_business_friendly_i18n_covers_new_quarantine_codes() -> None:
         "W_TIME_TRANSPORT_DELAY",
     ):
         assert code in text, f"i18n.js 缺少 {code} 的中文业务映射"
+
+
+def test_extra_non_positive_qty_plan_is_quarantined(tmp_path: Path) -> None:
+    """v0.7 §2.4：QTY_PLAN <= 0（-10、0）在映射校验阶段拦截进隔离区，不生成候选。"""
+    from scripts.run_dirty_sandbox import SandboxContext, _read_erp_row
+
+    db_dir = tmp_path / "db"
+    paths = reset_sandbox_dbs(db_dir)
+    ctx = SandboxContext(db_dir, tmp_path / "runtime", "EXTRA_QTY", systems=("ERP",))
+    ctx.ensure_erp_mappings()
+    cid = ctx.connector_ids["ERP"]
+    conn = sqlite3.connect(paths["ERP"])
+    try:
+        for idx, (wo, qty) in enumerate((("WO-EXTRA-NEG", "-10"), ("WO-EXTRA-ZERO", "0")), start=1):
+            conn.execute(
+                "INSERT OR REPLACE INTO MO_HDR (MO_NO, ITEM_CD, QTY_PLAN, WKCTR_CD, VER_NO, STAT_CD, DEL_FLG, UPD_TS_LOCAL) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (wo, f"MAT-EXTRA-{idx}", qty, "role-tightening-03", "1", "RELEASED", "N", f"2026-12-23 12:0{idx}:00"),
+            )
+        conn.commit()
+    finally:
+        conn.close()
+    for wo, qty in (("WO-EXTRA-NEG", "-10"), ("WO-EXTRA-ZERO", "0")):
+        row = _read_erp_row(ctx, wo)
+        assert row is not None
+        ds = ctx.integration.ingest_dataset(
+            cid,
+            str(row.get("record_id") or wo),
+            row,
+            source_version=str(row.get("source_version") or row.get("sourceVersion") or "1"),
+        )
+        result = ctx.integration.execute_mapping(
+            cid, mapping_version="v1", actor="steward-1", dataset_ids=[ds["datasetId"]]
+        )
+        assert result["candidateCount"] == 0, f"{wo} 数量 {qty} 不应生成候选"
+        assert result["quarantinedCount"] == 1
+        assert result["quarantined"][0]["errorCode"] == "E_MAPPING_VALIDATION"
+        assert ctx.integration.list_candidates(connector_id=cid) == []
+
+
+def test_extra_incremental_half_batch_partial_cursor_and_idempotent_resume(tmp_path: Path) -> None:
+    """v0.7 §2.4：10 条第 5 条脏数据返回 PARTIAL 且游标留旧位；修复重跑后幂等去重并推进游标。"""
+    from control_plane.integration import IntegrationService
+    from ledger.store import UnifiedLedgerStore
+
+    db = tmp_path / "incremental.db"
+    conn = sqlite3.connect(db)
+    conn.execute("CREATE TABLE T (ID TEXT, TS TEXT, VER TEXT, VAL TEXT)")
+    conn.execute("INSERT INTO T (ID, TS, VER, VAL) VALUES ('T0', '2026-12-23 10:00:00', '1', 'ok')")
+    conn.commit()
+    queries = _queries(
+        "SELECT ID, TS, VER, VAL FROM T",
+        recordIdColumn="ID",
+        sourceVersionColumn="VER",
+        cursorTimeColumn="TS",
+        cursorIdColumn="ID",
+        cursorIdType="text",
+        cursorTimeFormat="local",
+        incremental=True,
+        pageSize=20,
+        maxRows=20,
+    )
+    queries = {"incremental-t": queries["q"]}
+    plugin = SqlReadonlyConnectorPlugin(
+        db,
+        queries=queries,
+        allowed_tables={"T": ["ID", "TS", "VER", "VAL"]},
+    )
+    ledger = UnifiedLedgerStore(tmp_path / "ledger.db")
+    service = IntegrationService(ledger, environment="test", config_version="1.0.0")
+    service.register_plugin(
+        "inc-src", plugin, system_kind="ERP", connector_type="sql-readonly",
+        enforced_data_origin="simulation",
+    )
+    anchor = service.sync_incremental("inc-src", operation="incremental-t", actor="tester")
+    assert anchor["batch"]["status"] == "SUCCEEDED"
+    old_cursor = service.get_sync_cursor("inc-src")["cursor"]
+    assert old_cursor is not None
+
+    conn.executemany(
+        "INSERT INTO T (ID, TS, VER, VAL) VALUES (?, ?, ?, ?)",
+        [
+            (str(i), f"2026-12-23 10:00:{i:02d}", "1", sqlite3.Binary(b"\xff\xfe") if i == 5 else "ok")
+            for i in range(1, 11)
+        ],
+    )
+    conn.commit()
+    first = service.sync_incremental("inc-src", operation="incremental-t", actor="tester")
+    assert first["batch"]["status"] == "PARTIAL"
+    assert first["created"] == 9 and first["rejected"] == 1
+    assert first["cursor"] == old_cursor
+    assert service.get_sync_cursor("inc-src")["cursor"] == old_cursor
+    assert any(q["errorCode"] == "E_SYNC_ITEM_REJECTED" for q in service.list_quarantine(connector_id="inc-src"))
+
+    conn.execute("UPDATE T SET VAL = 'ok' WHERE ID = '5'")
+    conn.commit()
+    conn.close()
+    second = service.sync_incremental("inc-src", operation="incremental-t", actor="tester")
+    assert second["batch"]["status"] == "SUCCEEDED"
+    assert second["created"] == 1 and second["rejected"] == 0
+    assert second["duplicate"] == 9
+    new_cursor = service.get_sync_cursor("inc-src")["cursor"]
+    assert new_cursor != old_cursor and new_cursor == second["cursor"]
+    total_datasets = service.list_datasets(connector_id="inc-src")
+    assert len(total_datasets) == 11  # T0 + 10 条，无重复
+    ledger.close()
+
+
+def test_keep_conflict_snapshots_retains_unresolved_ledgers(tmp_path: Path) -> None:
+    """v0.7 §2.3：--keep-conflict-snapshots 保留 D06/D09 未裁决快照并记录路径。"""
+    output = tmp_path / "sandbox_snapshots"
+    report = run_sandbox(output, reset=True, keep_conflict_snapshots=True)
+    assert report["overallPassed"] is True
+    snapshots = report.get("conflictSnapshots") or {}
+    assert set(snapshots) == {"D06", "D09"}
+    for sid in ("D06", "D09"):
+        snap = Path(snapshots[sid])
+        assert snap.exists() and snap.name == f"{sid}_pending"
+        assert (snap / "test_ledger.db").exists()
+        conn = sqlite3.connect(snap / "test_ledger.db")
+        try:
+            rows = conn.execute(
+                "SELECT payload_json FROM integration_quarantine WHERE error_code IN (?, ?)",
+                ("E_ASSEMBLY_VERSION_CONTENT_CONFLICT", "E_ASSEMBLY_ORIGIN_MIX_FORBIDDEN"),
+            ).fetchall()
+        finally:
+            conn.close()
+        assert rows, f"{sid} 未裁决快照缺少冲突隔离记录"
+        payloads = [json.loads(row[0]) for row in rows]
+        assert any("sourceSystem" in p for p in payloads)
+        if sid == "D06":
+            assert any(p.get("differences") for p in payloads)

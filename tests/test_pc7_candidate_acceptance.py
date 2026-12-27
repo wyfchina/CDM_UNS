@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 import subprocess
@@ -176,7 +177,8 @@ def test_pc7_release_package_is_versioned_and_installable(tmp_path):
             "--deployment-root", str(deploy_root),
             "--package-version", "0.2.0",
         ],
-        cwd=str(extracted), capture_output=True, text=True, timeout=60,
+        cwd=str(extracted), capture_output=True, text=True, encoding="utf-8", timeout=60,
+        env={**os.environ, "PYTHONUTF8": "1"},
     )
     assert proc.returncode == 0, proc.stdout + proc.stderr
     installed = json.loads(proc.stdout)

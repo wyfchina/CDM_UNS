@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from core.business_rules import validate_work_order_business_rules
 from core.errors import (
     E_ASSEMBLY_BASELINE_CONFLICT,
     E_ASSEMBLY_COMPUTED_EVAL_FAILED,
@@ -1159,6 +1160,13 @@ class AssemblyEngine:
                     recorded_at=now,
                     recorded_by=actor,
                 )
+                prev_fields = _json_loads(prev.get("fields_json"), {}) or {}
+                differences: dict[str, dict[str, Any]] = {}
+                for field_name in sorted(set(prev_fields.keys()) | set(fields_to_store.keys())):
+                    old_val = prev_fields.get(field_name)
+                    new_val = fields_to_store.get(field_name)
+                    if canonical_sha256(old_val) != canonical_sha256(new_val):
+                        differences[field_name] = {"active": old_val, "incoming": new_val}
                 message = f"字段组 {group_id} 同版本 {source_version} 但内容不同，已隔离待仲裁"
                 quarantine = self._quarantine_candidate(
                     row,
@@ -1168,11 +1176,13 @@ class AssemblyEngine:
                     message=message,
                     payload={
                         "candidate": candidate_obj,
+                        "sourceSystem": connector_system,
                         "groupId": group_id,
                         "contributionId": contribution_id,
                         "existingContributionId": prev["contribution_id"],
                         "incomingContentSha256": content_sha,
                         "activeContentSha256": prev["content_sha256"],
+                        "differences": differences,
                     },
                 )
                 self._mark_conflict(
@@ -1237,6 +1247,7 @@ class AssemblyEngine:
                 message=message,
                 payload={
                     "candidate": candidate_obj,
+                    "sourceSystem": connector_system,
                     "groupId": group_id,
                     "conflictContributionId": contribution_id,
                     "existingGroupId": mixed["group_id"],
@@ -1356,6 +1367,7 @@ class AssemblyEngine:
                 message=message,
                 payload={
                     "candidate": candidate_obj,
+                    "sourceSystem": source_system,
                     "groupId": group_id,
                     "conflictContributionId": contribution_id,
                     "baselineRevision": baseline["revision"],
@@ -1422,6 +1434,7 @@ class AssemblyEngine:
                 message=message,
                 payload={
                     "candidate": candidate_obj,
+                    "sourceSystem": source_system,
                     "groupId": group_id,
                     "contributionId": contribution_id,
                     "baselineRevision": baseline["revision"],
@@ -2070,10 +2083,22 @@ class AssemblyEngine:
         report.merge(validate_identity(obj, path="$.object"))
         report.merge(validate_governance(obj.get("dataOrigin"), obj.get("authorityStatus"), path="$.object"))
         report.merge(self.schema_validator.validate(f"objects/{target_kind}.schema.json", obj, path_prefix="$.object"))
+        business_report = validate_work_order_business_rules(obj, path="$.object")
+        report.merge(business_report)
         if not report.passed:
+            first_business = next(
+                (issue for issue in business_report.issues if issue.code.startswith("E_TOLERANCE_")),
+                None,
+            )
+            failure_code = first_business.code if first_business is not None else "E_PROMOTION_VALIDATION"
+            failure_message = (
+                "拼装对象业务校验失败: " + "; ".join(issue.message for issue in business_report.issues[:5])
+                if first_business is not None
+                else "拼装对象 Schema/治理校验失败: " + "; ".join(issue.message for issue in report.issues[:5])
+            )
             raise _InnerReject(
-                "E_PROMOTION_VALIDATION",
-                "拼装对象 Schema/治理校验失败: " + "; ".join(issue.message for issue in report.issues[:5]),
+                failure_code,
+                failure_message,
                 stage="ASSEMBLY_PROMOTION_VALIDATION",
                 payload={"object": obj, "report": report.to_dict()},
             )

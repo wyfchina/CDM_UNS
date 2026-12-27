@@ -9,7 +9,7 @@
       "required": ["assetSerialNumber", "assetClass", "calibrationStatus"],
       "properties": {
         "kind": { "const": "PhysicalAsset" },
-        "assetSerialNumber": { "type": "string", "minLength": 1 },
+        "assetSerialNumber": { "$ref": "common/metadata.schema.json#/$defs/BusinessCode" },
         "assetClass": { "type": "string", "minLength": 1 },
         "manufacturer": { "type": "string" },
         "modelName": { "type": "string" },

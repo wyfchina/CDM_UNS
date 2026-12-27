@@ -9,8 +9,8 @@
       "required": ["productSn", "productCode", "carrierType", "workOrderRef", "lifecycleState"],
       "properties": {
         "kind": { "const": "ProductSN" },
-        "productSn": { "type": "string", "minLength": 1 },
-        "productCode": { "type": "string", "minLength": 1 },
+        "productSn": { "$ref": "common/metadata.schema.json#/$defs/BusinessCode" },
+        "productCode": { "$ref": "common/metadata.schema.json#/$defs/BusinessCode" },
         "carrierType": { "type": "string", "enum": ["WIP_SUBASSEMBLY", "FLIGHT_ASSEMBLY", "FINAL_PRODUCT"] },
         "workOrderRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
         "lifecycleState": { "type": "string", "enum": ["IN_PROCESS", "HOLD", "RELEASED", "SCRAPPED"] }

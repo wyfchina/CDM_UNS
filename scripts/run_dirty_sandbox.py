@@ -57,6 +57,32 @@ DEFAULT_OUTPUT_DIR = ROOT_DIR / "output" / "dirty_sandbox"
 SITE_CONFIG_PATH = ROOT_DIR / "data" / "sites" / "test" / "config.json"
 METRIC_TOPIC = "test/uns/factory-a/site-x/area-a/line-1/station-3/role-tightening-03/metric/v1"
 ERROR_CODE_RE = re.compile(r"E_[A-Z0-9_]+")
+_KEEP_CONFLICT_SNAPSHOTS = False
+
+
+def _capture_conflict_snapshot(ctx: SandboxContext, runtime_root: Path, scenario_id: str) -> str | None:
+    """在自动裁决前复制未裁决账本快照，供浏览器人工演练 CONFLICTED 现场。"""
+    if not _KEEP_CONFLICT_SNAPSHOTS:
+        return None
+    target = Path(runtime_root) / f"{scenario_id}_pending"
+    if target.exists():
+        shutil.rmtree(target)
+    target.mkdir(parents=True, exist_ok=True)
+    for item in ctx.runtime_dir.iterdir():
+        if item.is_file() and item.suffix not in (".db", ".db-wal", ".db-shm"):
+            shutil.copy2(item, target / item.name)
+    env = ctx.service.current_env
+    for db_name in (f"{env}_ledger.db", f"{env}_saf.db"):
+        src = ctx.runtime_dir / db_name
+        if src.exists():
+            src_conn = sqlite3.connect(src)
+            dst_conn = sqlite3.connect(target / db_name)
+            try:
+                src_conn.backup(dst_conn)
+            finally:
+                dst_conn.close()
+                src_conn.close()
+    return str(target.resolve())
 
 SCENARIO_NAMES = {
     "D01": "跨系统主键漂移",
@@ -296,6 +322,7 @@ class SandboxContext:
             system_kind=system_u,
             connector_type="sql-readonly",
             mapping_version="v1",
+            enforced_data_origin=origin or self.origin,
         )
         self.plugins[system_u] = plugin
         self.connector_ids[system_u] = cid
@@ -1160,6 +1187,7 @@ def scenario_d06(db_dir: Path, runtime_root: Path) -> dict[str, Any]:
     rec.check(assembly["assembly"]["status"] == "CONFLICTED", "拼装态锁定为 CONFLICTED")
     rec.expect_action("reject_same_version_content_conflict", "reject_same_version_content_conflict")
     rec.expect_action("lock_assembly_conflicted", "lock_assembly_conflicted")
+    snapshot_path = _capture_conflict_snapshot(ctx, runtime_root, "D06")
 
     decision = ctx.integration.resolve_assembly_conflict(
         "WorkOrder", "WO-D06", decision="KEEP_CURRENT_ACTIVE", actor="governance-approver", reason="保留现有生效版本"
@@ -1171,7 +1199,11 @@ def scenario_d06(db_dir: Path, runtime_root: Path) -> dict[str, Any]:
     rec.set_counts(legal_total=2, legal_passed=2, dirty_total=1, dirty_caught=1)
     rec.affected_objects = ["WorkOrder:WO-D06"]
     rec.ledger_changes = {"WorkOrder": len(ctx.official_objects("WO-D06"))}
-    rec.details = {"quarantineId": error_result.get("quarantineId"), "resolution": decision}
+    rec.details = {
+        "quarantineId": error_result.get("quarantineId"),
+        "resolution": decision,
+        "conflictSnapshotPath": snapshot_path,
+    }
     return rec.finish()
 
 
@@ -1285,6 +1317,7 @@ def scenario_d09(db_dir: Path, runtime_root: Path) -> dict[str, Any]:
             break
     rec.check(ctx.official_current("WO-D09")["payload"].get("dataOrigin") == "production", "混拼被拒后正式基线保持 production")
     rec.expect_action("reject_origin_mix", "reject_origin_mix")
+    d09_snapshot_path = _capture_conflict_snapshot(ctx, runtime_root, "D09")
 
     force_error_code = None
     try:
@@ -1312,7 +1345,11 @@ def scenario_d09(db_dir: Path, runtime_root: Path) -> dict[str, Any]:
     rec.set_counts(legal_total=2, legal_passed=2, dirty_total=1, dirty_caught=1)
     rec.affected_objects = ["WorkOrder:WO-D09"]
     rec.ledger_changes = {"WorkOrder": len(ctx.official_objects("WO-D09"))}
-    rec.details = {"baselineRevision": baseline.get("revision") if baseline else None, "forceAcceptErrorCode": force_error_code}
+    rec.details = {
+        "baselineRevision": baseline.get("revision") if baseline else None,
+        "forceAcceptErrorCode": force_error_code,
+        "conflictSnapshotPath": d09_snapshot_path,
+    }
     return rec.finish()
 
 
@@ -1865,7 +1902,14 @@ def _aggregate_metrics(scenarios: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def run_sandbox(output_dir: str | Path = DEFAULT_OUTPUT_DIR, *, reset: bool = False) -> dict[str, Any]:
+def run_sandbox(
+    output_dir: str | Path = DEFAULT_OUTPUT_DIR,
+    *,
+    reset: bool = False,
+    keep_conflict_snapshots: bool = False,
+) -> dict[str, Any]:
+    global _KEEP_CONFLICT_SNAPSHOTS
+    _KEEP_CONFLICT_SNAPSHOTS = bool(keep_conflict_snapshots)
     output_path = Path(output_dir).resolve()
     if reset and output_path.exists():
         shutil.rmtree(output_path)
@@ -1935,11 +1979,17 @@ def run_sandbox(output_dir: str | Path = DEFAULT_OUTPUT_DIR, *, reset: bool = Fa
         and metrics["recoveryAndIdempotency"]["existingRecordsRecreated"] <= thresholds["existingRecordsRecreatedMax"]
     )
     finished_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    conflict_snapshots = {
+        scenario["id"]: scenario.get("details", {}).get("conflictSnapshotPath")
+        for scenario in scenarios
+        if scenario.get("details", {}).get("conflictSnapshotPath")
+    }
     report = {
         "reportType": "dirty-multisource-db-sandbox",
         "version": "v0.7",
         "disclaimer": SANDBOX_DISCLAIMER,
         "overallPassed": overall_passed,
+        "conflictSnapshots": conflict_snapshots,
         "generatedAt": started_at,
         "finishedAt": finished_at,
         "runtimeMs": int((time.time() - started) * 1000),
@@ -1959,9 +2009,18 @@ def run_sandbox(output_dir: str | Path = DEFAULT_OUTPUT_DIR, *, reset: bool = Fa
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="v0.7 多库脏数据压力沙盘一键运行器")
     parser.add_argument("--reset", action="store_true", help="清空并重建沙盘输出目录、5 套源库与场景临时账本")
+    parser.add_argument(
+        "--keep-conflict-snapshots",
+        action="store_true",
+        help="在 D06/D09 自动裁决前保留未裁决账本快照（runtime/D06_pending、runtime/D09_pending）",
+    )
     parser.add_argument("--output", default=str(DEFAULT_OUTPUT_DIR), help="沙盘输出目录（默认 output/dirty_sandbox）")
     args = parser.parse_args(argv)
-    report = run_sandbox(args.output, reset=args.reset)
+    report = run_sandbox(
+        args.output,
+        reset=args.reset,
+        keep_conflict_snapshots=args.keep_conflict_snapshots,
+    )
     print(json.dumps(
         {
             "overallPassed": report["overallPassed"],

@@ -8,6 +8,7 @@ from typing import Any, Protocol
 
 import httpx
 
+from adapters.network_policy import proxy_hint, resolve_trust_env
 from ledger.store import UnifiedLedgerStore
 
 
@@ -70,14 +71,38 @@ class RestIoTDBClient:
         username: str = "root",
         password: str = "root",
         timeout: float = 10.0,
+        trust_env: bool | None = None,
+        trustEnv: bool | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.auth = (username, password)
         self.timeout = timeout
+        self.trust_env = resolve_trust_env(self.base_url, trust_env=trust_env, trustEnv=trustEnv)
+
+    def _with_proxy_hint(self, exc: httpx.HTTPError) -> None:
+        hint = proxy_hint()
+        if hint and hint not in str(exc):
+            exc.args = (f"{exc}{hint}",)
+
+    def _get(self, path: str) -> httpx.Response:
+        try:
+            with httpx.Client(timeout=self.timeout, trust_env=self.trust_env) as client:
+                return client.get(f"{self.base_url}{path}")
+        except httpx.HTTPError as exc:
+            self._with_proxy_hint(exc)
+            raise
+
+    def _post(self, path: str, *, json: dict[str, Any], auth: tuple[str, str] | None = None) -> httpx.Response:
+        try:
+            with httpx.Client(timeout=self.timeout, trust_env=self.trust_env) as client:
+                return client.post(f"{self.base_url}{path}", json=json, auth=auth)
+        except httpx.HTTPError as exc:
+            self._with_proxy_hint(exc)
+            raise
 
     def ping(self) -> bool:
         try:
-            resp = httpx.get(f"{self.base_url}/ping", timeout=self.timeout)
+            resp = self._get("/ping")
             return resp.status_code == 200
         except httpx.HTTPError:
             return False
@@ -100,12 +125,7 @@ class RestIoTDBClient:
             "data_types": data_types,
             "values": [[v] for v in values],
         }
-        resp = httpx.post(
-            f"{self.base_url}/rest/v2/insertTablet",
-            json=payload,
-            auth=self.auth,
-            timeout=self.timeout,
-        )
+        resp = self._post("/rest/v2/insertTablet", json=payload, auth=self.auth)
         resp.raise_for_status()
         body = resp.json()
         code = body.get("code")
@@ -113,12 +133,7 @@ class RestIoTDBClient:
             raise RuntimeError(f"IoTDB insertTablet 返回异常：{body}")
 
     def query_sql(self, sql: str) -> dict[str, Any]:
-        resp = httpx.post(
-            f"{self.base_url}/rest/v2/query",
-            json={"sql": sql},
-            auth=self.auth,
-            timeout=self.timeout,
-        )
+        resp = self._post("/rest/v2/query", json={"sql": sql}, auth=self.auth)
         resp.raise_for_status()
         return resp.json()
 

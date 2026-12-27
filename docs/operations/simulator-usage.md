@@ -73,7 +73,13 @@ $env:CDM_UNS_CONTRACT_API_KEY = "<customer-api-key>"
 
 契约报告包含 `reportVersion`、环境配置摘要、`datasetSha256`、`startedAt`/`finishedAt`、`summary` 与逐用例 `caseId`/`protocol`/`scenario`/`status`/`details`；当前 13 项：`CT-REST-01..08`、`CT-CAP-01`、`CT-MQTT-01..04`。运行要求见契约文档与 PC-2 门禁记录；宿主机执行 MQTT 用例需可达 `localhost:1883` 与模拟器管理面。
 
-## 5. 使用边界
+## 5. 代理与环境变量说明
+
+- 连接本机/回环或容器内地址（`127.0.0.1`、`localhost`、`::1`、Docker/K8s 单标签服务名如 `simulator`、`iotdb`）时，`SimulatorRestConnector` 与 `RestIoTDBClient` 默认设置 `trust_env=False`，不继承宿主机 `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY`，避免本地请求被转发到不可达代理。
+- 连接远端地址时默认保持环境代理继承；客户现场确需为本地连接器显式走代理时，可在连接器配置中设置 `trustEnv=true`（或 Python 构造参数 `trust_env=True`）覆盖默认行为。
+- 若连接失败且检测到环境代理变量，错误信息会附加提示：「检测到环境代理变量，请核对 NO_PROXY 设置」。推荐在启动脚本或系统环境中配置 `NO_PROXY=localhost,127.0.0.1,::1,simulator,iotdb`（按实际服务名补充）。
+
+## 6. 使用边界
 
 - 模拟器样例与返回数据不得导入后标记为生产权威事实；数据保持 `dataOrigin=simulation/synthetic_demo`、`authorityStatus=candidate_not_approved`。
 - 模拟器通过只表示“模拟契约已验证”，不代表客户真实系统已连通或现场验收完成。

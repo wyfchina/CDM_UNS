@@ -18,8 +18,8 @@
       ],
       "properties": {
         "kind": { "const": "WorkOrder" },
-        "workOrderCode": { "type": "string", "minLength": 1 },
-        "productCode": { "type": "string", "minLength": 1 },
+        "workOrderCode": { "$ref": "common/metadata.schema.json#/$defs/BusinessCode" },
+        "productCode": { "$ref": "common/metadata.schema.json#/$defs/BusinessCode" },
         "targetQuantity": { "type": "integer", "minimum": 1 },
         "orderStatus": { "type": "string", "enum": ["PLANNED", "RELEASED", "IN_PROGRESS", "COMPLETED", "CANCELLED"] },
         "assignedRoleId": { "type": "string", "minLength": 1 },

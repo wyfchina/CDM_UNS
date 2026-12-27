@@ -62,11 +62,17 @@ EXCLUDED_RELEASE_PATHS = {
     "docs/evidence/PC-7/release-package.sha256",
     "docs/evidence/PC-7/release-package-result.json",
     "docs/evidence/PC-7/validation-status.json",
+    # 纯脏数据沙盘演练文件不得进入客户发布包；通用只读 SQL 连接器 adapters/sql_readonly.py 保留
+    "simulator/dirty_db_sandbox.py",
+    "scripts/run_dirty_sandbox.py",
+    "tests/test_dirty_multisource_sandbox.py",
 }
 
 
 def _is_excluded(rel: Path) -> bool:
     if rel.as_posix() in EXCLUDED_RELEASE_PATHS:
+        return True
+    if "dirty_sandbox" in rel.name:
         return True
     parts = set(rel.parts)
     if parts & EXCLUDED_PARTS:

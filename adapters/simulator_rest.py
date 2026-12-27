@@ -13,6 +13,7 @@ from urllib.parse import quote
 
 import httpx
 
+from adapters.network_policy import proxy_hint, resolve_trust_env
 from control_plane.integration import ERROR_CATEGORY_BY_CODE, IntegrationCallError
 
 _READ_PATHS = {
@@ -56,13 +57,26 @@ class SimulatorRestConnector:
         timeout_sec: float = 5.0,
         client: httpx.Client | None = None,
         mapping_version: str = "sim-v1",
+        trust_env: bool | None = None,
+        trustEnv: bool | None = None,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self._api_key = api_key
         self.timeout_sec = float(timeout_sec)
-        self._client = client or httpx.Client(base_url=self.base_url, timeout=self.timeout_sec)
         self.mapping_version = mapping_version
         self.capabilities = ["read", "write", "pagination", "incremental", "health"]
+        explicit_override = trust_env is not None or trustEnv is not None
+        self.trust_env = resolve_trust_env(self.base_url, trust_env=trust_env, trustEnv=trustEnv)
+        if client is None:
+            self._client = httpx.Client(
+                base_url=self.base_url,
+                timeout=self.timeout_sec,
+                trust_env=self.trust_env,
+            )
+        else:
+            self._client = client
+            if explicit_override:
+                self._client.trust_env = self.trust_env
 
     # ---- HTTP / 包络解析 ----
     def _headers(self, idempotency_key: str | None = None) -> dict[str, str]:
@@ -121,13 +135,24 @@ class SimulatorRestConnector:
         json_body: dict[str, Any] | None = None,
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
-        response = self._client.request(
-            method,
-            path,
-            params=params,
-            json=json_body,
-            headers=self._headers(idempotency_key),
-        )
+        try:
+            response = self._client.request(
+                method,
+                path,
+                params=params,
+                json=json_body,
+                headers=self._headers(idempotency_key),
+            )
+        except httpx.HTTPError as exc:
+            timed_out = isinstance(exc, httpx.TimeoutException)
+            raise IntegrationCallError(
+                f"模拟器连接失败：{exc}{proxy_hint()}",
+                code="E_TIMEOUT" if timed_out else "E_TRANSIENT",
+                category="TIMEOUT" if timed_out else "TRANSIENT_ERROR",
+                retryable=True,
+                ambiguous=operation_kind == "write",
+                details={"baseUrl": self.base_url, "trustEnv": self.trust_env},
+            ) from exc
         return self._handle_response(response, operation=operation, operation_kind=operation_kind)
 
     # ---- 读/增量/写/健康 ----

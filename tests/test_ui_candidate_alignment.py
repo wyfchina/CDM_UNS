@@ -183,7 +183,7 @@ def test_workbench_ncr_and_quality_gate_enforce_identity_headers(tmp_path):
     assert failed.status_code == 200
     ncr_id = failed.json()["ncrRecord"]["id"]
 
-    # 请求头角色优先于请求体：审计角色即使伪造质量角色也应被拒绝
+    # 请求头与请求体身份不一致时直接拒绝（v0.8 R3 身份一致性）
     denied_ncr = client.post(
         f"/api/v1/workbench/ncr/{ncr_id}/dispose",
         headers=AUDITOR,
@@ -195,8 +195,8 @@ def test_workbench_ncr_and_quality_gate_enforce_identity_headers(tmp_path):
             "role": "quality-engineer",
         },
     )
-    assert denied_ncr.status_code == 403
-    assert denied_ncr.json()["report"]["issues"][0]["code"] == "E_AUTH_ROLE_FORBIDDEN"
+    assert denied_ncr.status_code == 400
+    assert denied_ncr.json()["errorCode"] == "E_IDENTITY_CONFLICT"
     station = client.get("/api/v1/workbench/station/role-tightening-03").json()
     ncr = next(item for item in station["nonconformances"] if item["id"] == ncr_id)
     assert ncr["ncrStatus"] == "CREATED"

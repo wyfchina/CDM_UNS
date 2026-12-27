@@ -152,13 +152,75 @@
     return parsed;
   }
 
+  const KNOWN_SYSTEM_KINDS = ['ERP', 'PLM', 'MES', 'WMS', 'QMS', 'CDM_UNS'];
+
+  function normalizeSystemKind(raw) {
+    const code = String(raw || '').trim().toUpperCase();
+    return KNOWN_SYSTEM_KINDS.includes(code) ? code : '';
+  }
+
+  function inferSystemKind(record) {
+    if (!record || typeof record !== 'object') return '';
+    const reg = record.connectorId ? connectorById(record.connectorId) : null;
+    if (reg && reg.systemKind) {
+      const fromReg = normalizeSystemKind(reg.systemKind);
+      if (fromReg) return fromReg;
+    }
+    const payload = (record.payload && typeof record.payload === 'object') ? record.payload : {};
+    const directCandidates = [
+      record.sourceSystem,
+      payload.sourceSystem,
+      payload.candidate && payload.candidate.sourceSystem,
+      record.candidate && record.candidate.sourceSystem,
+    ];
+    for (const candidate of directCandidates) {
+      const normalized = normalizeSystemKind(candidate);
+      if (normalized) return normalized;
+    }
+    const groupId = String(payload.groupId || record.groupId || '').trim().toLowerCase();
+    if (groupId) {
+      const prefix = groupId.split('_')[0];
+      const fromGroup = normalizeSystemKind(prefix);
+      if (fromGroup) return fromGroup;
+    }
+    const hints = [
+      record.sourceLocation && record.sourceLocation.sourceDb,
+      payload.sourceLocation && payload.sourceLocation.sourceDb,
+      record.connectorId,
+    ];
+    for (const hint of hints) {
+      const text = String(hint || '').toLowerCase();
+      if (!text) continue;
+      for (const code of ['erp', 'plm', 'mes', 'wms', 'qms']) {
+        if (new RegExp(`(^|[^a-z])${code}([^a-z]|$)`).test(text)) {
+          return code.toUpperCase();
+        }
+      }
+    }
+    return '';
+  }
+
+  function systemDisplayLabel(systemKind) {
+    const code = normalizeSystemKind(systemKind);
+    if (!code) return '';
+    const label = code === 'CDM_UNS' ? '本平台' : zhSystemKind(code);
+    return `${label}（${code}）`;
+  }
+
   function connectorById(connectorId) {
     return state.connectors.find((item) => item.connectorId === connectorId) || null;
   }
 
-  function connectorLabel(connectorId, connector = null) {
+  function connectorLabel(connectorId, connector = null, record = null) {
     const item = connector || connectorById(connectorId);
-    if (!item) return '未登记连接器';
+    if (!item) {
+      const inferred = inferSystemKind(record || { connectorId });
+      if (inferred) {
+        const label = inferred === 'CDM_UNS' ? '本平台' : zhSystemKind(inferred);
+        return `${label}（${inferred} · 历史连接）`;
+      }
+      return '未登记连接器';
+    }
     const kind = zhSystemKind(item.systemKind || 'UNKNOWN');
     const sameKind = state.connectors.filter((c) => c.systemKind === item.systemKind);
     const index = sameKind.findIndex((c) => c.connectorId === item.connectorId) + 1;
@@ -208,12 +270,35 @@
     return QUARANTINE_STATUS_LABELS[String(value || '').toUpperCase()] || '待处理';
   }
 
+  function diffSummaryText(differences) {
+    if (!differences || typeof differences !== 'object') return '';
+    const parts = [];
+    Object.entries(differences).forEach(([field, diff]) => {
+      if (!diff || typeof diff !== 'object') return;
+      const oldVal = Object.prototype.hasOwnProperty.call(diff, 'active')
+        ? diff.active
+        : diff.baseline;
+      const newVal = diff.incoming;
+      parts.push(`${zhAssemblyField(field)}：${assemblyValueText(field, oldVal)} → ${assemblyValueText(field, newVal)}`);
+    });
+    return parts.join('；');
+  }
+
   function quarantineReasonLabel(item) {
     const code = item && item.errorCode;
     const assemblyErrors = (typeof I18N_ZH !== 'undefined' && I18N_ZH.assemblyError) || {};
-    if (code && assemblyErrors[code]) return assemblyErrors[code];
-    if (item && item.stage && QUARANTINE_STAGE_LABELS[item.stage]) return QUARANTINE_STAGE_LABELS[item.stage];
-    return '数据需人工核对';
+    let baseReason = '数据需人工核对';
+    if (code && assemblyErrors[code]) baseReason = assemblyErrors[code];
+    else if (item && item.stage && QUARANTINE_STAGE_LABELS[item.stage]) baseReason = QUARANTINE_STAGE_LABELS[item.stage];
+
+    const payload = (item && item.payload && typeof item.payload === 'object') ? item.payload : {};
+    const prefixes = [];
+    const sysCode = inferSystemKind(item);
+    if (sysCode) prefixes.push(systemDisplayLabel(sysCode));
+    if (payload.groupId) prefixes.push(zhAssemblyGroup(payload.groupId));
+    const head = prefixes.length ? `${prefixes.join(' · ')}：${baseReason}` : baseReason;
+    const diffText = diffSummaryText(payload.differences);
+    return diffText ? `${head}（${diffText}）` : head;
   }
 
   function datasetIdentityLabel(value) {
@@ -835,7 +920,7 @@
       <tbody>${datasets.map((item) => `<tr>
         <td><strong>${esc(item.sourceRecordId || '-')}</strong></td>
         <td>第 ${esc(item.sourceVersion || '1')} 版</td>
-        <td>${esc(connectorLabel(item.connectorId))}</td>
+        <td>${esc(connectorLabel(item.connectorId, null, item))}</td>
         <td>${esc(UI.fmtTime(item.receivedAt))}</td>
         <td>${UI.badge(datasetIdentityLabel(item.identityStatus), item.identityStatus === 'DUPLICATE' ? 'warn' : 'ok')}</td>
         <td>${UI.tech('查看数据集内容', UI.techJson('数据集载荷', item))}</td>
@@ -1002,7 +1087,7 @@
       </div>
       <div class="kv-box">
         <div><strong>目标对象：</strong>${esc(objectKindLabel(candidate.targetKind))} · <strong>业务标识：</strong>${esc(candidate.targetId || '-')}</div>
-        <div><strong>来源连接器：</strong>${esc(connectorLabel(candidate.connectorId))} · <strong>来源记录：</strong>${esc(candidate.sourceRecordId || '-')}（第 ${esc(candidate.sourceVersion || '1')} 版）</div>
+        <div><strong>来源连接器：</strong>${esc(connectorLabel(candidate.connectorId, null, candidate))} · <strong>来源记录：</strong>${esc(candidate.sourceRecordId || '-')}（第 ${esc(candidate.sourceVersion || '1')} 版）</div>
         <div><strong>数据来源：</strong>${esc(dataOriginLabel(candidate.dataOrigin))} · <strong>权威状态：</strong>${esc(zhAuthority(candidate.authorityStatus || 'candidate_not_approved'))}</div>
         <div><strong>生成时间：</strong>${esc(UI.fmtTime(candidate.createdAt))}${candidate.promotedAt ? ` · 提升时间：${esc(UI.fmtTime(candidate.promotedAt))}（${esc(candidate.promotedBy || '-')}）` : ''}</div>
       </div>
@@ -1066,11 +1151,57 @@
 
     let conflictCard = '';
     if (String(assembly.status || '').toUpperCase() === 'CONFLICTED') {
-      const conflictContribution = (Array.isArray(detail.contributions) ? detail.contributions : [])
-        .find((item) => item.status === 'CONFLICTED') || {};
+      const contributions = Array.isArray(detail.contributions) ? detail.contributions : [];
+      const conflictContribution = contributions.find((item) => item.status === 'CONFLICTED') || {};
+      const activeContribution = contributions.find(
+        (item) => item.status === 'ACTIVE' && conflictContribution.groupId && item.groupId === conflictContribution.groupId
+      ) || null;
+      const otherActiveContribution = contributions.find(
+        (item) => item.status === 'ACTIVE' && (!conflictContribution.groupId || item.groupId !== conflictContribution.groupId)
+      ) || null;
       const originBlocked = assembly.conflictReason === 'E_ASSEMBLY_ORIGIN_MIX_FORBIDDEN';
+      const conflictSysCode = inferSystemKind(conflictContribution);
+      const conflictSysText = conflictSysCode ? systemDisplayLabel(conflictSysCode) : '待识别系统';
+      const conflictGroupText = conflictContribution.groupId ? zhAssemblyGroup(conflictContribution.groupId) : '待识别字段组';
+      const conflictVersionText = conflictContribution.sourceVersion ? `第 ${conflictContribution.sourceVersion} 版` : '—';
+
+      const incomingFields = (conflictContribution.fields && typeof conflictContribution.fields === 'object')
+        ? conflictContribution.fields
+        : {};
+      const activeFields = (activeContribution && activeContribution.fields && typeof activeContribution.fields === 'object')
+        ? activeContribution.fields
+        : (detail.latestOfficialObject && typeof detail.latestOfficialObject === 'object' ? detail.latestOfficialObject : {});
+      const diffRows = [];
+      if (!originBlocked) {
+        Object.keys(incomingFields).sort().forEach((field) => {
+          const oldVal = Object.prototype.hasOwnProperty.call(activeFields, field) ? activeFields[field] : undefined;
+          const newVal = incomingFields[field];
+          if (JSON.stringify(oldVal) !== JSON.stringify(newVal)) {
+            diffRows.push(`<tr>
+              <td><strong>${esc(zhAssemblyField(field))}</strong><div class="tech-only"><code>${esc(field)}</code></div></td>
+              <td>${esc(assemblyValueText(field, oldVal))}</td>
+              <td>${esc(assemblyValueText(field, newVal))}</td>
+            </tr>`);
+          }
+        });
+      }
+      const existingOriginLabel = otherActiveContribution && otherActiveContribution.dataOrigin
+        ? dataOriginLabel(otherActiveContribution.dataOrigin)
+        : (detail.latestOfficialObject && detail.latestOfficialObject.dataOrigin ? dataOriginLabel(detail.latestOfficialObject.dataOrigin) : '已有数据来源');
+      const incomingOriginLabel = conflictContribution.dataOrigin ? dataOriginLabel(conflictContribution.dataOrigin) : '新传入数据来源';
+      const diffSection = originBlocked
+        ? `<div class="hint" style="margin-top:6px;"><strong>来源差异：</strong>当前已存片段为「${esc(existingOriginLabel)}」，本次传入为「${esc(incomingOriginLabel)}」，禁止混拼。</div>`
+        : (diffRows.length
+          ? `<div class="table-wrap" style="margin-top:8px;"><table class="data-table">
+              <thead><tr><th>冲突字段</th><th>当前生效值</th><th>本次传入值</th></tr></thead>
+              <tbody>${diffRows.join('')}</tbody>
+            </table></div>`
+          : '');
+
       conflictCard = `<div class="kv-box danger-box" style="margin:10px 0;">
         <div><strong>存在冲突待裁决：</strong>${esc(zhAssemblyError(assembly.conflictReason))}</div>
+        <div style="margin-top:6px;"><strong>冲突来源系统：</strong>${esc(conflictSysText)} · <strong>冲突字段组：</strong>${esc(conflictGroupText)} · <strong>冲突版本号：</strong>${esc(conflictVersionText)}</div>
+        ${diffSection}
         <div style="margin-top:8px;"><strong>什么时候触发</strong></div>
         <div>同一对象收到与已生效版本不一致的内容，或首次拼装值与既有正式对象不一致时触发；生产数据与仿真演示数据混拼属于不可放行红线。</div>
         <div style="margin-top:6px;"><strong>系统会做什么</strong></div>
@@ -1151,7 +1282,7 @@
       <thead><tr><th>目标对象 / 业务标识</th><th>来源连接器</th><th>状态</th><th>权威状态</th><th>生成时间</th><th>操作</th></tr></thead>
       <tbody>${candidates.map((candidate) => `<tr class="${candidate.candidateId === state.selectedCandidateId ? 'row-selected' : ''}">
         <td><strong>${esc(candidate.targetId || '未命名候选')}</strong><div class="hint">${esc(objectKindLabel(candidate.targetKind))}</div></td>
-        <td>${esc(connectorLabel(candidate.connectorId))}</td>
+        <td>${esc(connectorLabel(candidate.connectorId, null, candidate))}</td>
         <td>${UI.badge(zhCandidateStatus(candidate.status), UI.statusTone(candidate.status))}</td>
         <td>${esc(zhAuthority(candidate.authorityStatus || 'candidate_not_approved'))}</td>
         <td>${esc(UI.fmtTime(candidate.createdAt))}</td>
@@ -1163,7 +1294,7 @@
       <thead><tr><th>来源记录</th><th>来源连接器</th><th>隔离环节</th><th>原因</th><th>状态</th><th>隔离时间</th></tr></thead>
       <tbody>${quarantine.map((item) => `<tr>
         <td><strong>${esc(item.sourceRecordId || '-')}</strong><div class="hint">第 ${esc(item.sourceVersion || '1')} 版</div></td>
-        <td>${esc(connectorLabel(item.connectorId))}</td>
+        <td>${esc(connectorLabel(item.connectorId, null, item))}</td>
         <td>${esc(quarantineStageLabel(item.stage))}</td>
         <td>${esc(quarantineReasonLabel(item))}${item.message ? `<div class="tech-only"><code>${esc(item.message)}</code></div>` : ''}</td>
         <td>${UI.badge(quarantineStatusLabel(item.status), item.status === 'OPEN' ? 'warn' : 'muted')}</td>

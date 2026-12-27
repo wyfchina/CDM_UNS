@@ -9,7 +9,7 @@
       "required": ["operationCode", "operationName", "requiredRoleCapabilities", "standardRefs"],
       "properties": {
         "kind": { "const": "OperationDefinition" },
-        "operationCode": { "type": "string", "minLength": 1 },
+        "operationCode": { "$ref": "common/metadata.schema.json#/$defs/BusinessCode" },
         "operationName": { "type": "string", "minLength": 1 },
         "requiredRoleCapabilities": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
         "standardRefs": {

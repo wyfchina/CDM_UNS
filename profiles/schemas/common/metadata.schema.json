@@ -4,6 +4,12 @@
   "title": "CDM 全局通用元数据与身份定义",
   "type": "object",
   "$defs": {
+    "BusinessCode": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[^\\s\\u0000-\\u001F\\u007F](?:[^\\u0000-\\u001F\\u007F]*[^\\s\\u0000-\\u001F\\u007F])?$"
+    },
     "IdentityRef": {
       "type": "object",
       "required": ["kind", "id", "revision"],
@@ -79,7 +85,7 @@
       ],
       "properties": {
         "kind": { "type": "string", "pattern": "^[A-Z][A-Za-z0-9]{1,63}$" },
-        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "id": { "$ref": "#/$defs/BusinessCode" },
         "revision": {
           "type": "string",
           "minLength": 1,

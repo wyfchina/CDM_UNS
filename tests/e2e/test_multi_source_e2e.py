@@ -167,6 +167,11 @@ def test_conflict_quarantine_notice_authorization_and_resolution_linkage(live_ap
     assert "现场怎么处理" in detail_text
     assert "dataOrigin=" not in detail_text
     assert "同一版本号下的内容与已生效版本不一致" in detail_text
+    # 本地修复回归：冲突卡片展示来源系统、字段组及逐字段前后值差异表
+    assert "冲突来源系统" in detail_text
+    assert "企业资源计划系统" in detail_text
+    assert "冲突字段组" in detail_text
+    assert "当前生效值" in detail_text and "本次传入值" in detail_text
     hash_row = detail.locator("tbody tr", has_text="冻结公差指纹").inner_text()
     assert "…" in hash_row
     assert detail.locator("#assemblyResolveReason").count() == 1
