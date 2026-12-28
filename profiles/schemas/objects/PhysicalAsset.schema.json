@@ -3,6 +3,17 @@
   "$id": "urn:cdm-uns:schema:objects/PhysicalAsset.schema.json",
   "title": "域 A - PhysicalAsset（物理资产/设备工装）",
   "unevaluatedProperties": false,
+  "properties": {
+    "isa88Level": {
+      "type": "string",
+      "enum": ["process_cell", "unit", "equipment_module", "control_module"],
+      "description": "ISA-88 设备模块层级标签：工艺单元/单元/设备模块/控制模块"
+    },
+    "parentAssetRef": {
+      "$ref": "common/metadata.schema.json#/$defs/IdentityRef",
+      "description": "上级 PhysicalAsset 的规范身份引用（kind/id/revision）；旧版扁平资产可省略"
+    }
+  },
   "allOf": [
     { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
     {
