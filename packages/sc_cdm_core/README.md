@@ -1,13 +1,16 @@
 # sc-cdm-core（共享轻量 CDM 主锚点包）
 
-`sc-cdm-core` 是供应链网络规划、价值流诊断、产线布局、排程仿真与车间执行五套工具共同使用的 L0 共享轻量主锚点规范包。包内只包含 Draft 2020-12 JSON Schema 与纯函数来源映射，零消息中间件、零数据库、零求解器、零仓库上层模块依赖，运行期仅依赖 `jsonschema>=4.20,<5.0`。
+`sc-cdm-core` 是供应链网络规划、价值流诊断、产线布局、排程仿真与车间执行五套工具共同使用的 L0 共享轻量主锚点规范包。包内包含 Draft 2020-12 JSON Schema、主锚点校验器、双向命名空间防渗漏扫描器、分视图哈希回执与纯函数来源映射，零消息中间件、零数据库、零求解器、零仓库上层模块依赖，运行期仅依赖 `jsonschema>=4.20,<5.0`。
 
 ## 目录清单
 
 ```text
 packages/sc_cdm_core/
-├── __init__.py                 # 包入口：Schema 路径、目录清单与加载函数
+├── __init__.py                 # 包入口：导出校验、防渗漏、哈希回执与来源映射 API
 ├── origin_mapping.py           # 外部来源枚举 -> (dataOrigin, authorityStatus)
+├── validator.py                # 主锚点 JSON Schema 校验与白名单键并集计算
+├── linter.py                   # 主锚点 / 外挂视图 / 假设双向防渗漏扫描
+├── views.py                    # 分视图规范 SHA-256 与回执比对
 ├── pyproject.toml              # 独立可打包配置（仅依赖 jsonschema）
 ├── README.md
 └── schemas/
@@ -66,6 +69,76 @@ packages/sc_cdm_core/
 | `VSMTool` | `estimate` | `("simulation", "candidate_not_approved")` |
 
 未知系统或未知枚举一律抛出 `ValueError`，不得静默默认为 `production`；`system_export` 默认保持未批准候选态，只有显式声明已批准通道（`connector_approved=True`）才会升级为 `approved`。
+
+
+## 校验、防渗漏与分视图哈希（W1-02）
+
+### 1. 主锚点校验器（`validator.py`）
+
+- `get_anchor_allowed_keys(kind)`：动态合并 `BaseEntity.properties` 与目标锚点 `allOf[1:]` 各分支属性，得到字段白名单；
+- `validate_anchor(obj, kind=None)`：使用 Draft 2020-12 与包内 `Registry` 校验并执行顶层 `unevaluatedProperties: false`，返回中文错误列表（空列表表示通过）；
+- `validate_anchor_bundle(anchors)`：批量校验 `{kind: [锚点对象, ...]}`，同时拦截重复的 `(kind, id, revision)` 身份三元组。
+
+### 2. 双向防渗漏扫描（`linter.py`）
+
+- `ANCHOR_FORBIDDEN_KEY_PREFIXES`：固化 24 个主锚点禁用工具/假设前缀（`canvas_`、`svg_`、`simio_`、`vsm_`、`vc_`、`plc_`、`conceptual_`、`draft_` 等）；
+- `AUTHORITY_KEY_OWNER`：权威属性单一落脚点表（如 `engineeringUnit -> DataPointDefinition`、`calibrationStatus -> PhysicalAsset`、`lowerLimit -> ProcessStandard`）；
+- `ALLOWED_VIEW_DOMAINS`：11 个专业外挂视图域（`network_gis_cost`、`layout_2d`、`heatmap_viz`、`solver_opt`、`vsm_canvas`、`vsm4_info`、`field_evidence`、`des_schedule_control`、`vc_3d`、`io_uns`、`ot_binding_quality`）；
+- `scan_anchor_leakage(obj, allowed_keys=None)`：拦截未声明键、禁用前缀键及非本域权威键；
+- `scan_domain_view_leakage(view_doc, anchor_index)`：校验 `viewDomain` 合法、每条记录 `targetRef: {kind, id, revision}` 命中已登记锚点索引、不重定义上游权威属性、不夹带其他专业前缀或专属字段；
+- `scan_assumptions(assumptions_doc)`：强制所有未批准假设记录 `authorityStatus == "candidate_not_approved"`。
+
+外挂视图与假设文档示例：
+
+```python
+domain_view = {
+    "viewDomain": "layout_2d",
+    "records": [
+        {
+            "targetRef": {"kind": "PhysicalAsset", "id": "asset-cnc-001", "revision": "rev-001"},
+            "canvas_x": 120,
+            "canvas_y": 80,
+        }
+    ],
+}
+assumptions_doc = {
+    "assumptions": [
+        {
+            "assumptionId": "AS-001",
+            "authorityStatus": "candidate_not_approved",
+            "conceptualTolerance": 0.1,
+        }
+    ]
+}
+```
+
+### 3. 分视图哈希回执（`views.py`）
+
+- `canonical_sha256(payload)`：UTF-8、`sort_keys=True`、`separators=(",", ":")`、`ensure_ascii=False` 的 64 位小写十六进制摘要；
+- `compute_input_hashes(anchors, assumptions=None, domain_views=None)`：输出 `anchorSha256`，存在假设时输出 `assumptionsSha256`，并按视图域分别输出哈希键（如 `layout2dViewSha256`、`vsmCanvasSha256`、`networkCostViewSha256`、`vc3dSha256`；未登记域名回退 `<camelDomain>Sha256`）；
+- `verify_input_hashes(expected, actual)`：返回缺失、变更/不匹配或预期外哈希键及中文说明。
+
+```python
+from sc_cdm_core import (
+    compute_input_hashes,
+    scan_anchor_leakage,
+    scan_domain_view_leakage,
+    validate_anchor,
+    verify_input_hashes,
+)
+
+errors = validate_anchor(anchor)
+if not errors:
+    errors += scan_anchor_leakage(anchor)
+anchor_index = {(anchor["kind"], anchor["id"], anchor["revision"])}
+errors += scan_domain_view_leakage(domain_view, anchor_index)
+
+hashes = compute_input_hashes(
+    {"PhysicalAsset": [anchor]},
+    domain_views={"layout_2d": domain_view, "vsm_canvas": vsm_view},
+)
+changed = verify_input_hashes(hashes, recomputed_hashes)
+```
 
 ## 使用示例
 
