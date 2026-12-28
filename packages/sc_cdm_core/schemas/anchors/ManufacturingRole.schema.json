@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sc-cdm-core:schema:anchors/ManufacturingRole.schema.json",
+  "title": "ManufacturingRole（制造角色/稳定工位角色主锚点）",
+  "description": "公共静态属性：角色编码、展示名、所属站点引用与层级范围；hierarchyScope 按 L0 需要选填 workCenter/workUnit，spaceClass 与 capabilityTags 可选。",
+  "allOf": [
+    {
+      "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BaseEntity"
+    },
+    {
+      "type": "object",
+      "required": [
+        "roleCode",
+        "displayName",
+        "siteRef",
+        "hierarchyScope"
+      ],
+      "properties": {
+        "kind": {
+          "const": "ManufacturingRole"
+        },
+        "roleCode": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BusinessCode"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "siteRef": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/IdentityRef"
+        },
+        "hierarchyScope": {
+          "type": "object",
+          "properties": {
+            "enterprise": {
+              "type": "string",
+              "minLength": 1
+            },
+            "site": {
+              "type": "string",
+              "minLength": 1
+            },
+            "area": {
+              "type": "string",
+              "minLength": 1
+            },
+            "productionLine": {
+              "type": "string",
+              "minLength": 1
+            },
+            "level": {
+              "type": "string",
+              "minLength": 1
+            },
+            "workCenter": {
+              "type": "string",
+              "minLength": 1
+            },
+            "workUnit": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "minProperties": 1
+        },
+        "spaceClass": {
+          "type": "string",
+          "minLength": 1
+        },
+        "capabilityTags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

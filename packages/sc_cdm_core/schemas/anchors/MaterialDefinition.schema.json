@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sc-cdm-core:schema:anchors/MaterialDefinition.schema.json",
+  "title": "MaterialDefinition（物料主档/独立物料规格）",
+  "description": "只收公共静态物料规格：严禁夹带 plannedVolumePerPeriod、unit_value、daily_demand、mix_ratio、subjectiveWeight 等计划/货值/仿真参数。",
+  "allOf": [
+    {
+      "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BaseEntity"
+    },
+    {
+      "type": "object",
+      "required": [
+        "materialCode",
+        "displayName",
+        "materialFamily",
+        "materialClass",
+        "baseUnit",
+        "unitWeightKg",
+        "unitVolumeM3",
+        "unitsPerPallet"
+      ],
+      "properties": {
+        "kind": {
+          "const": "MaterialDefinition"
+        },
+        "materialCode": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BusinessCode"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "materialFamily": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "materialClass": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "baseUnit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "unitWeightKg": {
+          "type": "number",
+          "minimum": 0
+        },
+        "unitVolumeM3": {
+          "type": "number",
+          "minimum": 0
+        },
+        "unitsPerPallet": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

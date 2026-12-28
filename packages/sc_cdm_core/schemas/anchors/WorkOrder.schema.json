@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sc-cdm-core:schema:anchors/WorkOrder.schema.json",
+  "title": "WorkOrder（生产工单主锚点）",
+  "description": "公共静态属性：工单号、需求追踪号、站点/物料引用、计划数量、采用的工艺路线与 BOM 引用、最早开工/交期与优先级；不承载现场执行状态或冻结公差。",
+  "allOf": [
+    {
+      "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BaseEntity"
+    },
+    {
+      "type": "object",
+      "required": [
+        "workOrderCode",
+        "traceId",
+        "siteRef",
+        "materialRef",
+        "plannedQty",
+        "adoptedBopRef",
+        "adoptedBomRef",
+        "earliestStartAt",
+        "dueAt",
+        "priority"
+      ],
+      "properties": {
+        "kind": {
+          "const": "WorkOrder"
+        },
+        "workOrderCode": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BusinessCode"
+        },
+        "traceId": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BusinessCode"
+        },
+        "siteRef": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/IdentityRef"
+        },
+        "materialRef": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/IdentityRef"
+        },
+        "plannedQty": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "adoptedBopRef": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/IdentityRef"
+        },
+        "adoptedBomRef": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/IdentityRef"
+        },
+        "earliestStartAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "dueAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "priority": {
+          "type": [
+            "integer",
+            "string"
+          ],
+          "minimum": 0,
+          "minLength": 1
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

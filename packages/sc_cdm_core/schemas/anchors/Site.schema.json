@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sc-cdm-core:schema:anchors/Site.schema.json",
+  "title": "Site（工厂地点/站点主锚点）",
+  "description": "公共静态属性：地点编码、展示名、站点类型、时区与区域编码；不承载产能、布局或场景参数。",
+  "allOf": [
+    {
+      "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BaseEntity"
+    },
+    {
+      "type": "object",
+      "required": [
+        "siteCode",
+        "displayName",
+        "siteType",
+        "timezone",
+        "regionCode"
+      ],
+      "properties": {
+        "kind": {
+          "const": "Site"
+        },
+        "siteCode": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BusinessCode"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "siteType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "regionCode": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BusinessCode"
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}
