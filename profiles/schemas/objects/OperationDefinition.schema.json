@@ -3,6 +3,42 @@
   "$id": "urn:cdm-uns:schema:objects/OperationDefinition.schema.json",
   "title": "域 B - OperationDefinition（工序定义）",
   "unevaluatedProperties": false,
+  "$defs": {
+    "OperationPhase": {
+      "type": "object",
+      "required": ["phaseCode", "sequenceNo", "phaseName"],
+      "properties": {
+        "phaseCode": { "$ref": "common/metadata.schema.json#/$defs/BusinessCode" },
+        "sequenceNo": { "type": "integer", "minimum": 1 },
+        "phaseName": { "type": "string", "minLength": 1 },
+        "phaseType": {
+          "type": "string",
+          "enum": ["SETUP", "PROCESS", "INSPECT", "HOLD", "CLEAN", "TRANSFER"]
+        },
+        "expectedDurationSec": { "type": "number", "minimum": 0 },
+        "standardChangeoverSec": { "type": "number", "minimum": 0 },
+        "standardYieldRate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "requiredEquipmentModuleCapabilities": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "standardRefs": {
+          "type": "array",
+          "items": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" }
+        }
+      },
+      "unevaluatedProperties": false
+    },
+    "OperationPhaseExtensions": {
+      "type": "object",
+      "properties": {
+        "phases": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/OperationPhase" }
+        }
+      }
+    }
+  },
   "allOf": [
     { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
     {
@@ -30,6 +66,7 @@
           }
         }
       }
-    }
+    },
+    { "$ref": "#/$defs/OperationPhaseExtensions" }
   ]
 }
