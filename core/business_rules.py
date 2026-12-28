@@ -257,7 +257,7 @@ def to_shared_work_order_anchor(
     if material_ref is not None:
         if not _is_valid_material_definition_ref(material_ref):
             raise ValueError(
-                "material_ref 必须为合法 IdentityRef：kind=='MaterialDefinition' 且 id/revision 为非空字符串"
+                "material_ref 必须为合法 IdentityRef：kind=='MaterialDefinition' 且 id/revision 为非空字符串，且 revision 不得为动态修订别名"
             )
         if "materialRef" in legacy_obj and legacy_obj["materialRef"] != material_ref:
             raise ValueError("原对象已存在的 materialRef 与传入的 material_ref 不一致，无法确定性转换")

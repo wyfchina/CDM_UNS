@@ -11,6 +11,9 @@ import json
 import re
 from typing import Any
 
+# 跨产品唯一互认的规范 JSON 哈希协议版本。
+HASH_SPEC_VERSION = "sc-cdm-canonical-json/v1"
+
 # 已知视图域到回执哈希键的显式规范映射；未登记域名按 <camelDomain>Sha256 回退。
 DOMAIN_VIEW_HASH_KEYS: dict[str, str] = {
     "network_gis_cost": "networkCostViewSha256",
@@ -71,6 +74,24 @@ def compute_input_hashes(
         for domain in sorted(domain_views):
             hashes[get_view_hash_key(str(domain))] = canonical_sha256(domain_views[domain])
     return hashes
+
+
+def build_hash_receipt(
+    anchors: Any,
+    *,
+    assumptions: Any = None,
+    domain_views: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """构建带规范协议版本的分视图输入哈希回执。"""
+    return {
+        "hashSpecVersion": HASH_SPEC_VERSION,
+        "canonicalization": "json-utf8-sort-keys-compact",
+        "inputHashes": compute_input_hashes(
+            anchors,
+            assumptions=assumptions,
+            domain_views=domain_views,
+        ),
+    }
 
 
 def verify_input_hashes(expected: dict[str, str], actual: dict[str, str]) -> list[str]:

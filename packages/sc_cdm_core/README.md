@@ -2,6 +2,16 @@
 
 `sc-cdm-core` 是供应链网络规划、价值流诊断、产线布局、排程仿真与车间执行五套工具共同使用的 L0 共享轻量主锚点规范包。包内包含 Draft 2020-12 JSON Schema、主锚点校验器、双向命名空间防渗漏扫描器、分视图哈希回执与纯函数来源映射，零消息中间件、零数据库、零求解器、零仓库上层模块依赖，运行期仅依赖 `jsonschema>=4.20,<5.0`。
 
+
+## v0.2.0 变更说明
+
+- 包版本升级至 `0.2.0`，新增跨产品规范哈希协议版本常量 `HASH_SPEC_VERSION = "sc-cdm-canonical-json/v1"` 与 `build_hash_receipt()`（保留 `compute_input_hashes()` 向后兼容）。
+- `layout_2d` 外挂视图原生支持几何结构（`coordinateSystem`/`floorBoundary`/`obstacles`/`placements`/`aisleGraph`/`flowOverrides`），逐条校验 `placements[].targetRef`，并递归拦截上游权威属性与跨专业前缀键；修复主锚点顶层禁用前缀重复报错。
+- `CalendarProfile`：班次终点 `endHHMM` 支持双班制 `24:00`（`startHHMM` 仍限定 `00:00`–`23:59`），`timezone` 与 `exceptions` 改为可选。
+- `BOPRoute`：新增可选 `productCode`，`operations[]` 支持可选 `parallelGroup` 与 `predecessorOperationRefs` 表达并行/合流 DAG 拓扑。
+- 按上游实据放宽非核心必填项：`MaterialDefinition.materialFamily`/`baseUnit`、`ManufacturingRole.siteRef`、`OperationDefinition` 标准能力与节拍/换型/良率、`PhysicalAsset.profileCode`/`manufacturer`/`modelName`、`Site.timezone`/`regionCode` 改为可选。
+- 红线不变：`MaterialDefinition` 仍不声明 `plannedVolumePerPeriod`/`periodUnit`/`daily_demand`/`unit_value` 等视图字段；8 类共享主锚点不引入布局专用对象（`HandlingEquipmentProfile`、`MaterialFlowSpec`、`SpatialConstraintRule`、`ZoneObservation`、`EvaluatorProfile`）。
+
 ## 目录清单
 
 ```text
@@ -9,8 +19,8 @@ packages/sc_cdm_core/
 ├── __init__.py                 # 包入口：导出校验、防渗漏、哈希回执与来源映射 API
 ├── origin_mapping.py           # 外部来源枚举 -> (dataOrigin, authorityStatus)
 ├── validator.py                # 主锚点 JSON Schema 校验与白名单键并集计算
-├── linter.py                   # 主锚点 / 外挂视图 / 假设双向防渗漏扫描
-├── views.py                    # 分视图规范 SHA-256 与回执比对
+├── linter.py                   # 主锚点 / 外挂视图（含 layout_2d 几何）/ 假设双向防渗漏扫描
+├── views.py                    # 分视图规范 SHA-256、哈希协议版本与回执比对
 ├── pyproject.toml              # 独立可打包配置（仅依赖 jsonschema）
 ├── README.md
 └── schemas/
@@ -43,14 +53,14 @@ packages/sc_cdm_core/
 
 | 主锚点 | 对应公共主档 | 本包边界 |
 | --- | --- | --- |
-| `Site` | 工厂地点/站点 | 只收站点编码、名称、类型、时区、区域编码 |
-| `ManufacturingRole` | 制造角色/稳定工位角色 | 支持 L0 按层级选填 `workCenter`/`workUnit`，可选空间类别与能力标签 |
-| `PhysicalAsset` | 物理资产/设备工装 | 资产序列号、类别、档案编码、厂商型号与校准静态状态 |
-| `MaterialDefinition` | 物料主档/独立物料规格 | 只收公共静态物料属性；`materialClass` 为受控枚举，重量/体积/每托数量按上游实据可选，禁止计划产量、货值、日需求、混料比例、主观权重等视图字段 |
+| `Site` | 工厂地点/站点 | 站点编码、名称、类型必填；时区与区域编码按上游实据可选 |
+| `ManufacturingRole` | 制造角色/稳定工位角色 | `siteRef`、空间类别与能力标签可选；支持 L0 按层级选填 `workCenter`/`workUnit` |
+| `PhysicalAsset` | 物理资产/设备工装 | 最小必填 `assetSerialNumber`/`assetClass`/`calibrationStatus`；档案编码、厂商型号与校验有效期按上游实据可选 |
+| `MaterialDefinition` | 物料主档/独立物料规格 | 只收公共静态物料属性；必填 `materialCode`/`displayName`/`materialClass`，`materialFamily`/`baseUnit` 与重量/体积/每托数量按上游实据可选，禁止计划产量、周期单位、货值、日需求、混料比例、主观权重等视图字段 |
 | `BOMDefinition` | 物料清单 | 父项物料引用与组成物料清单（`componentMaterialRef`/`qtyPerParent`/`uom`，可选 `standardScrapRate`） |
-| `BOPRoute` | 工艺路线 | 物料引用与有序工序引用 |
-| `OperationDefinition` | 工序定义 | 能力要求、标准节拍/换型/良率；`standardRefs` 可选，L0 规划期允许为空或省略 |
-| `CalendarProfile` | 班次日历 | 时区、每周工作日、班次（`startHHMM`/`endHHMM`/`breakMinutes`）、日有效工时与例外日历（`date`/`kind`） |
+| `BOPRoute` | 工艺路线 | 必填 `materialRef` 与有序工序引用，可选 `productCode`；`operations[]` 支持 `parallelGroup`/`predecessorOperationRefs` 表达并行/合流 DAG |
+| `OperationDefinition` | 工序定义 | 必填工序编码与名称；能力要求、标准节拍/换型/良率与 `standardRefs` 均按上游实据可选，L0 规划期允许为空或省略 |
+| `CalendarProfile` | 班次日历 | 每周工作日、班次（`startHHMM`/`endHHMM`/`breakMinutes`，`endHHMM` 支持 `24:00`）与日有效工时必填；时区与例外日历（`date`/`kind`）按上游实据可选 |
 | `OrderDemand` | 需求订单 | 追踪号、客户站点、物料、数量、单位与交期 |
 | `WorkOrder` | 生产工单 | 工单号、追踪号、站点/物料引用、计划数量、采用路线/BOM 引用、时间窗与优先级 |
 
@@ -85,7 +95,7 @@ packages/sc_cdm_core/
 - `AUTHORITY_KEY_OWNER`：权威属性单一落脚点表（如 `engineeringUnit -> DataPointDefinition`、`calibrationStatus -> PhysicalAsset`、`lowerLimit -> ProcessStandard`）；
 - `ALLOWED_VIEW_DOMAINS`：11 个专业外挂视图域（`network_gis_cost`、`layout_2d`、`heatmap_viz`、`solver_opt`、`vsm_canvas`、`vsm4_info`、`field_evidence`、`des_schedule_control`、`vc_3d`、`io_uns`、`ot_binding_quality`）；
 - `scan_anchor_leakage(obj, allowed_keys=None)`：拦截未声明键、禁用前缀键及非本域权威键；
-- `scan_domain_view_leakage(view_doc, anchor_index)`：校验 `viewDomain` 合法、每条记录 `targetRef: {kind, id, revision}` 命中已登记锚点索引、不重定义上游权威属性、不夹带其他专业前缀或专属字段；
+- `scan_domain_view_leakage(view_doc, anchor_index)`：校验 `viewDomain` 合法、每条记录 `targetRef: {kind, id, revision}` 命中已登记锚点索引、不重定义上游权威属性、不夹带其他专业前缀或专属字段；`layout_2d` 不含 `records/items/...` 列表键但包含 `placements` 时，原生遍历几何结构顶层（`coordinateSystem`/`floorBoundary`/`obstacles`/`placements`/`aisleGraph`/`flowOverrides` 等），逐条校验 `placements[].targetRef` 并递归拦截权威属性与跨专业前缀键；
 - `scan_assumptions(assumptions_doc)`：强制所有未批准假设记录 `authorityStatus == "candidate_not_approved"`。
 
 外挂视图与假设文档示例：
@@ -115,11 +125,15 @@ assumptions_doc = {
 ### 3. 分视图哈希回执（`views.py`）
 
 - `canonical_sha256(payload)`：UTF-8、`sort_keys=True`、`separators=(",", ":")`、`ensure_ascii=False` 的 64 位小写十六进制摘要；
+- `HASH_SPEC_VERSION = "sc-cdm-canonical-json/v1"`：跨产品唯一互认的规范 JSON 哈希协议版本；
 - `compute_input_hashes(anchors, assumptions=None, domain_views=None)`：输出 `anchorSha256`，存在假设时输出 `assumptionsSha256`，并按视图域分别输出哈希键（如 `layout2dViewSha256`、`vsmCanvasSha256`、`networkCostViewSha256`、`vc3dSha256`；未登记域名回退 `<camelDomain>Sha256`）；
+- `build_hash_receipt(anchors, assumptions=None, domain_views=None)`：返回 `{"hashSpecVersion": HASH_SPEC_VERSION, "canonicalization": "json-utf8-sort-keys-compact", "inputHashes": compute_input_hashes(...)}`；
 - `verify_input_hashes(expected, actual)`：返回缺失、变更/不匹配或预期外哈希键及中文说明。
 
 ```python
 from sc_cdm_core import (
+    HASH_SPEC_VERSION,
+    build_hash_receipt,
     compute_input_hashes,
     scan_anchor_leakage,
     scan_domain_view_leakage,
@@ -137,6 +151,11 @@ hashes = compute_input_hashes(
     {"PhysicalAsset": [anchor]},
     domain_views={"layout_2d": domain_view, "vsm_canvas": vsm_view},
 )
+receipt = build_hash_receipt(
+    {"PhysicalAsset": [anchor]},
+    domain_views={"layout_2d": domain_view, "vsm_canvas": vsm_view},
+)
+assert receipt["hashSpecVersion"] == HASH_SPEC_VERSION
 changed = verify_input_hashes(hashes, recomputed_hashes)
 ```
 

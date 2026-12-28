@@ -29,6 +29,8 @@ from .validator import (
 )
 from .views import (
     DOMAIN_VIEW_HASH_KEYS,
+    HASH_SPEC_VERSION,
+    build_hash_receipt,
     canonical_sha256,
     compute_input_hashes,
     get_view_hash_key,
@@ -43,8 +45,10 @@ __all__ = [
     "COMMON_SCHEMA_REL_PATH",
     "DOMAIN_VIEW_DOMAINS",
     "DOMAIN_VIEW_HASH_KEYS",
+    "HASH_SPEC_VERSION",
     "SCHEMAS_DIR",
     "VIEW_DOMAIN_ALLOWED_PREFIXES",
+    "build_hash_receipt",
     "canonical_sha256",
     "compute_input_hashes",
     "get_anchor_allowed_keys",
