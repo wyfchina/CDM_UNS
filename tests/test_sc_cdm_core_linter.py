@@ -791,6 +791,50 @@ def test_public_exports_include_w1_02_core_symbols() -> None:
         assert hasattr(sc_cdm_core, symbol)
 
 
+def test_planning_scenario_domain_and_prefixes() -> None:
+    from sc_cdm_core import DOMAIN_VIEW_HASH_KEYS, get_view_hash_key
+
+    assert "planning_scenario" in ALLOWED_VIEW_DOMAINS
+    assert "planning_" in ANCHOR_FORBIDDEN_KEY_PREFIXES
+    assert "scenario_" in ANCHOR_FORBIDDEN_KEY_PREFIXES
+    assert DOMAIN_VIEW_HASH_KEYS["planning_scenario"] == "planningScenarioSha256"
+    assert get_view_hash_key("planning_scenario") == "planningScenarioSha256"
+
+    site = POSITIVE_ANCHORS["Site"]
+    anchor_index = {(site["kind"], site["id"], site["revision"])}
+    good_view = {
+        "viewDomain": "planning_scenario",
+        "records": [
+            {
+                "targetRef": {
+                    "kind": site["kind"],
+                    "id": site["id"],
+                    "revision": site["revision"],
+                },
+                "planning_horizonDays": 30,
+                "scenario_name": "peak-demand",
+                "conceptual_notes": "未冻结情景参数",
+            }
+        ],
+    }
+    assert scan_domain_view_leakage(good_view, anchor_index) == []
+
+    bad_cross_domain = {
+        "viewDomain": "planning_scenario",
+        "records": [
+            {
+                "targetRef": {
+                    "kind": site["kind"],
+                    "id": site["id"],
+                    "revision": site["revision"],
+                },
+                "vsm_cycleTimeSec": 12.5,
+            }
+        ],
+    }
+    assert scan_domain_view_leakage(bad_cross_domain, anchor_index)
+
+
 def test_sc_cdm_core_independent_wheel_build_smoke(tmp_path: Path) -> None:
     source_copy = tmp_path / "sc_cdm_core_src"
     shutil.copytree(
@@ -818,12 +862,13 @@ def test_sc_cdm_core_independent_wheel_build_smoke(tmp_path: Path) -> None:
     assert completed.returncode == 0, completed.stdout + completed.stderr
     wheels = list(wheel_dir.glob("sc_cdm_core-*.whl"))
     assert len(wheels) == 1
-    assert wheels[0].name == "sc_cdm_core-0.2.0-py3-none-any.whl"
+    assert wheels[0].name == "sc_cdm_core-0.3.0-py3-none-any.whl"
     with zipfile.ZipFile(wheels[0]) as archive:
         names = set(archive.namelist())
     assert "sc_cdm_core/validator.py" in names
     assert "sc_cdm_core/linter.py" in names
     assert "sc_cdm_core/views.py" in names
+    assert "sc_cdm_core/client.py" in names
     assert "sc_cdm_core/schemas/common/metadata.schema.json" in names
     assert len([name for name in names if name.endswith(".schema.json")]) == 11
     # 临时构建产物仅存在于 pytest 的 /tmp 临时目录，不污染仓库。

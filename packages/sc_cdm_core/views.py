@@ -20,6 +20,7 @@ DOMAIN_VIEW_HASH_KEYS: dict[str, str] = {
     "layout_2d": "layout2dViewSha256",
     "heatmap_viz": "heatmapVizSha256",
     "solver_opt": "solverOptSha256",
+    "planning_scenario": "planningScenarioSha256",
     "vsm_canvas": "vsmCanvasSha256",
     "vsm4_info": "vsm4InfoSha256",
     "field_evidence": "fieldEvidenceSha256",

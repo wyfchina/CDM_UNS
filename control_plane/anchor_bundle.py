@@ -136,19 +136,6 @@ def _external_map_sort_key(record: dict[str, Any]) -> tuple[Any, ...]:
     )
 
 
-def _scan_domain_view(
-    domain: Any,
-    view_doc: Any,
-    anchor_index: set[tuple[str, str, str]],
-) -> list[str]:
-    """兼容计划情景视图域（沿用受控调度视图的串味安检规则，不改写原视图内容）。"""
-    if domain == "planning_scenario" and isinstance(view_doc, dict):
-        alias_view = copy.deepcopy(view_doc)
-        alias_view["viewDomain"] = "des_schedule_control"
-        return sc_cdm_core.scan_domain_view_leakage(alias_view, anchor_index)
-    return sc_cdm_core.scan_domain_view_leakage(view_doc, anchor_index)
-
-
 def _raise_from_report(report: ValidationReport, default_code: str) -> None:
     first = report.issues[0]
     code = first.code if first.code else default_code
@@ -310,8 +297,8 @@ def build_anchor_bundle(
             if not isinstance(domain, str) or not domain:
                 views_leakage.append("$.domainViews: 视图域名必须是非空字符串")
                 continue
-            for message in _scan_domain_view(
-                domain, domain_views[domain], anchor_index
+            for message in sc_cdm_core.scan_domain_view_leakage(
+                domain_views[domain], anchor_index
             ):
                 views_leakage.append(f"$.domainViews.{domain}: {message}")
         if views_leakage:
@@ -603,8 +590,8 @@ def verify_anchor_bundle(bundle: dict[str, Any]) -> ValidationReport:
                         path="$.domainViews",
                     )
                     continue
-                for message in _scan_domain_view(
-                    domain, views[domain], anchor_index
+                for message in sc_cdm_core.scan_domain_view_leakage(
+                    views[domain], anchor_index
                 ):
                     report.add_error(
                         E_ANCHOR_BUNDLE_LEAKAGE,
