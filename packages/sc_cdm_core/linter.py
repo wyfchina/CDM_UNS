@@ -34,6 +34,8 @@ ANCHOR_FORBIDDEN_KEY_PREFIXES: tuple[str, ...] = (
     "usd_",
     "conceptual_",
     "draft_",
+    "planning_",
+    "scenario_",
 )
 
 AUTHORITY_KEY_OWNER: dict[str, str] = {
@@ -52,6 +54,7 @@ ALLOWED_VIEW_DOMAINS: frozenset[str] = frozenset(
         "layout_2d",
         "heatmap_viz",
         "solver_opt",
+        "planning_scenario",
         "vsm_canvas",
         "vsm4_info",
         "field_evidence",
@@ -70,6 +73,14 @@ VIEW_DOMAIN_ALLOWED_PREFIXES: dict[str, tuple[str, ...]] = {
     "layout_2d": ("canvas_", "svg_", "dxf_", "wmf_", "pos_", "heatmap_", "color_"),
     "heatmap_viz": ("heatmap_", "canvas_", "svg_", "pos_", "color_"),
     "solver_opt": ("solver_", "pareto_", "canvas_", "color_"),
+    "planning_scenario": (
+        "planning_",
+        "scenario_",
+        "solver_",
+        "pareto_",
+        "conceptual_",
+        "draft_",
+    ),
     "vsm_canvas": ("vsm_", "vsm4_", "canvas_", "svg_", "pos_", "color_"),
     "vsm4_info": ("vsm4_", "vsm_", "canvas_", "svg_", "color_"),
     "field_evidence": ("pos_", "canvas_", "svg_", "color_"),

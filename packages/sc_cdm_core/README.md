@@ -3,6 +3,16 @@
 `sc-cdm-core` 是供应链网络规划、价值流诊断、产线布局、排程仿真与车间执行五套工具共同使用的 L0 共享轻量主锚点规范包。包内包含 Draft 2020-12 JSON Schema、主锚点校验器、双向命名空间防渗漏扫描器、分视图哈希回执与纯函数来源映射，零消息中间件、零数据库、零求解器、零仓库上层模块依赖，运行期仅依赖 `jsonschema>=4.20,<5.0`。
 
 
+## v0.3.0 变更说明（`BL6-01`）
+
+- 包版本升级至 `0.3.0`，运行时依赖保持仅 `jsonschema>=4.20,<5.0`，不引入任何新的第三方包。
+- 正式将 `planning_scenario` 纳入 `ALLOWED_VIEW_DOMAINS`（允许前缀 `planning_` / `scenario_` / `solver_` / `pareto_` / `conceptual_` / `draft_`）与 `DOMAIN_VIEW_HASH_KEYS`（`planningScenarioSha256`）；`ANCHOR_FORBIDDEN_KEY_PREFIXES` 补充 `"planning_"`、`"scenario_"`。
+- 新增零三方依赖客户端模块 `sc_cdm_core/client.py`，提供：
+  - `verify_anchor_bundle_local(bundle)`：纯本地离线验签（结构、Schema、防渗漏、假设、外部映射与分视图哈希）；
+  - `ExternalIdLookup`：外部编号映射双向查表、冲突与动态修订别名拦截；
+  - `is_loopback_url(url)` 与 `CdmUnsReadonlyClient`：封装 5 条只读 UDL/FDL HTTP 接口，本地回环默认通过 `ProxyHandler({})` 绕开系统代理；
+  - `run_app_integration_gates(...)`：供各工具仓复用的 R6 门禁 G2–G5 自动化验真函数。
+
 ## v0.2.0 变更说明
 
 - 包版本升级至 `0.2.0`，新增跨产品规范哈希协议版本常量 `HASH_SPEC_VERSION = "sc-cdm-canonical-json/v1"` 与 `build_hash_receipt()`（保留 `compute_input_hashes()` 向后兼容）。

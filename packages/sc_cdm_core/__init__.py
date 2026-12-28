@@ -11,6 +11,19 @@ import json
 from pathlib import Path
 from typing import Any
 
+from .client import (
+    ANCHOR_BUNDLE_VERSION,
+    DYNAMIC_REVISION_ALIASES,
+    EXTERNAL_ID_MAP_STATUSES,
+    TEMPORAL_GROUPS,
+    CdmCoreClientError,
+    CdmUnsReadonlyClient,
+    ExternalIdLookup,
+    LocalVerifyResult,
+    is_loopback_url,
+    run_app_integration_gates,
+    verify_anchor_bundle_local,
+)
 from .linter import (
     ALLOWED_VIEW_DOMAINS,
     ANCHOR_FORBIDDEN_KEY_PREFIXES,
@@ -39,27 +52,38 @@ from .views import (
 
 __all__ = [
     "ALLOWED_VIEW_DOMAINS",
+    "ANCHOR_BUNDLE_VERSION",
     "ANCHOR_FORBIDDEN_KEY_PREFIXES",
     "ANCHOR_SCHEMA_NAMES",
     "AUTHORITY_KEY_OWNER",
+    "CdmCoreClientError",
+    "CdmUnsReadonlyClient",
     "COMMON_SCHEMA_REL_PATH",
     "DOMAIN_VIEW_DOMAINS",
     "DOMAIN_VIEW_HASH_KEYS",
+    "DYNAMIC_REVISION_ALIASES",
+    "EXTERNAL_ID_MAP_STATUSES",
+    "ExternalIdLookup",
     "HASH_SPEC_VERSION",
+    "LocalVerifyResult",
     "SCHEMAS_DIR",
+    "TEMPORAL_GROUPS",
     "VIEW_DOMAIN_ALLOWED_PREFIXES",
     "build_hash_receipt",
     "canonical_sha256",
     "compute_input_hashes",
     "get_anchor_allowed_keys",
     "get_view_hash_key",
+    "is_loopback_url",
     "load_schema",
     "map_external_origin",
+    "run_app_integration_gates",
     "scan_anchor_leakage",
     "scan_assumptions",
     "scan_domain_view_leakage",
     "validate_anchor",
     "validate_anchor_bundle",
+    "verify_anchor_bundle_local",
     "verify_input_hashes",
 ]
 
