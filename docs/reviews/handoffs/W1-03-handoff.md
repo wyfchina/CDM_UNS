@@ -1,7 +1,7 @@
 # 交接包：W1-03 既有 `CDM_UNS` 对象 Schema 封口与兼容映射
 
 - 分支：`agent/w1-03-schema-compat-and-seal`
-- 基准提交：`0f92243fa95e413f6a590166f6909dd4637161ec` → 实现提交：`2752a39b42172edab7ee7d4a366d830b8e198309`（本交接包随后追加提交）
+- 基准提交：`0f92243fa95e413f6a590166f6909dd4637161ec` → 实现提交：`2752a39b42172edab7ee7d4a366d830b8e198309` → 第 1 轮整改提交：`b8fe3861e2d52623a3053c9dbc6ff0a5ecb3785e`（各交接包文档随后追加提交）
 - 实际改动文件列表（全部在 `Owned Paths` 内）：
   - `core/business_rules.py`
   - `scripts/validate_contracts.py`
@@ -17,7 +17,7 @@
 | --- | --- | --- | --- |
 | `.venv/bin/python scripts/validate_contracts.py` | Linux 云主机（Python 3.12.11；无 Docker/浏览器） | PASS | `overall_passed=True`，共 9 项检查全 PASS，含新增 `object_schema_top_level_seal`（16 份对象 Schema 均通过静态封口检查） |
 | `.venv/bin/pytest tests/test_wave1_compat.py -v` | Linux 云主机 | PASS | `8 passed` |
-| `.venv/bin/pytest tests -m "not integration and not e2e" -q` | Linux 云主机；需清除云主机注入的代理环境变量后执行（见下） | PASS | `184 passed, 11 deselected`（既有基线 176 项 + 新增 8 项，零退化） |
+| `env -u ALL_PROXY -u all_proxy -u HTTPS_PROXY -u https_proxy -u HTTP_PROXY -u http_proxy -u NO_PROXY -u no_proxy .venv/bin/pytest tests --ignore=tests/e2e -m "not integration and not e2e" -q` | Linux 云主机；清除云主机注入的代理环境变量（第 1 轮整改后复跑） | PASS | `184 passed, 5 deselected`（既有基线 176 项 + 新增 8 项，零退化） |
 | 集成测试（Docker：EMQX/IoTDB） | Linux 云主机无 Docker | 未执行 | 未执行（原因：云端无 Docker） |
 | E2E 测试（Playwright/Edge） | Linux 云主机无浏览器 | 未执行 | 未执行（原因：云端无浏览器） |
 
@@ -26,14 +26,23 @@
 ## 一、交付要求逐条完成情况
 
 1. **16 份对象 Schema 顶层封口**：`profiles/schemas/objects/` 下全部 16 份 Schema 顶层（与 `allOf` 同级）已加入 `"unevaluatedProperties": false`；`allOf` 各子分支内无 `additionalProperties: false`，顶层也未误写 `additionalProperties: false`。
-2. **可选 `temporalGroup` 元数据**：基线 `common/metadata.schema.json` 已存在 `$defs.TemporalGroup`（`historical_current_state | planned_future | projected_suggestion`）与 `BaseEntity.properties.temporalGroup`，但基线同时把 `temporalGroup` 列在 `BaseEntity.required` 中；本次按任务单“可选、不加入 `required`”要求，仅从 `required` 中移除 `temporalGroup`，未改动枚举定义与属性结构。
+2. **`temporalGroup` 元数据**：`common/metadata.schema.json` 的 `$defs.TemporalGroup` 为 `historical_current_state | planned_future | projected_suggestion`，`BaseEntity.properties.temporalGroup` 引用该定义；按第 1 轮审查意见（P1），`temporalGroup` 已还原并保持在 `BaseEntity.required` 中（与基线及 L0 `sc-cdm-core` 一致），Schema 强制必填且枚举受控。
 3. **两处阶段性必填放宽与规则层兜底**：
    - `OperationDefinition.schema.json`：`standardRefs` 移出 `required`，保留 `type: array` 与 `items: IdentityRef` 结构校验，`minItems` 调整为 `0`（规划期可省略或空数组）；
    - `ManufacturingRole.schema.json`：`hierarchyScope.required` 收敛为 `["enterprise", "site", "area"]`，`workCenter` / `workUnit` 改为可选；
    - `core/business_rules.py`：新增纯函数 `validate_operation_for_execution(obj)`（执行冻结期至少 1 项有效 `standardRefs`，含 `kind/id/revision` 非空校验）与 `validate_role_for_uns_boundary(role_obj)`（UNS 采集边界强制五级层级齐全），均返回 `ValidationReport`，不反向导入 `control_plane`/`adapters`/`ledger`。
-4. **工单字段兼容映射**：`core/business_rules.py` 新增 `work_order_alias_map()` 与 `to_shared_work_order_anchor(legacy_obj)`，确定性映射 `targetQuantity -> plannedQty`、`productCode -> materialRef`、`adoptedBopRouteRef -> adoptedBopRef`；输入对象不被修改，其他字段原样保留，新旧字段冲突时抛出 `ValueError` 避免静默覆盖。未改动 `WorkOrder.schema.json` 既有必填字段与既有测试。
+4. **工单字段兼容映射**：`core/business_rules.py` 新增 `work_order_alias_map()` 与 `to_shared_work_order_anchor(legacy_obj, *, material_ref=None)`。`targetQuantity -> plannedQty`、`adoptedBopRouteRef -> adoptedBopRef` 直接确定性重命名；`productCode -> materialRef` 因共享主锚点 `materialRef` 为 `MaterialDefinition` 的 `IdentityRef` 对象，**不得**把字符串直接写入：传入合法 `material_ref` 时写入并移除 `productCode`（与既有 `materialRef` 冲突则抛 `ValueError`），未传 `material_ref` 且仅有 `productCode` 时抛出明确 `ValueError` 要求经外部映射提供 `MaterialDefinition` 的 `IdentityRef`；传入非法 `material_ref` 抛 `ValueError`。输入对象不被修改，其他字段原样保留，新旧字段冲突时抛出 `ValueError` 避免静默覆盖。未改动 `WorkOrder.schema.json` 既有必填字段与既有测试。
 5. **契约门禁升级**：`scripts/validate_contracts.py` 新增静态检查函数 `check_object_schema_top_level_seal()` 与报告检查项 `object_schema_top_level_seal`，遍历全部对象 Schema 断言顶层 `unevaluatedProperties: false` 且顶层/`allOf` 分支未误写 `additionalProperties: false`。
-6. **回归与负例测试**：`tests/test_wave1_compat.py` 覆盖顶层封口静态检查、16 份正例样本过封口、`PhysicalAsset.vcCatalogAsset` / `WorkOrder.conceptualTolerance` / 未知键负例拦截、`temporalGroup` 可选与枚举约束、`OperationDefinition` 规划期省略/空数组正例与执行冻结门禁负例、`ManufacturingRole` L0 正例与 UNS 五级边界负例、`work_order_alias_map` 与 `to_shared_work_order_anchor` 对既有合法 `WorkOrder` 样本的转换及冲突处理。
+6. **回归与负例测试**：`tests/test_wave1_compat.py` 覆盖顶层封口静态检查、16 份正例样本过封口、`PhysicalAsset.vcCatalogAsset` / `WorkOrder.conceptualTolerance` / 未知键负例拦截、`temporalGroup` 必填与枚举约束、`OperationDefinition` 规划期省略/空数组正例与执行冻结门禁负例、`ManufacturingRole` L0 正例与 UNS 五级边界负例、`work_order_alias_map` 与 `to_shared_work_order_anchor` 对既有合法 `WorkOrder` 样本在传入合法 `material_ref` 时的转换、未传/非法 `material_ref` 与字段冲突的 `ValueError` 负例。
+
+## 一·补、第 1 轮审查整改记录（r1）
+
+针对主审第 1 轮 `CHANGES_REQUESTED` 两项 P1，在原分支直接追加整改提交 `b8fe3861e2d52623a3053c9dbc6ff0a5ecb3785e`（未 rebase、未强推）：
+
+1. **P1-1 `temporalGroup` 还原必填**：恢复 `profiles/schemas/common/metadata.schema.json` 中 `BaseEntity.required` 的 `"temporalGroup"` 行；同步更新 `tests/test_wave1_compat.py`，断言 `temporalGroup` 在 `required` 中、缺失时 Schema 校验失败、合法枚举通过、非法枚举被拒。
+2. **P1-2 `productCode -> materialRef` 类型错配修正**：`to_shared_work_order_anchor(legacy_obj, *, material_ref=None)` 校验 `material_ref` 必须为 `kind == "MaterialDefinition"` 且 `id`/`revision` 非空的 `IdentityRef`；传入时写入 `materialRef` 并移除 `productCode`，未传且仅有 `productCode` 时抛明确 `ValueError`，原对象已有 `materialRef` 与传入不一致时抛 `ValueError`；保留 `work_order_alias_map()` 供调用方查看字段对应关系。测试补齐传入合法 `material_ref` 的正例及未传/非法 `material_ref`、既有字段冲突的负例。
+
+第 1 轮整改后实测：`scripts/validate_contracts.py` 9/9 PASS；`pytest tests/test_wave1_compat.py -v` 8 passed；清除代理变量后 `pytest tests --ignore=tests/e2e -m "not integration and not e2e" -q` 为 `184 passed, 5 deselected`。
 
 ## 二、既有样本/测试暴露的未声明字段分类核查
 
