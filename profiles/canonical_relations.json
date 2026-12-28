@@ -156,6 +156,39 @@
         { "sourceKind": "AsBuiltRelation", "targetKind": "ProductSN" }
       ]
     },
+    "ROLE_LOCATED_IN_SITE": {
+      "description": "制造角色（工位）在有效期内位于特定厂区",
+      "writeStatus": "approved",
+      "cardinality": "many_to_one",
+      "approvedEndpointPairs": [
+        { "sourceKind": "ManufacturingRole", "targetKind": "Site" }
+      ]
+    },
+    "ROLE_USES_CALENDAR": {
+      "description": "制造角色或厂区采用特定班次日历",
+      "writeStatus": "approved",
+      "cardinality": "many_to_one",
+      "approvedEndpointPairs": [
+        { "sourceKind": "ManufacturingRole", "targetKind": "CalendarProfile" },
+        { "sourceKind": "Site", "targetKind": "CalendarProfile" }
+      ]
+    },
+    "BOM_CONSUMES_MATERIAL": {
+      "description": "物料清单消耗具体物料定义",
+      "writeStatus": "approved",
+      "cardinality": "many_to_many",
+      "approvedEndpointPairs": [
+        { "sourceKind": "BOMDefinition", "targetKind": "MaterialDefinition" }
+      ]
+    },
+    "WORK_ORDER_FULFILLS_DEMAND": {
+      "description": "生产工单满足需求订单",
+      "writeStatus": "approved",
+      "cardinality": "many_to_many",
+      "approvedEndpointPairs": [
+        { "sourceKind": "WorkOrder", "targetKind": "OrderDemand" }
+      ]
+    },
     "EXECUTION_USES_PROGRAM_PACKAGE": {
       "description": "二期预留候选关系（EC-030 程序包引用），待业务确权前禁止写入正式事实区",
       "writeStatus": "pendingReview",

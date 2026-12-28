@@ -1005,9 +1005,22 @@ class ControlPlaneService:
             kind = schema_path.stem.replace(".schema", "")
             title = doc.get("title", schema_path.stem)
             domain = title.split("-")[0].strip() if "-" in title else "未分类"
-            props_block = doc.get("allOf", [{}])[1] if len(doc.get("allOf", [])) > 1 else doc
-            req_set = set(props_block.get("required", []))
-            props = props_block.get("properties", {})
+            all_of_branches = doc.get("allOf") or []
+            local_branches = [
+                branch
+                for branch in all_of_branches
+                if isinstance(branch, dict)
+                and branch.get("$ref") != "common/metadata.schema.json#/$defs/BaseEntity"
+                and ("properties" in branch or "required" in branch)
+            ] or [doc]
+            req_list: list[str] = []
+            props: dict[str, Any] = {}
+            for branch in local_branches:
+                for req_field in branch.get("required", []):
+                    if req_field not in req_list:
+                        req_list.append(req_field)
+                props.update(branch.get("properties", {}))
+            req_set = set(req_list)
             cat = gov_cat.OBJECT_CATALOG.get(kind, {})
 
             fields = []
@@ -1051,7 +1064,7 @@ class ControlPlaneService:
                         if r["sourceKind"] == kind or r["targetKind"] == kind
                     ],
                     "title": title,
-                    "requiredFields": list(props_block.get("required", [])),
+                    "requiredFields": list(req_list),
                     "fields": fields,
                     "schemaFile": f"profiles/schemas/objects/{schema_path.name}",
                 }

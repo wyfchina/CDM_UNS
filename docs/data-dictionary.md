@@ -83,6 +83,27 @@
    - 未登记关系或越权端点组合：直接拒绝写入并进入问题队列。
 5. **同快照/同批次冲突拦截**：在事务写入前联合已存记录检查重复、互斥冲突与基数约束，失败整体回滚，不得留半套边记录。
 
+### 3.1 跨工具公共基础规范关系（`writeStatus: approved`）
+
+以下 4 条基础业务关系已登记至 `profiles/canonical_relations.json`，供供应链规划、价值流诊断、布局、排程仿真与车间执行等工具统一复用：
+
+| 规范关系族 | 业务含义 | 基数 | 允许端点对（源 → 目标） |
+| :--- | :--- | :--- | :--- |
+| `ROLE_LOCATED_IN_SITE` | 制造角色（工位）在有效期内位于特定厂区 | 多对一 | `ManufacturingRole → Site` |
+| `ROLE_USES_CALENDAR` | 制造角色或厂区采用特定班次日历 | 多对一 | `ManufacturingRole → CalendarProfile`、`Site → CalendarProfile` |
+| `BOM_CONSUMES_MATERIAL` | 物料清单消耗具体物料定义 | 多对多 | `BOMDefinition → MaterialDefinition` |
+| `WORK_ORDER_FULFILLS_DEMAND` | 生产工单满足需求订单 | 多对多 | `WorkOrder → OrderDemand` |
+
+上述关系族与既有关系族遵循同一铁律：一事一主关系、双端 `kind + id + revision` 带修订、禁止宽泛成员/证据别名；写入正式事实区前须命中各关系族的 `approvedEndpointPairs` 白名单。
+
+### 3.2 L0 共享主锚点补充清单（`sc-cdm-core`）
+
+除首期 4 域 16 个核心对象外，跨工具共享的 L0 轻量主锚点由 `packages/sc_cdm_core/` 维护（8 类共 10 份 Schema）：`Site`、`ManufacturingRole`、`PhysicalAsset`、`MaterialDefinition`、`BOMDefinition`、`BOPRoute`、`OperationDefinition`、`CalendarProfile`、`OrderDemand`、`WorkOrder`。
+
+- 其中 `Site`、`MaterialDefinition`、`BOMDefinition`、`CalendarProfile`、`OrderDemand` 为补充主档，用于承载厂区、物料主档、物料清单、班次日历与需求订单等跨工具公共身份；
+- 补充主锚点通过上述 4 条规范关系与 16 个核心对象衔接：工位归属厂区、工位/厂区采用班次日历、物料清单消耗物料、生产工单满足需求订单；
+- 主锚点定位为 L0 共享轻量契约，只保留公共身份与稳定属性，不吸收画布、仿真、排程或规划假设等专业视图字段。
+
 ---
 
 ## 4. 首期进入 Phase 1 前必须确认的 4 项最小业务决策
