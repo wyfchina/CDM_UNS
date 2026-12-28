@@ -38,7 +38,7 @@
 | `.venv/bin/python -m pytest tests --ignore=tests/e2e -m "not integration and not e2e" -q -o addopts=""` | Linux 云电脑 `vm`（无 Docker，无浏览器） | PASS | 222 passed，5 deselected，1 warning（`fastapi.testclient` 的 StarletteDeprecationWarning），耗时 99.39s；零退化 |
 | 独立打包冒烟：`.venv/bin/pip wheel --no-deps -w /tmp/sc_cdm_core_wheel_r1 packages/sc_cdm_core` | Linux 云电脑 `vm`（隔离 build backend） | PASS | 第 1 轮整改后重新验证生成 `sc_cdm_core-0.1.0-py3-none-any.whl`，wheel 共 17 个条目、含 11 份 Schema（`common/metadata.schema.json` 与 10 份锚点 Schema）；构建产物已清理，未入库 |
 | Docker / 真实浏览器 E2E / 集成测试 | Linux 云电脑 `vm`（无 Docker，无浏览器） | 未执行 | 环境无 Docker 与浏览器二进制，且任务边界不涉及控制面/适配器；未伪造执行结果 |
-| GitHub Actions `offline-gates` | GitHub Actions | 待推送后确认 | 推送后以 Actions 实际结果为准，并在回报中同步 |
+| GitHub Actions `offline-gates` | GitHub Actions（push run `52212785336`；PR #2 pull_request run `52213006961`） | PASS | 两次 `CDM_UNS CI / offline-gates` 均 success：`validate_contracts.py`、离线 pytest（`--ignore=tests/e2e`）、JS 语法检查全绿；PR run 同时通过只读目录未改动检查 |
 
 ## 已知边界与风险说明
 
