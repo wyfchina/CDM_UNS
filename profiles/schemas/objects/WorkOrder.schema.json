@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:cdm-uns:schema:objects/WorkOrder.schema.json",
   "title": "域 B - WorkOrder（生产工单与冻结采用上下文 DEC-01 Option C）",
+  "unevaluatedProperties": false,
   "allOf": [
     { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
     {
@@ -45,6 +46,26 @@
               "upperLimit": { "type": "number" },
               "engineeringUnit": { "type": "string", "minLength": 1 }
             }
+          }
+        }
+      }
+    },
+    {
+      "type": "object",
+      "description": "既有运行期系统字段兼容声明（可选，不改变既有必填契约）",
+      "properties": {
+        "productSnId": { "type": "string", "minLength": 1 },
+        "productSn": { "$ref": "common/metadata.schema.json#/$defs/BusinessCode" },
+        "sourceVersion": { "type": "string", "minLength": 1 },
+        "receivedBy": { "type": "string", "minLength": 1 },
+        "formedByAction": { "type": "string", "minLength": 1 },
+        "externalConfirmation": {
+          "type": "object",
+          "properties": {
+            "callId": { "type": "string", "minLength": 1 },
+            "system": { "type": "string", "minLength": 1 },
+            "confirmed": { "type": "boolean" },
+            "sourceVersion": { "type": "string", "minLength": 1 }
           }
         }
       }
