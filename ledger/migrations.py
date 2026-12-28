@@ -395,6 +395,30 @@ def _migrate_multi_source_field_assembly(conn: SerializedConnection, _schema_sql
     )
 
 
+def _migrate_w3_external_id_maps(conn: SerializedConnection, _schema_sql_path: Path) -> None:
+    """v8：Wave 3 ExternalIdMap 持久化表（外部编号与内部冻结目标修订映射）。"""
+    conn.execute(
+        """CREATE TABLE IF NOT EXISTS external_id_maps (
+            map_id TEXT PRIMARY KEY,
+            external_system TEXT NOT NULL,
+            external_id TEXT NOT NULL,
+            external_version TEXT NOT NULL DEFAULT '',
+            mapping_ref TEXT,
+            target_kind TEXT NOT NULL,
+            target_id TEXT NOT NULL,
+            target_revision TEXT NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('ACTIVE', 'DEPRECATED')),
+            recorded_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE (external_system, external_id, external_version)
+        )"""
+    )
+    conn.execute(
+        """CREATE INDEX IF NOT EXISTS ix_external_id_maps_target
+           ON external_id_maps(target_kind, target_id, target_revision)"""
+    )
+
+
 MIGRATIONS: tuple[Migration, ...] = (
     Migration(1, "base_schema", _migrate_base_schema, transactional=False),
     Migration(2, "pc1_consistency_columns", _migrate_pc1_columns),
@@ -403,6 +427,7 @@ MIGRATIONS: tuple[Migration, ...] = (
     Migration(5, "pc5_security_ops", _migrate_pc5_security_ops),
     Migration(6, "pc6_lot_impact", _migrate_pc6_lot_impact),
     Migration(7, "pc7_multi_source_field_assembly", _migrate_multi_source_field_assembly),
+    Migration(8, "w3_external_id_maps", _migrate_w3_external_id_maps),
 )
 
 
