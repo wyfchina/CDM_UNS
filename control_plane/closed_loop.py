@@ -17,6 +17,7 @@ import uuid
 
 import httpx
 
+from adapters.network_policy import resolve_trust_env
 from adapters.simulator_rest import SimulatorRestConnector
 from control_plane.credentials import CredentialError
 from core.report import ValidationReport
@@ -114,7 +115,11 @@ class ClosedLoopService:
 
     def _client(self) -> httpx.Client:
         if self._external_client is None:
-            self._external_client = httpx.Client(base_url=self.base_url, timeout=15.0)
+            self._external_client = httpx.Client(
+                base_url=self.base_url,
+                timeout=15.0,
+                trust_env=resolve_trust_env(self.base_url),
+            )
             self._owns_client = True
         return self._external_client
 

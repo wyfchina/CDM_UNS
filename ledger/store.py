@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import re
 import sqlite3
 from typing import Any
 import uuid
@@ -13,13 +14,14 @@ import uuid
 from core.envelope import validate_cloudevent_envelope
 from core.errors import (
     E_EXTERNAL_ID_MAP_CONFLICT,
+    E_EXTERNAL_ID_MAP_INVALID,
     E_ID_MISSING,
     E_NOT_FOUND,
     E_QUALITY_OPEN_NCR_BLOCKED,
     E_REV_STALE_REVISION,
 )
 from core.governance import validate_governance
-from core.identity import compare_revisions, validate_identity
+from core.identity import DYNAMIC_REVISION_ALIASES, compare_revisions, validate_identity
 from core.relations import validate_canonical_relation_batch
 from core.report import ValidationReport
 from core.uns_rules import parse_and_validate_topic, validate_topic_contract
@@ -31,6 +33,129 @@ from ledger.migrations import apply_migrations
 def utc_now_rfc3339() -> str:
     """生成带 Z 时区的 RFC 3339 当前时间戳。"""
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+_EXTERNAL_ID_MAP_STATUSES: frozenset[str] = frozenset({"ACTIVE", "DEPRECATED"})
+_EXTERNAL_MAP_KIND_PATTERN = re.compile(r"^[A-Z][A-Za-z0-9]{1,63}$")
+
+
+def _is_non_empty_str(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _has_control_or_surrounding_whitespace(value: str) -> bool:
+    return any(ord(char) < 0x20 or ord(char) == 0x7F for char in value) or value != value.strip()
+
+
+def _validate_external_id_map_target_ref(
+    target_ref: Any,
+    *,
+    path: str,
+    report: ValidationReport,
+) -> bool:
+    if not isinstance(target_ref, dict):
+        report.add_error(
+            E_EXTERNAL_ID_MAP_INVALID,
+            "targetRef 必须是对象 {kind, id, revision}",
+            path=path,
+        )
+        return False
+    valid = True
+    for field in ("kind", "id", "revision"):
+        value = target_ref.get(field)
+        field_path = f"{path}.{field}"
+        if not _is_non_empty_str(value):
+            report.add_error(
+                E_EXTERNAL_ID_MAP_INVALID,
+                f"targetRef 缺少或用非法字段 {field}",
+                path=field_path,
+            )
+            valid = False
+        elif _has_control_or_surrounding_whitespace(value):
+            report.add_error(
+                E_EXTERNAL_ID_MAP_INVALID,
+                f"targetRef.{field} 不允许包含控制字符或首尾空白",
+                path=field_path,
+            )
+            valid = False
+    kind = target_ref.get("kind")
+    if _is_non_empty_str(kind) and _EXTERNAL_MAP_KIND_PATTERN.fullmatch(kind) is None:
+        report.add_error(
+            E_EXTERNAL_ID_MAP_INVALID,
+            f"targetRef.kind 必须符合大写开头的类型编码规范，实际为 {kind!r}",
+            path=f"{path}.kind",
+        )
+        valid = False
+    revision = target_ref.get("revision")
+    if _is_non_empty_str(revision) and revision.strip().lower() in DYNAMIC_REVISION_ALIASES:
+        report.add_error(
+            E_EXTERNAL_ID_MAP_INVALID,
+            f"targetRef.revision 禁止使用动态修订别名 {revision!r}，必须冻结为具体版本",
+            path=f"{path}.revision",
+        )
+        valid = False
+    return valid
+
+
+def _validate_external_id_map_record(
+    record: dict[str, Any],
+    *,
+    path: str = "$.map",
+) -> ValidationReport:
+    """校验单条外部编号映射记录（与 anchor_bundle 原校验等价，且不反向依赖控制面）。"""
+    report = ValidationReport()
+    if not isinstance(record, dict):
+        report.add_error(
+            E_EXTERNAL_ID_MAP_INVALID,
+            "外部编号映射记录必须是 JSON 对象（dict）",
+            path=path,
+        )
+        return report
+
+    for field in ("externalSystem", "externalId"):
+        if not _is_non_empty_str(record.get(field)):
+            report.add_error(
+                E_EXTERNAL_ID_MAP_INVALID,
+                f"{field} 必须是非空字符串",
+                path=f"{path}.{field}",
+            )
+
+    has_version = "externalVersion" in record and record.get("externalVersion") is not None
+    if has_version and not _is_non_empty_str(record.get("externalVersion")):
+        report.add_error(
+            E_EXTERNAL_ID_MAP_INVALID,
+            "externalVersion 存在时必须是非空字符串",
+            path=f"{path}.externalVersion",
+        )
+
+    mapping_value = record.get("mappingRef")
+    if has_version and not _is_non_empty_str(mapping_value):
+        report.add_error(
+            E_EXTERNAL_ID_MAP_INVALID,
+            "存在 externalVersion 时必须提供非空 mappingRef，防止外部版本与内部修订混淆",
+            path=f"{path}.mappingRef",
+        )
+    elif "mappingRef" in record and record.get("mappingRef") is not None and not _is_non_empty_str(mapping_value):
+        report.add_error(
+            E_EXTERNAL_ID_MAP_INVALID,
+            "mappingRef 必须是非空字符串",
+            path=f"{path}.mappingRef",
+        )
+
+    status = record.get("status")
+    if status not in _EXTERNAL_ID_MAP_STATUSES:
+        report.add_error(
+            E_EXTERNAL_ID_MAP_INVALID,
+            f"status 仅允许 ACTIVE 或 DEPRECATED，实际为 {status!r}",
+            path=f"{path}.status",
+        )
+
+    _validate_external_id_map_target_ref(
+        record.get("targetRef"),
+        path=f"{path}.targetRef",
+        report=report,
+    )
+    return report
 
 
 def _external_id_map_record_from_row(row: Any) -> dict[str, Any]:
@@ -1428,9 +1553,7 @@ class UnifiedLedgerStore:
         actor: str = "system",
     ) -> ValidationReport:
         """写入或幂等更新一条外部编号映射，同键异目标报冲突且不改动已有行。"""
-        from control_plane.anchor_bundle import validate_external_id_map_record
-
-        report = validate_external_id_map_record(record)
+        report = _validate_external_id_map_record(record)
         if not report.passed:
             return report
 

@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import ast
 import copy
 import hashlib
 import json
 import re
 import sqlite3
+import subprocess
+import sys
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -28,11 +32,13 @@ from control_plane.anchor_bundle import (
     verify_anchor_bundle,
 )
 from control_plane.app import create_app
+from control_plane.closed_loop import ClosedLoopService
 from control_plane.fdl_calibration import (
     E_FDL_INVALID_FILTER,
     E_FDL_INVALID_WINDOW,
 )
 from control_plane.integration import IntegrationService, validate_authority_matrix
+from control_plane.release_package import build_release_package
 from core.batch_rules import validate_process_batch
 from core.errors import E_BATCH_INVALID_REF
 from ledger.audit import verify_audit_chain
@@ -1384,3 +1390,171 @@ def test_combo2_anylo_dfactory_cdm_uns_udl_fdl_closure(tmp_path: Path) -> None:
         )
         after_query = _snapshot_database(svc.ledger.conn)
         assert before_query == after_query
+
+
+# ---------------------------------------------------------------------------
+# W3-04 审查整改：发布包携带 sc_cdm_core、闭环本地回环代理隔离、ledger 零反向依赖
+# ---------------------------------------------------------------------------
+
+
+def test_ledger_store_has_no_control_plane_import() -> None:
+    source = (ROOT_DIR / "ledger" / "store.py").read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    imported_modules: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported_modules.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported_modules.append(node.module)
+    assert not any(
+        name == "control_plane" or name.startswith("control_plane.")
+        for name in imported_modules
+    ), f"ledger/store.py 不得反向导入 control_plane，实际导入: {imported_modules}"
+
+
+def test_ledger_external_id_map_validation_is_self_contained(tmp_path: Path) -> None:
+    ledger = UnifiedLedgerStore(tmp_path / "ledger.db")
+    try:
+        invalid_cases = [
+            _map_record(external_system=" "),
+            _map_record(external_id=""),
+            _map_record(external_version=""),
+            _map_record(target_ref=_ref("bad-kind", "role-cnc-01")),
+            _map_record(target_ref=_ref("ManufacturingRole", " role-cnc-01 ")),
+            _map_record(target_ref=_ref("ManufacturingRole", "role\n-cnc-01")),
+            _map_record(target_ref=_ref("ManufacturingRole", "role-cnc-01", "rev-001 ")),
+            _map_record(target_ref=_ref("ManufacturingRole", "role-cnc-01", "LATEST")),
+            _map_record(target_ref={"kind": "ManufacturingRole", "id": "role-cnc-01"}),
+        ]
+        for index, record in enumerate(invalid_cases):
+            report = ledger.upsert_external_id_map(record)
+            assert not report.passed, f"invalid case #{index} 不应通过: {record!r}"
+            assert report.has_code(E_EXTERNAL_ID_MAP_INVALID)
+            assert ledger.list_external_id_maps() == []
+
+        valid = ledger.upsert_external_id_map(
+            _map_record(
+                external_system="MES",
+                external_id="ROLE-CNC-01",
+                external_version="v1",
+                mapping_ref="map-mes-role-cnc-01",
+                target_ref=_ref("ManufacturingRole", "role-cnc-01"),
+            )
+        )
+        assert valid.passed, [issue.to_dict() for issue in valid.issues]
+    finally:
+        ledger.close()
+
+
+def test_closed_loop_client_trust_env_isolates_local_and_keeps_remote_proxy() -> None:
+    class _DummyClosedLoopService:
+        ledger = None
+        scenario = {"closedLoop": {}}
+
+    local = ClosedLoopService(
+        _DummyClosedLoopService(),
+        simulator_base_url="http://localhost:8080",
+    )
+    try:
+        assert local._client().trust_env is False
+    finally:
+        local.close()
+
+    remote = ClosedLoopService(
+        _DummyClosedLoopService(),
+        simulator_base_url="https://erp.example.com",
+    )
+    try:
+        assert remote._client().trust_env is True
+    finally:
+        remote.close()
+
+
+def test_release_package_bundles_sc_cdm_core_and_imports_isolated(tmp_path: Path) -> None:
+    result = build_release_package(tmp_path / "release")
+    package_path = Path(result["packagePath"])
+    expected_schema_names = {
+        "BOMDefinition",
+        "BOPRoute",
+        "CalendarProfile",
+        "ManufacturingRole",
+        "MaterialDefinition",
+        "OperationDefinition",
+        "OrderDemand",
+        "PhysicalAsset",
+        "Site",
+        "WorkOrder",
+    }
+    expected_schemas = {
+        f"packages/sc_cdm_core/schemas/anchors/{name}.schema.json"
+        for name in expected_schema_names
+    } | {"packages/sc_cdm_core/schemas/common/metadata.schema.json"}
+
+    extracted = tmp_path / "isolated_extract"
+    with zipfile.ZipFile(package_path) as zf:
+        names = set(zf.namelist())
+        assert "packages/sc_cdm_core/__init__.py" in names
+        assert expected_schemas <= names
+        bundled_schemas = [
+            name
+            for name in names
+            if name.startswith("packages/sc_cdm_core/schemas/") and name.endswith(".schema.json")
+        ]
+        assert len(bundled_schemas) == 11
+        assert not any("dirty_sandbox" in name for name in names)
+        assert not any(
+            part.endswith(".egg-info")
+            for name in names
+            for part in Path(name).parts
+        )
+        zf.extractall(extracted)
+
+    probe = (
+        "import importlib.util, site, sys\n"
+        "from pathlib import Path\n"
+        f"sys.path.insert(0, {str(extracted)!r})\n"
+        # 本地云主机把部分三方依赖装在 user site，python -I 默认忽略 user site；
+        # 仅在三方依赖缺失时补 user site，仓库根目录始终不进入 sys.path。
+        "if importlib.util.find_spec('paho') is None:\n"
+        "    user_site = site.getusersitepackages()\n"
+        "    if user_site:\n"
+        "        sys.path.append(user_site)\n"
+        "import control_plane.anchor_bundle\n"
+        "from control_plane.integration import _core_schema_facts\n"
+        "facts = _core_schema_facts('MaterialDefinition', Path('profiles/schemas'))\n"
+        "assert facts is not None and facts[0] and facts[1], facts\n"
+        "print('SC_CDM_CORE_IMPORT_OK')\n"
+    )
+    proc = subprocess.run(
+        [sys.executable, "-I", "-c", probe],
+        cwd=str(extracted),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "SC_CDM_CORE_IMPORT_OK" in proc.stdout
+
+    # egg-info 目录段必须被排除：用临时根目录构造假包树验证真实 zip 产物
+    fake_root = tmp_path / "fake_root"
+    for rel in (
+        "packages/sc_cdm_core/__init__.py",
+        "packages/sc_cdm_core.egg-info/PKG-INFO",
+        "simulator/dirty_db_sandbox.py",
+        "adapters/sql_readonly.py",
+    ):
+        path = fake_root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# fixture\n", encoding="utf-8")
+    fake_result = build_release_package(tmp_path / "fake_release", root_dir=fake_root)
+    with zipfile.ZipFile(Path(fake_result["packagePath"])) as zf:
+        fake_names = set(zf.namelist())
+    assert "packages/sc_cdm_core/__init__.py" in fake_names
+    assert "adapters/sql_readonly.py" in fake_names
+    assert not any("dirty_sandbox" in name for name in fake_names)
+    assert not any(
+        part.endswith(".egg-info")
+        for name in fake_names
+        for part in Path(name).parts
+    )

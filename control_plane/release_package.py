@@ -28,6 +28,7 @@ INCLUDE_DIRS = (
     "core",
     "data",
     "ledger",
+    "packages",
     "pipeline",
     "profiles",
     "scripts",
@@ -73,6 +74,8 @@ def _is_excluded(rel: Path) -> bool:
     if rel.as_posix() in EXCLUDED_RELEASE_PATHS:
         return True
     if "dirty_sandbox" in rel.name:
+        return True
+    if any(part.endswith(".egg-info") for part in rel.parts):
         return True
     parts = set(rel.parts)
     if parts & EXCLUDED_PARTS:
