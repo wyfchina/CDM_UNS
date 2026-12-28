@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:extensions/isa88/ProgramPackage.schema.json",
+  "title": "ISA-88 专题扩展 - ProgramPackage（EC-030 受控程序包）",
+  "unevaluatedProperties": false,
+  "allOf": [
+    { "$ref": "urn:cdm-uns:schema:common/metadata.schema.json#/$defs/BaseEntity" },
+    {
+      "type": "object",
+      "required": ["kind", "programCode", "programType", "packageStatus", "files"],
+      "properties": {
+        "kind": { "const": "ProgramPackage" },
+        "programCode": { "$ref": "urn:cdm-uns:schema:common/metadata.schema.json#/$defs/BusinessCode" },
+        "programType": {
+          "type": "string",
+          "enum": ["NC", "PLC", "ROBOT", "NUTRUNNER", "PLC_RECIPE", "TEST_SCRIPT"]
+        },
+        "packageStatus": {
+          "type": "string",
+          "enum": ["DRAFT", "RELEASED", "OBSOLETE"]
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["relativePath", "sha256", "sizeBytes"],
+            "properties": {
+              "relativePath": { "type": "string", "minLength": 1 },
+              "sha256": { "type": "string", "pattern": "^[a-fA-F0-9]{64}$" },
+              "sizeBytes": { "type": "integer", "minimum": 0 }
+            }
+          }
+        },
+        "compatibleAssetClasses": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "compatibleOperationRefs": {
+          "type": "array",
+          "items": { "$ref": "urn:cdm-uns:schema:common/metadata.schema.json#/$defs/IdentityRef" }
+        },
+        "description": { "type": "string" }
+      }
+    }
+  ]
+}
