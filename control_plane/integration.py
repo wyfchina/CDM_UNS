@@ -97,12 +97,31 @@ _BUILTIN_COMPUTED_OPERATORS: dict[str, dict[str, Any]] = {
 }
 _TEMPLATE_PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _TEMPLATE_ALLOWED_RE = re.compile(r"^(?:[^{}()\[\]=+*/;`$]|\{[A-Za-z_][A-Za-z0-9_]*\})*$")
+_ALLOWED_STANDARD_MAPPING_TYPES = frozenset({"direct", "profile_subset", "enterprise_extension"})
+_SC_CDM_CORE_ANCHORS_DIR = (
+    Path(__file__).resolve().parents[1] / "packages" / "sc_cdm_core" / "schemas" / "anchors"
+)
+
+
+def _resolve_schema_path(kind: str, schemas_root: Path) -> Path | None:
+    """解析对象 Schema：优先 profiles/schemas/objects，缺失时回退 sc_cdm_core anchors。"""
+    object_schema = schemas_root / "objects" / f"{kind}.schema.json"
+    if object_schema.exists():
+        return object_schema
+    anchor_schema = _SC_CDM_CORE_ANCHORS_DIR / f"{kind}.schema.json"
+    if anchor_schema.exists():
+        return anchor_schema
+    return None
 
 
 def _core_schema_facts(kind: str, schemas_root: Path) -> tuple[set[str], set[str]] | None:
-    """读取核心对象 Schema 顶层及 allOf 分支的 required/properties（不递归进入属性子结构）。"""
-    schema_path = schemas_root / "objects" / f"{kind}.schema.json"
-    if not schema_path.exists():
+    """读取核心对象 Schema 顶层及 allOf 分支的 required/properties（不递归进入属性子结构）。
+
+    双源解析：优先 ``profiles/schemas/objects/{kind}.schema.json``，缺失时回退至
+    ``packages/sc_cdm_core/schemas/anchors/{kind}.schema.json``。
+    """
+    schema_path = _resolve_schema_path(kind, schemas_root)
+    if schema_path is None:
         return None
     try:
         doc = json.loads(schema_path.read_text(encoding="utf-8"))
@@ -163,6 +182,28 @@ def validate_authority_matrix(
             report.add_error(E_CONFIG_INVALID, "multi_source_disjoint 必须声明 mergeStrategy", path=f"{base_path}.mergeStrategy")
         if merge_strategy is not None and merge_strategy not in _ALLOWED_MERGE_STRATEGIES:
             report.add_error(E_CONFIG_INVALID, f"不支持的合并策略: {merge_strategy!r}", path=f"{base_path}.mergeStrategy")
+
+        standard_mapping = assembly.get("standardMapping")
+        if standard_mapping is not None:
+            mapping_path = f"{base_path}.standardMapping"
+            if not isinstance(standard_mapping, dict):
+                report.add_error(E_CONFIG_INVALID, "standardMapping 必须为对象", path=mapping_path)
+            else:
+                for field_name in ("sourceStandard", "standardEntity", "mappingType"):
+                    value = standard_mapping.get(field_name)
+                    if not isinstance(value, str) or not value.strip():
+                        report.add_error(
+                            E_CONFIG_INVALID,
+                            f"standardMapping.{field_name} 必须为非空字符串",
+                            path=f"{mapping_path}.{field_name}",
+                        )
+                mapping_type = standard_mapping.get("mappingType")
+                if isinstance(mapping_type, str) and mapping_type and mapping_type not in _ALLOWED_STANDARD_MAPPING_TYPES:
+                    report.add_error(
+                        E_CONFIG_INVALID,
+                        f"不支持的 standardMapping.mappingType: {mapping_type!r}",
+                        path=f"{mapping_path}.mappingType",
+                    )
 
         field_sources = authority.get("fieldSources") if isinstance(authority.get("fieldSources"), dict) else {}
         groups = assembly.get("fieldGroups")
@@ -2734,6 +2775,14 @@ class IntegrationService:
             "adoptedProcessStandards",
             "adoptedBopRouteRef",
             "adoptedOperationRef",
+            "capabilityTags",
+            "hierarchyScope",
+            "requiredRoleCapabilities",
+            "standardRefs",
+            "workPointTemplates",
+            "phases",
+            "shifts",
+            "exceptions",
         ):
             raise ValueError(f"字段 {target_field} 不接受嵌套对象或数组作为标量值")
 

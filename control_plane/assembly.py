@@ -16,12 +16,13 @@ import copy
 import hashlib
 import json
 import re
+import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from core.business_rules import validate_work_order_business_rules
+from core.business_rules import validate_business_code, validate_work_order_business_rules
 from core.errors import (
     E_ASSEMBLY_BASELINE_CONFLICT,
     E_ASSEMBLY_COMPUTED_EVAL_FAILED,
@@ -33,12 +34,17 @@ from core.errors import (
     E_ASSEMBLY_STALE_SOURCE_VERSION,
     E_ASSEMBLY_TERMINAL_STATE_BLOCKED,
     E_ASSEMBLY_VERSION_CONTENT_CONFLICT,
+    E_SCHEMA_VALIDATION_FAILED,
 )
 from core.governance import validate_governance
 from core.identity import compare_revisions, validate_identity
+from core.phase_rules import validate_operation_phases
 from core.report import ValidationReport
 from core.schema_loader import SchemaRegistryValidator
 from ledger.audit import write_audit_record
+
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+_PACKAGES_DIR = _REPO_ROOT / "packages"
 
 _VERSION_PATTERNS = {
     "integer": re.compile(r"^[0-9]+$"),
@@ -46,6 +52,22 @@ _VERSION_PATTERNS = {
     "v_prefix": re.compile(r"^v([0-9]+)$"),
 }
 _PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+
+
+def _anchor_validation_messages(kind: str, obj: dict[str, Any]) -> list[str]:
+    """按需加载 sc_cdm_core 校验锚点 Schema 对象（发布包未携带 packages/ 时优雅降级）。"""
+    if _PACKAGES_DIR.is_dir() and str(_PACKAGES_DIR) not in sys.path:
+        sys.path.insert(0, str(_PACKAGES_DIR))
+    try:
+        from sc_cdm_core import validate_anchor
+    except ImportError as exc:
+        return [f"缺少 sc_cdm_core 锚点校验模块: {exc}"]
+    try:
+        return list(validate_anchor(obj, kind=kind))
+    except ValueError as exc:
+        return [str(exc)]
+
+
 _BASE_META_FIELDS = frozenset(
     {
         "kind",
@@ -77,7 +99,63 @@ _STANDARD_MAPPINGS: dict[str, dict[str, str]] = {
         "sourceStandard": "ISA-95",
         "standardEntity": "JobOrder",
         "mappingType": "profile_subset",
-    }
+    },
+    "MaterialDefinition": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "MaterialDefinition",
+        "mappingType": "direct",
+    },
+    "ManufacturingRole": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "HierarchyScope",
+        "mappingType": "profile_subset",
+    },
+    "BOPRoute": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "WorkMaster",
+        "mappingType": "profile_subset",
+    },
+    "OperationDefinition": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "OperationsSegment",
+        "mappingType": "profile_subset",
+    },
+    "CalendarProfile": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "CalendarProfile",
+        "mappingType": "direct",
+    },
+    "Site": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "Site",
+        "mappingType": "direct",
+    },
+    "BOMDefinition": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "BOMDefinition",
+        "mappingType": "direct",
+    },
+    "OrderDemand": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "OrderDemand",
+        "mappingType": "direct",
+    },
+    "PhysicalAsset": {
+        "sourceStandard": "ISA-95",
+        "standardEntity": "PhysicalAsset",
+        "mappingType": "direct",
+    },
+}
+_BUSINESS_CODE_FIELDS_BY_KIND: dict[str, tuple[str, ...]] = {
+    "MaterialDefinition": ("materialCode",),
+    "ManufacturingRole": ("roleCode",),
+    "BOPRoute": ("routeCode", "productCode"),
+    "OperationDefinition": ("operationCode",),
+    "CalendarProfile": ("calendarCode",),
+    "Site": ("siteCode",),
+    "BOMDefinition": ("bomCode",),
+    "OrderDemand": ("traceId",),
+    "PhysicalAsset": ("assetSerialNumber",),
 }
 _IDENTITY_ALIASES: dict[str, frozenset[str]] = {
     "WorkOrder": frozenset({"workOrderId"}),
@@ -363,6 +441,46 @@ def _present(value: Any) -> bool:
     if isinstance(value, (list, dict)):
         return len(value) > 0
     return True
+
+
+def _object_schema_declares_field(target_kind: str, field_name: str) -> bool:
+    """判断 profiles/schemas/objects/{kind}.schema.json 是否声明指定顶层字段。"""
+    schema_path = _REPO_ROOT / "profiles" / "schemas" / "objects" / f"{target_kind}.schema.json"
+    if not schema_path.exists():
+        return False
+    try:
+        doc = json.loads(schema_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+
+    def has_field(node: Any) -> bool:
+        if not isinstance(node, dict):
+            return False
+        properties = node.get("properties")
+        if isinstance(properties, dict) and field_name in properties:
+            return True
+        return any(has_field(child) for child in node.get("allOf") or [])
+
+    return has_field(doc)
+
+
+def _validate_business_code_fields(
+    target_kind: str,
+    obj: dict[str, Any],
+    *,
+    path: str = "$.object",
+) -> ValidationReport:
+    """按 target_kind 分发通用业务编码文本规则，不触发 WorkOrder 专用公差校验。"""
+    report = ValidationReport()
+    for field_name in _BUSINESS_CODE_FIELDS_BY_KIND.get(target_kind, ()):
+        if field_name not in obj:
+            continue
+        field_path = f"{path}.{field_name}"
+        for error_code, _issue_path, message in validate_business_code(
+            obj.get(field_name), field=field_name, path=field_path
+        ):
+            report.add_error(error_code, message, path=field_path)
+    return report
 
 
 class AssemblyEngine:
@@ -2040,7 +2158,18 @@ class AssemblyEngine:
             )
         observed_values = [str(item["observed_at"]) for item in active if item.get("observed_at")]
         occurred_at = max(observed_values) if observed_values else str((baseline or {}).get("occurredAt") or now)
-        standard_mapping = _STANDARD_MAPPINGS.get(target_kind)
+        configured_mapping = assembly.get("standardMapping")
+        if configured_mapping is not None:
+            if not isinstance(configured_mapping, dict):
+                raise _InnerReject(
+                    "E_CONFIG_INVALID",
+                    f"{target_kind} 的 assembly.standardMapping 覆写配置必须为对象",
+                    stage="ASSEMBLY_PROMOTION_VALIDATION",
+                    payload={"targetKind": target_kind, "standardMapping": configured_mapping},
+                )
+            standard_mapping = copy.deepcopy(configured_mapping)
+        else:
+            standard_mapping = copy.deepcopy(_STANDARD_MAPPINGS.get(target_kind))
         if standard_mapping is None:
             raise _InnerReject(
                 "E_CONFIG_INVALID",
@@ -2048,22 +2177,26 @@ class AssemblyEngine:
                 stage="ASSEMBLY_PROMOTION_VALIDATION",
                 payload={"targetKind": target_kind},
             )
-        obj.update(
-            {
-                "revision": new_revision,
-                "standardMapping": copy.deepcopy(standard_mapping),
-                "sourceSystem": "CDM_UNS",
-                "sourceRecordId": f"assembly:{target_kind}:{target_id}:{new_revision}",
-                "sourceVersion": top_source_version,
-                "mappingRef": f"assembly:{self.matrix.get('matrixId') or 'authority-matrix'}:{target_kind}",
-                "dataOrigin": data_origin,
-                "authorityStatus": authority_status,
-                "temporalGroup": temporal_group,
-                "occurredAt": occurred_at,
-                "receivedAt": obj.get("receivedAt") or now,
-                "recordedAt": now,
-            }
-        )
+        metadata_update: dict[str, Any] = {
+            "revision": new_revision,
+            "standardMapping": standard_mapping,
+            "sourceSystem": "CDM_UNS",
+            "sourceRecordId": f"assembly:{target_kind}:{target_id}:{new_revision}",
+            "mappingRef": f"assembly:{self.matrix.get('matrixId') or 'authority-matrix'}:{target_kind}",
+            "dataOrigin": data_origin,
+            "authorityStatus": authority_status,
+            "temporalGroup": temporal_group,
+            "occurredAt": occurred_at,
+            "receivedAt": obj.get("receivedAt") or now,
+            "recordedAt": now,
+        }
+        if _object_schema_declares_field(target_kind, "sourceVersion"):
+            metadata_update["sourceVersion"] = top_source_version
+            obj.pop("externalVersion", None)
+        else:
+            metadata_update["externalVersion"] = top_source_version
+            obj.pop("sourceVersion", None)
+        obj.update(metadata_update)
 
         try:
             computed_fields, computed_provenance = evaluate_computed_fields(computed_cfg, obj)
@@ -2082,14 +2215,29 @@ class AssemblyEngine:
         report = ValidationReport()
         report.merge(validate_identity(obj, path="$.object"))
         report.merge(validate_governance(obj.get("dataOrigin"), obj.get("authorityStatus"), path="$.object"))
-        report.merge(self.schema_validator.validate(f"objects/{target_kind}.schema.json", obj, path_prefix="$.object"))
-        business_report = validate_work_order_business_rules(obj, path="$.object")
+        object_schema_rel = f"objects/{target_kind}.schema.json"
+        if object_schema_rel in self.schema_validator.schema_keys:
+            report.merge(self.schema_validator.validate(object_schema_rel, obj, path_prefix="$.object"))
+        else:
+            for message in _anchor_validation_messages(target_kind, obj):
+                report.add_error(
+                    E_SCHEMA_VALIDATION_FAILED,
+                    f"sc_cdm_core 锚点 Schema 校验失败: {message}",
+                    path="$.object",
+                    context={
+                        "schemaSource": f"packages/sc_cdm_core/schemas/anchors/{target_kind}.schema.json",
+                    },
+                )
+        if target_kind == "WorkOrder":
+            business_report = validate_work_order_business_rules(obj, path="$.object")
+        elif target_kind == "OperationDefinition":
+            business_report = validate_operation_phases(obj, path="$.object")
+        else:
+            business_report = ValidationReport()
+        business_report.merge(_validate_business_code_fields(target_kind, obj, path="$.object"))
         report.merge(business_report)
         if not report.passed:
-            first_business = next(
-                (issue for issue in business_report.issues if issue.code.startswith("E_TOLERANCE_")),
-                None,
-            )
+            first_business = business_report.issues[0] if business_report.issues else None
             failure_code = first_business.code if first_business is not None else "E_PROMOTION_VALIDATION"
             failure_message = (
                 "拼装对象业务校验失败: " + "; ".join(issue.message for issue in business_report.issues[:5])
