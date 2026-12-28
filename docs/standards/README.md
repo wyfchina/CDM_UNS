@@ -34,5 +34,6 @@
 
 - [DIAMOND 参考映射边界与 Simio 仿真导出最小字段清单](diamond-reference-mapping.md)：基于 `docs/Simplan/`（德国 DIAMOND 研究项目指南、IDTA 子模型边界、运维/组件/物流仿真子模型及 PPR 耦合流程）梳理与 `CDM_UNS` 的上下游接力边界、8 个 IDTA 子模型取舍、以及从实测账本向 Simio 离散事件仿真导出的 5 张最小字段表和 3 项外围补充。
 - [资产主锚点与专业外挂视图分离原则及校验落地设计](asset-view-separation-principles.md)：针对 `Facility` 中 `station_spec.json` 出现的专业字段混写现象，给出禁止混写的 5 条硬原则及写入 `core/validator.py` 的具体实现机制（含 `allOf` 下 `unevaluatedProperties` / Python 键白名单并集封口修正）。
+- [专业应用通用接入规范（R1–R6）](app-integration-contract.md)：固化 `VSMTool`、`Layout`、`Anylo`、`DFactory` 及未来新应用接入 `CDM_UNS` 的六条硬规则（单一契约依赖、四类交互模式、外部编号映射、专业视图白名单、分视图哈希回执、6 项准入验收门禁）、`viewDomain` 注册清单与跨仓接入任务单标准模板。
 
 > 说明：具体标准条款与版本在正式启用前须保存本地摘录快照并注明来源日期与版本号；`docs/Simplan/` 目录为只读外部参考资料，严禁改动原文件。

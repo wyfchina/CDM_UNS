@@ -21,5 +21,6 @@
 | [v0.6 多源字段受控拼装与字段级血缘专项规格与开发计划](v0.6_multi_source_field_assembly_spec.md) | `已实施验收（有条件通过，Stage 0 补丁已提交：86c7870）` | 多源字段组互补拼装层（Migration v7）、确定性计算字段与动态派生边界、顶层元数据/基线接管/权限与事务保存点定稿、字段级血缘与可复算哈希、人工仲裁闭环与 A01–A23 验收计划 |
 | [v0.7 多库异构源与脏数据压力沙盘需求规格与开发计划](v0.7_dirty_multisource_db_sandbox_spec.md) | `已实施（Stage 1–4 完成，待独立复核；沙盘压测 overallPassed=True）` | 通用只读 SQL 视图连接器、5 套异构模拟外部源库、D01–D15 分场景验收、增量读取一致性、隔离定位与幂等恢复；不等同真实工厂验证 |
 | [v0.8 第三方审计整改专项规格与开发计划](v0.8_audit_remediation_spec.md) | `已实施验收（AUDIT-001～007 闭环）` | 对应第三方审计 AUDIT-001～007：来源信任锚点、公差与业务编码语义校验、身份一致性、发布包排除、CLI 输出编码、本地连接器代理隔离 |
-| [v0.9–v1.x 统一数据底座四波次升级方案与推进计划](v0.9_data_foundation_upgrade_plan.md) | `已拍板定稿（D1=A、D2=A，Wave 1 派发中）` | 共享轻量主锚点（sc-cdm-core）、ISA-88 精简扩展、跨产品交换协议与 FDL 校准、四波次原子任务与依赖计划 |
+| [v0.9–v1.x 统一数据底座四波次升级方案与推进计划](v0.9_data_foundation_upgrade_plan.md) | `已合入验收（Wave 1–3 完成，main@5dc25e8）` | 共享轻量主锚点（sc-cdm-core）、ISA-88 精简扩展、跨产品交换协议与 FDL 校准、四波次原子任务与依赖计划 |
+| [v1.0 专业应用通用接入规范与跨工具边界适配专项规格](v1.0_app_integration_contract_spec.md) | `已立项（BL-006 Phase 1 派发中）` | R1–R6 通用接入契约、sc-cdm-core v0.3.0 零依赖轻量客户端、四套工具分两批跨仓边界适配路线与验收门禁 |
 | [权威归属矩阵示例](../../profiles/authority/authority-matrix.example.json) | `示例配置（PC-2-04 完成）` | 对象/字段来源、动作权威、读取方向、写入允许范围与版本语义的可配置示例 |
