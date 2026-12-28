@@ -23,6 +23,7 @@
           "type": "array",
           "items": {
             "type": "object",
+            "unevaluatedProperties": false,
             "required": ["relativePath", "sha256", "sizeBytes"],
             "properties": {
               "relativePath": { "type": "string", "minLength": 1 },

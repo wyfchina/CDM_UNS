@@ -254,6 +254,92 @@ def test_evaluate_measurement_invalid_value_is_not_pass(bad_measurement: Any) ->
     assert "有限数值" in result["reason"]
 
 
+def test_evaluate_cross_phase_same_point_requires_phase_code() -> None:
+    recipe = _control_recipe()
+    recipe["parameters"].append(
+        {
+            "pointId": "pt-torque-nm",
+            "parameterName": "复拧目标扭矩",
+            "setpointValue": 28.0,
+            "engineeringUnit": "N·m",
+            "lowerLimit": 26.0,
+            "upperLimit": 30.0,
+            "phaseCode": "P_RETIGHTEN",
+        }
+    )
+
+    ambiguous = evaluate_measurement_against_recipe(
+        recipe,
+        point_id="pt-torque-nm",
+        measured_value=32.0,
+    )
+    assert ambiguous["matched"] is False
+    assert ambiguous["resultCode"] == "NA"
+    assert ambiguous["setpointValue"] is None
+    assert ambiguous["lowerLimit"] is None
+    assert ambiguous["upperLimit"] is None
+    assert ambiguous["engineeringUnit"] is None
+    assert "命中多条配方参数定义，必须指定 phase_code，禁止自动判定为 PASS" in ambiguous["reason"]
+
+    tighten_pass = evaluate_measurement_against_recipe(
+        recipe,
+        point_id="pt-torque-nm",
+        measured_value=32.0,
+        phase_code="P_TIGHTEN",
+    )
+    assert tighten_pass["matched"] is True
+    assert tighten_pass["resultCode"] == "PASS"
+    assert tighten_pass["setpointValue"] == 32.0
+
+    retighten_pass = evaluate_measurement_against_recipe(
+        recipe,
+        point_id="pt-torque-nm",
+        measured_value=28.0,
+        phase_code="P_RETIGHTEN",
+    )
+    assert retighten_pass["matched"] is True
+    assert retighten_pass["resultCode"] == "PASS"
+    assert retighten_pass["setpointValue"] == 28.0
+
+    retighten_fail = evaluate_measurement_against_recipe(
+        recipe,
+        point_id="pt-torque-nm",
+        measured_value=32.0,
+        phase_code="P_RETIGHTEN",
+    )
+    assert retighten_fail["matched"] is True
+    assert retighten_fail["resultCode"] == "FAIL"
+
+    duplicate_without_phase = _control_recipe()
+    duplicate_without_phase["parameters"] = [
+        {
+            "pointId": "pt-torque-nm",
+            "parameterName": "重复定义 A",
+            "setpointValue": 32.0,
+            "engineeringUnit": "N·m",
+            "lowerLimit": 30.0,
+            "upperLimit": 34.0,
+        },
+        {
+            "pointId": "pt-torque-nm",
+            "parameterName": "重复定义 B",
+            "setpointValue": 32.0,
+            "engineeringUnit": "N·m",
+            "lowerLimit": 30.0,
+            "upperLimit": 34.0,
+        },
+    ]
+    duplicate_result = evaluate_measurement_against_recipe(
+        duplicate_without_phase,
+        point_id="pt-torque-nm",
+        measured_value=32.0,
+    )
+    assert duplicate_result["matched"] is False
+    assert duplicate_result["resultCode"] == "NA"
+    assert duplicate_result["setpointValue"] is None
+    assert "命中多条配方参数定义" in duplicate_result["reason"]
+
+
 def test_unknown_top_level_keys_are_sealed(validator: SchemaRegistryValidator) -> None:
     pkg = _program_package()
     pkg["privateProgramCache"] = {"path": "C:/tmp"}
@@ -263,6 +349,20 @@ def test_unknown_top_level_keys_are_sealed(validator: SchemaRegistryValidator) -
 
     recipe = _control_recipe()
     recipe["canvasOverlay"] = {"x": 1, "y": 2}
+    rep_recipe = validator.validate(CONTROL_RECIPE_SCHEMA, recipe)
+    assert not rep_recipe.passed
+    assert rep_recipe.has_code(E_SCHEMA_VALIDATION_FAILED)
+
+
+def test_nested_file_and_parameter_items_are_sealed(validator: SchemaRegistryValidator) -> None:
+    pkg = _program_package()
+    pkg["files"][0]["privateCachePath"] = "C:/tmp/cache.bin"
+    rep_pkg = validator.validate(PROGRAM_PACKAGE_SCHEMA, pkg)
+    assert not rep_pkg.passed
+    assert rep_pkg.has_code(E_SCHEMA_VALIDATION_FAILED)
+
+    recipe = _control_recipe()
+    recipe["parameters"][0]["privateOverlayKey"] = "leak"
     rep_recipe = validator.validate(CONTROL_RECIPE_SCHEMA, recipe)
     assert not rep_recipe.passed
     assert rep_recipe.has_code(E_SCHEMA_VALIDATION_FAILED)
@@ -470,6 +570,29 @@ def test_control_recipe_duplicate_point_per_phase_and_allowed_cross_phase() -> N
         }
     )
     assert validate_control_recipe(cross_phase).passed
+
+
+def test_control_recipe_rejects_missing_or_empty_parameters() -> None:
+    empty = _control_recipe()
+    empty["parameters"] = []
+    rep_empty = validate_control_recipe(empty)
+    assert not rep_empty.passed
+    assert rep_empty.has_code(E_RECIPE_PARAM_INVALID_RANGE)
+    assert any("parameters" in issue.message for issue in rep_empty.issues)
+
+    missing = _control_recipe()
+    missing.pop("parameters")
+    rep_missing = validate_control_recipe(missing)
+    assert not rep_missing.passed
+    assert rep_missing.has_code(E_RECIPE_PARAM_INVALID_RANGE)
+    assert any("缺失" in issue.message for issue in rep_missing.issues)
+
+    non_list = _control_recipe()
+    non_list["parameters"] = {"pointId": "pt-torque-nm"}
+    rep_non_list = validate_control_recipe(non_list)
+    assert not rep_non_list.passed
+    assert rep_non_list.has_code(E_RECIPE_PARAM_INVALID_RANGE)
+    assert any("不是列表" in issue.message for issue in rep_non_list.issues)
 
 
 def test_evaluate_measurement_handles_invalid_recipe_definition() -> None:

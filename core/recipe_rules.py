@@ -135,10 +135,23 @@ def validate_control_recipe(recipe: dict[str, Any], *, path: str = "$.object") -
         return report
 
     parameters = recipe.get("parameters")
+    parameters_path = _format_path(path, "parameters")
     if not isinstance(parameters, list):
+        state = "缺失" if "parameters" not in recipe else "不是列表"
+        report.add_error(
+            E_RECIPE_PARAM_INVALID_RANGE,
+            f"参数配方 parameters 必须为非空列表（当前{state}）",
+            path=parameters_path,
+        )
+        return report
+    if len(parameters) == 0:
+        report.add_error(
+            E_RECIPE_PARAM_INVALID_RANGE,
+            "参数配方 parameters 必须包含至少 1 项参数（当前为空列表）",
+            path=parameters_path,
+        )
         return report
 
-    parameters_path = _format_path(path, "parameters")
     seen_points: dict[tuple[str | None, str], int] = {}
 
     for index, item in enumerate(parameters):
@@ -258,6 +271,8 @@ def evaluate_measurement_against_recipe(
     """按 EC-031 参数配方判定单点实测值，返回 PASS / FAIL / NA 三态结论。
 
     - 找不到对应测点（或指定工步不匹配）返回 ``resultCode="NA"`` 且 ``matched=False``；
+    - 命中多条配方参数定义（例如同一测点分布在多个 phaseCode 而未指定 ``phase_code``）时
+      返回 ``resultCode="NA"`` 且 ``matched=False``，禁止静默取第一条判定；
     - 实测值或配方数值非法（NaN/Infinity/bool 等）返回 ``resultCode="NA"``，不得误判为 PASS；
     - 命中测点后按上下限闭区间判定，合格 PASS、超差 FAIL；未声明上下限时按与设定值
       数值相等（浮点容差 1e-9）判定。
@@ -283,6 +298,13 @@ def evaluate_measurement_against_recipe(
             matched=False,
             result_code="NA",
             reason=f"未找到测点 {point_id!r} 对应的配方参数{suffix}",
+        )
+    if len(candidates) > 1:
+        return _evaluation_result(
+            None,
+            matched=False,
+            result_code="NA",
+            reason="命中多条配方参数定义，必须指定 phase_code，禁止自动判定为 PASS",
         )
 
     param = candidates[0]
