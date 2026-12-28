@@ -1,0 +1,62 @@
+name: CDM_UNS CI
+
+on:
+  push:
+    branches:
+      - main
+      - "agent/**"
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  offline-gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+          cache: "pip"
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verify read-only reference directories are untouched
+        if: github.event_name == 'pull_request'
+        run: |
+          BASE="${{ github.event.pull_request.base.sha }}"
+          HEAD="${{ github.event.pull_request.head.sha }}"
+          CHANGED=$(git diff --name-only "$BASE" "$HEAD" -- "docs/Manufacturing AI/" "docs/Simplan/" "data/")
+          if [ -n "$CHANGED" ]; then
+            echo "ERROR: Prohibited changes in read-only directories:"
+            echo "$CHANGED"
+            exit 1
+          fi
+
+      - name: Validate CDM/UNS contracts
+        run: python scripts/validate_contracts.py
+
+      - name: Run offline pytest suite
+        run: pytest tests -m "not integration and not e2e" -q
+
+      - name: Check static JavaScript syntax
+        run: |
+          for f in control_plane/static/*.js; do
+            echo "Checking $f"
+            node --check "$f"
+          done

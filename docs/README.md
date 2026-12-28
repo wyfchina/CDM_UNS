@@ -23,6 +23,8 @@
 | [ADR 0002：候选版技术基线](adr/0002-candidate-technical-baseline.md) | `已接受（v1.2）` | 确定候选版 SQLite 单机存储、不引入重型中间件、单写者事务语义、统一迁移入口、备份恢复与最小权限切片 |
 | [ADR 0003：第二场景决策](adr/0003-scenario-2-decision.md) | `已接受（v1.1，PC-6 已实现）` | 锁定第二场景为物料批次影响分析，记录与首场景的结构差异判据、PC-6 复用约束与实现状态 |
 | [待开发功能与演进清单（Backlog）](backlog.md) | `持续维护` | 统一登记已评审暂缓实施的待开发项目、设计要点与启动前置条件（含 VSM 4.0 风格数据归属与通道流向图等） |
+| [v0.9–v1.x 统一数据底座四波次升级方案与推进计划](specs/v0.9_data_foundation_upgrade_plan.md) | `已拍板定稿（Wave 1 派发中）` | 收敛 L0 共享轻量主锚点、L1 ISA-88 精简扩展、L2 专业外挂视图与四波次原子任务拆分（W1–W4） |
+| [云端 GitHub 多 Agent 协同开发与审查机制](operations/github-multi-agent-workflow.md) | `试行规范（v1.0）` | 约定独立云电脑开发 Agent、GitHub 分支异步交付、并发目录锁、CI 离线门禁与 8 项审查红线 |
 | [产品候选版开发计划](product-candidate-development-plan.md) | `v1.0（PC-1～PC-7 完成）` | 把 ADR 0001 的 Q1–Q15 转换为 PC-0 至 PC-7 工作包、依赖关系与验收门 |
 | [CDM/UNS 制造运营平台改造开发方案](refactor-development-plan.md) | `v1.0` | 六个工作区、总体架构与第二至第八阶段长期规划（执行口径以产品候选版开发计划为准） |
 | [已完成事项业务逻辑完备性与一致性审查](business-logic-consistency-review.md) | `审查记录（快照 commit 9f6c87d 前）` | 记录既有实现的一致性缺口与修复优先级，是 Q5 与 PC-1 的基线依据 |
