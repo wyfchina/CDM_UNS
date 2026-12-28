@@ -30,15 +30,15 @@
           "items": {
             "type": "object",
             "required": [
-              "materialRef",
-              "qty",
+              "componentMaterialRef",
+              "qtyPerParent",
               "uom"
             ],
             "properties": {
-              "materialRef": {
+              "componentMaterialRef": {
                 "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/IdentityRef"
               },
-              "qty": {
+              "qtyPerParent": {
                 "type": "number",
                 "exclusiveMinimum": 0
               },
@@ -46,6 +46,11 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 32
+              },
+              "standardScrapRate": {
+                "type": "number",
+                "minimum": 0,
+                "exclusiveMaximum": 1
               }
             }
           }

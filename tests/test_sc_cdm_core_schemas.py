@@ -86,7 +86,7 @@ def _positive_anchors() -> dict[str, dict[str, Any]]:
             "site-sh-01",
             siteCode="SITE-SH-01",
             displayName="上海一号工厂",
-            siteType="factory",
+            siteType="FACTORY",
             timezone="Asia/Shanghai",
             regionCode="CN-SH",
         ),
@@ -97,7 +97,7 @@ def _positive_anchors() -> dict[str, dict[str, Any]]:
             displayName="数控车削工位",
             siteRef=site_ref,
             hierarchyScope={"workCenter": "WC-MACHINING", "workUnit": "WU-CNC-01"},
-            spaceClass="machining",
+            spaceClass="workstation",
             capabilityTags=["CNC", "TURNING"],
         ),
         "PhysicalAsset": _envelope(
@@ -117,7 +117,7 @@ def _positive_anchors() -> dict[str, dict[str, Any]]:
             materialCode="MAT-AL-6061",
             displayName="6061 铝合金棒料",
             materialFamily="Aluminum Alloy",
-            materialClass="RawMaterial",
+            materialClass="raw_material",
             baseUnit="kg",
             unitWeightKg=2.7,
             unitVolumeM3=0.001,
@@ -129,8 +129,17 @@ def _positive_anchors() -> dict[str, dict[str, Any]]:
             bomCode="BOM-THR-001",
             parentMaterialRef=material_ref,
             components=[
-                {"materialRef": _ref("MaterialDefinition", "MAT-SEAL-001"), "qty": 2, "uom": "pcs"},
-                {"materialRef": _ref("MaterialDefinition", "MAT-BOLT-M8"), "qty": 8, "uom": "pcs"},
+                {
+                    "componentMaterialRef": _ref("MaterialDefinition", "MAT-SEAL-001"),
+                    "qtyPerParent": 2,
+                    "uom": "pcs",
+                    "standardScrapRate": 0.02,
+                },
+                {
+                    "componentMaterialRef": _ref("MaterialDefinition", "MAT-BOLT-M8"),
+                    "qtyPerParent": 8,
+                    "uom": "pcs",
+                },
             ],
         ),
         "BOPRoute": _envelope(
@@ -161,12 +170,12 @@ def _positive_anchors() -> dict[str, dict[str, Any]]:
             timezone="Asia/Shanghai",
             workdaysPerWeek=5,
             shifts=[
-                {"shiftCode": "S1", "startTime": "08:00", "endTime": "16:00", "durationHours": 8},
-                {"shiftCode": "S2", "startTime": "16:00", "endTime": "00:00", "durationHours": 8},
+                {"shiftCode": "S1", "startHHMM": "08:00", "endHHMM": "16:00", "breakMinutes": 30, "durationHours": 8},
+                {"shiftCode": "S2", "startHHMM": "16:00", "endHHMM": "00:00", "breakMinutes": 30, "durationHours": 8},
             ],
             effectiveHoursPerDay=16.0,
             exceptions=[
-                {"date": "2027-01-01", "exceptionType": "holiday", "description": "元旦", "workingHours": 0}
+                {"date": "2027-01-01", "kind": "holiday", "note": "元旦", "workingHours": 0}
             ],
         ),
         "OrderDemand": _envelope(
@@ -249,6 +258,71 @@ def test_operation_definition_standard_refs_allows_empty_or_omitted_at_l0() -> N
     assert not list(validator.iter_errors(empty))
 
 
+def test_physical_asset_not_required_without_calibration_valid_until_passes() -> None:
+    payload = copy.deepcopy(POSITIVE_ANCHORS["PhysicalAsset"])
+    payload["calibrationStatus"] = "NOT_REQUIRED"
+    payload.pop("calibrationValidUntil")
+    assert "calibrationValidUntil" not in payload
+    assert not list(_validator("anchors/PhysicalAsset.schema.json").iter_errors(payload))
+
+
+def test_material_definition_optional_physical_facts_may_be_omitted() -> None:
+    payload = copy.deepcopy(POSITIVE_ANCHORS["MaterialDefinition"])
+    for optional_field in ("unitWeightKg", "unitVolumeM3", "unitsPerPallet"):
+        payload.pop(optional_field)
+    assert not list(_validator("anchors/MaterialDefinition.schema.json").iter_errors(payload))
+
+
+@pytest.mark.parametrize(
+    ("anchor", "field", "bad_value"),
+    [
+        ("Site", "siteType", "WORKSHOP"),
+        ("ManufacturingRole", "spaceClass", "machining"),
+        ("MaterialDefinition", "materialClass", "RawMaterial"),
+    ],
+)
+def test_controlled_enums_reject_unknown_values(anchor: str, field: str, bad_value: str) -> None:
+    payload = copy.deepcopy(POSITIVE_ANCHORS[anchor])
+    payload[field] = bad_value
+    errors = list(_validator(f"anchors/{anchor}.schema.json").iter_errors(payload))
+    assert errors, f"{anchor}.{field}={bad_value!r} 应被受控枚举拒绝"
+
+
+@pytest.mark.parametrize(
+    ("anchor", "field", "expected"),
+    [
+        ("Site", "siteType", ["SUPPLIER", "FACTORY", "DC", "CROSS_DOCK", "CUSTOMER"]),
+        (
+            "ManufacturingRole",
+            "spaceClass",
+            ["workstation", "storage", "dock", "buffer", "inspection", "utility"],
+        ),
+        ("MaterialDefinition", "materialClass", ["finished_good", "wip", "raw_material", "sku"]),
+    ],
+)
+def test_controlled_enum_definitions_match_anchor_spec(anchor: str, field: str, expected: list[str]) -> None:
+    branch = SCHEMA_DOCS[f"anchors/{anchor}.schema.json"]["allOf"][1]
+    assert branch["properties"][field]["enum"] == expected
+
+
+def test_bom_component_and_calendar_subfields_match_anchor_spec() -> None:
+    bom_items = SCHEMA_DOCS["anchors/BOMDefinition.schema.json"]["allOf"][1]["properties"]["components"]["items"]
+    assert bom_items["required"] == ["componentMaterialRef", "qtyPerParent", "uom"]
+    assert bom_items["properties"]["qtyPerParent"]["exclusiveMinimum"] == 0
+    scrap = bom_items["properties"]["standardScrapRate"]
+    assert scrap["minimum"] == 0 and scrap["exclusiveMaximum"] == 1
+    assert "standardScrapRate" not in bom_items["required"]
+
+    cal = SCHEMA_DOCS["anchors/CalendarProfile.schema.json"]["allOf"][1]["properties"]
+    shift = cal["shifts"]["items"]
+    assert shift["required"] == ["startHHMM", "endHHMM", "breakMinutes"]
+    assert set(shift["properties"]) == {"shiftCode", "startHHMM", "endHHMM", "breakMinutes", "durationHours"}
+    assert shift["properties"]["breakMinutes"] == {"type": "integer", "minimum": 0}
+    exception = cal["exceptions"]["items"]
+    assert exception["required"] == ["date", "kind"]
+    assert set(exception["properties"]) == {"date", "kind", "note", "workingHours"}
+
+
 @pytest.mark.parametrize(
     ("field", "bad_value"),
     [
@@ -315,11 +389,29 @@ def test_unknown_data_origin_enum_is_rejected() -> None:
 
 
 def test_origin_mapping_known_and_unknown_enums() -> None:
-    assert map_external_origin("VSMTool", "system_export") == ("production", "approved")
+    assert map_external_origin("VSMTool", "system_export") == ("production", "candidate_not_approved")
+    assert map_external_origin("VSMTool", "system_export", connector_approved=False) == (
+        "production",
+        "candidate_not_approved",
+    )
+    assert map_external_origin("VSMTool", "system_export", connector_approved=True) == (
+        "production",
+        "approved",
+    )
+    # 只有显式布尔 True 才升级 system_export；非布尔真值不放开防线
+    assert map_external_origin("VSMTool", "system_export", connector_approved=1) == (
+        "production",
+        "candidate_not_approved",
+    )
     assert map_external_origin("VSMTool", "stopwatch") == ("production", "field_verified")
+    assert map_external_origin("VSMTool", "stopwatch", connector_approved=True) == (
+        "production",
+        "field_verified",
+    )
     estimate = map_external_origin("VSMTool", "estimate")
     assert estimate[0] in {"simulation", "synthetic_demo"}
     assert estimate[1] == "candidate_not_approved"
+    assert map_external_origin("VSMTool", "estimate", connector_approved=True) == estimate
     # 大小写与前后空白归一化后仍应命中显式登记项
     assert map_external_origin(" vsmtool ", " STOPWATCH ") == ("production", "field_verified")
 

@@ -14,10 +14,7 @@
         "displayName",
         "materialFamily",
         "materialClass",
-        "baseUnit",
-        "unitWeightKg",
-        "unitVolumeM3",
-        "unitsPerPallet"
+        "baseUnit"
       ],
       "properties": {
         "kind": {
@@ -38,8 +35,12 @@
         },
         "materialClass": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 128
+          "enum": [
+            "finished_good",
+            "wip",
+            "raw_material",
+            "sku"
+          ]
         },
         "baseUnit": {
           "type": "string",

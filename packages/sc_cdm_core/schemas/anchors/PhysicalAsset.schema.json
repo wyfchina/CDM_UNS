@@ -15,8 +15,7 @@
         "profileCode",
         "manufacturer",
         "modelName",
-        "calibrationStatus",
-        "calibrationValidUntil"
+        "calibrationStatus"
       ],
       "properties": {
         "kind": {

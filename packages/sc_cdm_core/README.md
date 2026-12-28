@@ -43,11 +43,11 @@ packages/sc_cdm_core/
 | `Site` | 工厂地点/站点 | 只收站点编码、名称、类型、时区、区域编码 |
 | `ManufacturingRole` | 制造角色/稳定工位角色 | 支持 L0 按层级选填 `workCenter`/`workUnit`，可选空间类别与能力标签 |
 | `PhysicalAsset` | 物理资产/设备工装 | 资产序列号、类别、档案编码、厂商型号与校准静态状态 |
-| `MaterialDefinition` | 物料主档/独立物料规格 | 只收公共静态物料属性，禁止计划产量、货值、日需求、混料比例、主观权重等视图字段 |
-| `BOMDefinition` | 物料清单 | 父项物料引用与组成物料清单 |
+| `MaterialDefinition` | 物料主档/独立物料规格 | 只收公共静态物料属性；`materialClass` 为受控枚举，重量/体积/每托数量按上游实据可选，禁止计划产量、货值、日需求、混料比例、主观权重等视图字段 |
+| `BOMDefinition` | 物料清单 | 父项物料引用与组成物料清单（`componentMaterialRef`/`qtyPerParent`/`uom`，可选 `standardScrapRate`） |
 | `BOPRoute` | 工艺路线 | 物料引用与有序工序引用 |
 | `OperationDefinition` | 工序定义 | 能力要求、标准节拍/换型/良率；`standardRefs` 可选，L0 规划期允许为空或省略 |
-| `CalendarProfile` | 班次日历 | 时区、每周工作日、班次、日有效工时与例外日历 |
+| `CalendarProfile` | 班次日历 | 时区、每周工作日、班次（`startHHMM`/`endHHMM`/`breakMinutes`）、日有效工时与例外日历（`date`/`kind`） |
 | `OrderDemand` | 需求订单 | 追踪号、客户站点、物料、数量、单位与交期 |
 | `WorkOrder` | 生产工单 | 工单号、追踪号、站点/物料引用、计划数量、采用路线/BOM 引用、时间窗与优先级 |
 
@@ -61,11 +61,11 @@ packages/sc_cdm_core/
 
 | 外部系统 | 原始枚举 | 映射结果 `(dataOrigin, authorityStatus)` |
 | --- | --- | --- |
-| `VSMTool` | `system_export` | `("production", "approved")` |
+| `VSMTool` | `system_export` | 默认 `("production", "candidate_not_approved")`；仅当显式传入 `connector_approved=True` 时返回 `("production", "approved")` |
 | `VSMTool` | `stopwatch` | `("production", "field_verified")` |
 | `VSMTool` | `estimate` | `("simulation", "candidate_not_approved")` |
 
-未知系统或未知枚举一律抛出 `ValueError`，不得静默默认为 `production`。
+未知系统或未知枚举一律抛出 `ValueError`，不得静默默认为 `production`；`system_export` 默认保持未批准候选态，只有显式声明已批准通道（`connector_approved=True`）才会升级为 `approved`。
 
 ## 使用示例
 

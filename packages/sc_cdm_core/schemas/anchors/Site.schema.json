@@ -30,8 +30,13 @@
         },
         "siteType": {
           "type": "string",
-          "minLength": 1,
-          "maxLength": 64
+          "enum": [
+            "SUPPLIER",
+            "FACTORY",
+            "DC",
+            "CROSS_DOCK",
+            "CUSTOMER"
+          ]
         },
         "timezone": {
           "type": "string",
