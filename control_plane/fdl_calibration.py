@@ -7,8 +7,7 @@
    ``authorityStatus in ("approved", "field_verified")`` 的记录，其余记录过滤并计数；
 4. 零第三方统计依赖：均值、总体标准差、分位数全部以纯 Python 数学计算实现。
 
-新增错误码暂以常量定义在模块顶部，待 W3-04 统一迁入 ``core/errors.py`` 与
-``control_plane/static/i18n.js``。
+错误码已统一迁入 ``core/errors.py``，并在 ``control_plane/static/i18n.js`` 提供业务提示。
 """
 
 from __future__ import annotations
@@ -20,11 +19,8 @@ from datetime import datetime, timezone
 from typing import Any
 
 from core.batch_rules import PACKML_17_STATES, is_abnormal_packml_state
+from core.errors import E_FDL_INVALID_FILTER, E_FDL_INVALID_WINDOW
 from core.report import ValidationReport
-
-# 暂存错误码（待 W3-04 迁入 core/errors.py 与 i18n.js）。
-E_FDL_INVALID_WINDOW = "E_FDL_INVALID_WINDOW"
-E_FDL_INVALID_FILTER = "E_FDL_INVALID_FILTER"
 
 FDL_CALIBRATION_FEED_VERSION = "fdl-calibration/v1"
 

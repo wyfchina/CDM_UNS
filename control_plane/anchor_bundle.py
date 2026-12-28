@@ -19,6 +19,13 @@ import re
 import sys
 from typing import Any, Iterable
 
+from core.errors import (
+    E_ANCHOR_BUNDLE_HASH_MISMATCH,
+    E_ANCHOR_BUNDLE_INVALID,
+    E_ANCHOR_BUNDLE_LEAKAGE,
+    E_EXTERNAL_ID_MAP_CONFLICT,
+    E_EXTERNAL_ID_MAP_INVALID,
+)
 from core.report import ValidationReport
 
 _PACKAGES_DIR = Path(__file__).resolve().parents[1] / "packages"
@@ -26,13 +33,6 @@ if str(_PACKAGES_DIR) not in sys.path:
     sys.path.insert(0, str(_PACKAGES_DIR))
 
 import sc_cdm_core  # noqa: E402
-
-# 暂存错误码：按 W3-01 任务单暂定义于模块顶部，待 W3-04 单写锁迁入 core/errors.py 与 i18n.js。
-E_ANCHOR_BUNDLE_INVALID = "E_ANCHOR_BUNDLE_INVALID"
-E_ANCHOR_BUNDLE_HASH_MISMATCH = "E_ANCHOR_BUNDLE_HASH_MISMATCH"
-E_ANCHOR_BUNDLE_LEAKAGE = "E_ANCHOR_BUNDLE_LEAKAGE"
-E_EXTERNAL_ID_MAP_INVALID = "E_EXTERNAL_ID_MAP_INVALID"
-E_EXTERNAL_ID_MAP_CONFLICT = "E_EXTERNAL_ID_MAP_CONFLICT"
 
 ANCHOR_BUNDLE_VERSION = "anchor-bundle/v1"
 
@@ -134,6 +134,19 @@ def _external_map_sort_key(record: dict[str, Any]) -> tuple[Any, ...]:
         str(record.get("status") or ""),
         sc_cdm_core.canonical_sha256(record),
     )
+
+
+def _scan_domain_view(
+    domain: Any,
+    view_doc: Any,
+    anchor_index: set[tuple[str, str, str]],
+) -> list[str]:
+    """兼容计划情景视图域（沿用受控调度视图的串味安检规则，不改写原视图内容）。"""
+    if domain == "planning_scenario" and isinstance(view_doc, dict):
+        alias_view = copy.deepcopy(view_doc)
+        alias_view["viewDomain"] = "des_schedule_control"
+        return sc_cdm_core.scan_domain_view_leakage(alias_view, anchor_index)
+    return sc_cdm_core.scan_domain_view_leakage(view_doc, anchor_index)
 
 
 def _raise_from_report(report: ValidationReport, default_code: str) -> None:
@@ -297,8 +310,8 @@ def build_anchor_bundle(
             if not isinstance(domain, str) or not domain:
                 views_leakage.append("$.domainViews: 视图域名必须是非空字符串")
                 continue
-            for message in sc_cdm_core.scan_domain_view_leakage(
-                domain_views[domain], anchor_index
+            for message in _scan_domain_view(
+                domain, domain_views[domain], anchor_index
             ):
                 views_leakage.append(f"$.domainViews.{domain}: {message}")
         if views_leakage:
@@ -434,12 +447,67 @@ def export_anchor_bundle_from_ledger(
             }
         )
 
+    preview_bundle = build_anchor_bundle(
+        site_id=site_id,
+        temporal_group=temporal_group,
+        as_of=resolved_as_of,
+        anchors_by_kind=anchors_by_kind,
+        relations=relations,
+        allow_non_production=allow_non_production,
+    )
+
+    table_row = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'external_id_maps'"
+    ).fetchone()
+    if table_row is None:
+        return preview_bundle
+
+    anchor_index: set[tuple[str, str, str]] = set()
+    for items in preview_bundle["anchors"].values():
+        for anchor in items:
+            triple = (anchor.get("kind"), anchor.get("id"), anchor.get("revision"))
+            if all(isinstance(part, str) and part for part in triple):
+                anchor_index.add(triple)  # type: ignore[arg-type]
+
+    map_cursor = conn.execute(
+        "SELECT external_system, external_id, external_version, mapping_ref, "
+        "target_kind, target_id, target_revision, status FROM external_id_maps "
+        "ORDER BY external_system, external_id, external_version, "
+        "target_kind, target_id, target_revision, COALESCE(mapping_ref, ''), status"
+    )
+    matched_maps: list[dict[str, Any]] = []
+    for row in map_cursor.fetchall():
+        target_ref = {
+            "kind": _row_value(row, "target_kind", 4),
+            "id": _row_value(row, "target_id", 5),
+            "revision": _row_value(row, "target_revision", 6),
+        }
+        triple = (target_ref["kind"], target_ref["id"], target_ref["revision"])
+        if triple not in anchor_index:
+            continue
+        record: dict[str, Any] = {
+            "externalSystem": _row_value(row, "external_system", 0),
+            "externalId": _row_value(row, "external_id", 1),
+            "targetRef": target_ref,
+            "status": _row_value(row, "status", 7),
+        }
+        external_version = _row_value(row, "external_version", 2)
+        if external_version:
+            record["externalVersion"] = external_version
+        mapping_ref = _row_value(row, "mapping_ref", 3)
+        if mapping_ref is not None:
+            record["mappingRef"] = mapping_ref
+        matched_maps.append(record)
+
+    if not matched_maps:
+        return preview_bundle
     return build_anchor_bundle(
         site_id=site_id,
         temporal_group=temporal_group,
         as_of=resolved_as_of,
         anchors_by_kind=anchors_by_kind,
         relations=relations,
+        external_id_maps=matched_maps,
         allow_non_production=allow_non_production,
     )
 
@@ -535,8 +603,8 @@ def verify_anchor_bundle(bundle: dict[str, Any]) -> ValidationReport:
                         path="$.domainViews",
                     )
                     continue
-                for message in sc_cdm_core.scan_domain_view_leakage(
-                    views[domain], anchor_index
+                for message in _scan_domain_view(
+                    domain, views[domain], anchor_index
                 ):
                     report.add_error(
                         E_ANCHOR_BUNDLE_LEAKAGE,

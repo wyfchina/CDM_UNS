@@ -19,6 +19,7 @@ from control_plane.authorization import authorize_action, list_roles
 from control_plane.connections import protocol_catalog
 from control_plane.closed_loop import ClosedLoopService
 from control_plane.credentials import CredentialError
+from control_plane.fdl_calibration import FDLCalibrationError
 from control_plane.lot_impact import LotImpactError, LotImpactService
 from control_plane.mcp_readonly import ReadonlyMCPServer
 from control_plane.observability import append_structured_log, read_structured_logs
@@ -1825,6 +1826,80 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
         if resp is None:
             return JSONResponse(status_code=202, content={"accepted": True})
         return JSONResponse(status_code=200, content=resp)
+
+    # --- Wave 3：只读 UDL / FDL 与外部编号映射接口 ---
+    @app.get("/api/v1/anchor-bundle")
+    async def get_anchor_bundle(
+        site_id: str | None = Query(None, alias="siteId"),
+        temporal_group: str = Query("historical_current_state", alias="temporalGroup"),
+        as_of: str | None = Query(None, alias="asOf"),
+        allow_non_production: bool = Query(False, alias="allowNonProduction"),
+    ) -> JSONResponse:
+        from control_plane.anchor_bundle import AnchorBundleError
+
+        try:
+            bundle = svc.get_anchor_bundle(
+                site_id=site_id,
+                temporal_group=temporal_group,
+                as_of=as_of,
+                allow_non_production=allow_non_production,
+            )
+        except AnchorBundleError as exc:
+            return JSONResponse(
+                status_code=400,
+                content={"errorCode": exc.code, "message": exc.message, "path": exc.path},
+            )
+        return JSONResponse(status_code=200, content=bundle)
+
+    @app.post("/api/v1/anchor-bundle/verify")
+    async def verify_anchor_bundle_api(payload: Any = Body(...)) -> dict[str, Any]:
+        report = svc.verify_anchor_bundle(payload)
+        return {"valid": report.passed, "report": report.to_dict()}
+
+    @app.get("/api/v1/external-id-maps")
+    async def list_external_id_maps_api(
+        external_system: str | None = Query(None, alias="externalSystem"),
+        external_id: str | None = Query(None, alias="externalId"),
+        target_kind: str | None = Query(None, alias="targetKind"),
+        target_id: str | None = Query(None, alias="targetId"),
+    ) -> dict[str, Any]:
+        items = svc.list_external_id_maps(
+            external_system=external_system,
+            external_id=external_id,
+            target_kind=target_kind,
+            target_id=target_id,
+        )
+        return {"count": len(items), "items": items}
+
+    @app.post("/api/v1/external-id-maps/validate")
+    async def validate_external_id_maps_api(payload: Any = Body(...)) -> dict[str, Any]:
+        records = payload.get("items") if isinstance(payload, dict) else payload
+        report = svc.validate_external_id_maps(records)
+        return {"valid": report.passed, "report": report.to_dict()}
+
+    @app.get("/api/v1/fdl/calibration")
+    async def get_fdl_calibration_api(
+        window_start: str | None = Query(None, alias="windowStart"),
+        window_end: str | None = Query(None, alias="windowEnd"),
+        role_id: str | None = Query(None, alias="roleId"),
+        operation_def_id: str | None = Query(None, alias="operationDefId"),
+        allow_non_production: bool = Query(False, alias="allowNonProduction"),
+    ) -> JSONResponse:
+        """只读返回现场实绩校准包：当仅按 `operationDefId` 过滤且存在设备级 `unitMode="Changeover"` 状态帧时，结果会保留设备级 `operationDefId=None` 换型桶。"""
+        try:
+            feed = svc.get_fdl_calibration(
+                window_start=window_start,
+                window_end=window_end,
+                role_id=role_id,
+                operation_def_id=operation_def_id,
+                allow_non_production=allow_non_production,
+            )
+        except FDLCalibrationError as exc:
+            return JSONResponse(
+                status_code=400,
+                content={"errorCode": exc.code, "report": exc.report.to_dict()},
+            )
+        return JSONResponse(status_code=200, content=feed)
 
     @app.get("/api/v1/fdl/records")
     async def list_fdl_records(

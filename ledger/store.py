@@ -12,6 +12,7 @@ import uuid
 
 from core.envelope import validate_cloudevent_envelope
 from core.errors import (
+    E_EXTERNAL_ID_MAP_CONFLICT,
     E_ID_MISSING,
     E_NOT_FOUND,
     E_QUALITY_OPEN_NCR_BLOCKED,
@@ -30,6 +31,25 @@ from ledger.migrations import apply_migrations
 def utc_now_rfc3339() -> str:
     """生成带 Z 时区的 RFC 3339 当前时间戳。"""
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _external_id_map_record_from_row(row: Any) -> dict[str, Any]:
+    """将 external_id_maps 行转换为规范 camelCase 映射记录。"""
+    record: dict[str, Any] = {
+        "externalSystem": row["external_system"],
+        "externalId": row["external_id"],
+        "targetRef": {
+            "kind": row["target_kind"],
+            "id": row["target_id"],
+            "revision": row["target_revision"],
+        },
+        "status": row["status"],
+    }
+    if row["external_version"]:
+        record["externalVersion"] = row["external_version"]
+    if row["mapping_ref"] is not None:
+        record["mappingRef"] = row["mapping_ref"]
+    return record
 
 
 class UnifiedLedgerStore:
@@ -1398,3 +1418,210 @@ class UnifiedLedgerStore:
             }
             for r in rows
         ]
+
+    # --- Wave 3：ExternalIdMap 外部编号映射持久化与只读查询 ---
+
+    def upsert_external_id_map(
+        self,
+        record: dict[str, Any],
+        *,
+        actor: str = "system",
+    ) -> ValidationReport:
+        """写入或幂等更新一条外部编号映射，同键异目标报冲突且不改动已有行。"""
+        from control_plane.anchor_bundle import validate_external_id_map_record
+
+        report = validate_external_id_map_record(record)
+        if not report.passed:
+            return report
+
+        external_system = str(record["externalSystem"])
+        external_id = str(record["externalId"])
+        external_version = (
+            "" if record.get("externalVersion") is None else str(record.get("externalVersion"))
+        )
+        target_ref = record["targetRef"]
+        target_kind = str(target_ref["kind"])
+        target_id = str(target_ref["id"])
+        target_revision = str(target_ref["revision"])
+        status = str(record["status"])
+        has_mapping_ref = "mappingRef" in record
+        mapping_ref = None if record.get("mappingRef") is None else str(record.get("mappingRef"))
+
+        existing = self.conn.execute(
+            """SELECT * FROM external_id_maps
+               WHERE external_system = ? AND external_id = ? AND external_version = ?""",
+            (external_system, external_id, external_version),
+        ).fetchone()
+        now_ts = utc_now_rfc3339()
+
+        if existing is not None:
+            existing_target = (
+                existing["target_kind"],
+                existing["target_id"],
+                existing["target_revision"],
+            )
+            incoming_target = (target_kind, target_id, target_revision)
+            if existing_target != incoming_target:
+                report.add_error(
+                    E_EXTERNAL_ID_MAP_CONFLICT,
+                    "外部编号映射冲突：同一外部系统、编号与版本已指向不同的内部目标修订",
+                    path="$.targetRef",
+                    context={
+                        "externalSystem": external_system,
+                        "externalId": external_id,
+                        "externalVersion": external_version,
+                        "existingTarget": list(existing_target),
+                        "incomingTarget": list(incoming_target),
+                    },
+                )
+                return report
+
+            map_id = str(existing["map_id"])
+            before_record = _external_id_map_record_from_row(existing)
+            resolved_mapping_ref = (
+                mapping_ref if has_mapping_ref else existing["mapping_ref"]
+            )
+            with self.conn:
+                self.conn.execute(
+                    """UPDATE external_id_maps
+                       SET mapping_ref = ?, status = ?, updated_at = ?
+                       WHERE map_id = ?""",
+                    (resolved_mapping_ref, status, now_ts, map_id),
+                )
+                updated_row = self.conn.execute(
+                    "SELECT * FROM external_id_maps WHERE map_id = ?",
+                    (map_id,),
+                ).fetchone()
+                write_audit_record(
+                    self.conn,
+                    tx_id=f"tx-external-map-{uuid.uuid4().hex[:12]}",
+                    action="UPSERT_EXTERNAL_ID_MAP",
+                    actor=actor,
+                    target_kind="ExternalIdMap",
+                    target_id=map_id,
+                    target_revision=target_revision,
+                    before_state={"mapId": map_id, **before_record},
+                    after_state={
+                        "mapId": map_id,
+                        **_external_id_map_record_from_row(updated_row),
+                    },
+                    recorded_at=now_ts,
+                )
+            report.metadata["mapId"] = map_id
+            return report
+
+        key_digest = hashlib.sha256(
+            canonical_json([external_system, external_id, external_version]).encode("utf-8")
+        ).hexdigest()
+        map_id = f"map-{key_digest[:16]}"
+        normalized_record = {
+            "externalSystem": external_system,
+            "externalId": external_id,
+            "targetRef": {
+                "kind": target_kind,
+                "id": target_id,
+                "revision": target_revision,
+            },
+            "status": status,
+        }
+        if external_version:
+            normalized_record["externalVersion"] = external_version
+        if mapping_ref is not None:
+            normalized_record["mappingRef"] = mapping_ref
+
+        with self.conn:
+            self.conn.execute(
+                """INSERT INTO external_id_maps (
+                       map_id, external_system, external_id, external_version,
+                       mapping_ref, target_kind, target_id, target_revision,
+                       status, recorded_at, updated_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    map_id,
+                    external_system,
+                    external_id,
+                    external_version,
+                    mapping_ref,
+                    target_kind,
+                    target_id,
+                    target_revision,
+                    status,
+                    now_ts,
+                    now_ts,
+                ),
+            )
+            write_audit_record(
+                self.conn,
+                tx_id=f"tx-external-map-{uuid.uuid4().hex[:12]}",
+                action="UPSERT_EXTERNAL_ID_MAP",
+                actor=actor,
+                target_kind="ExternalIdMap",
+                target_id=map_id,
+                target_revision=target_revision,
+                before_state=None,
+                after_state={"mapId": map_id, **normalized_record},
+                recorded_at=now_ts,
+            )
+        report.metadata["mapId"] = map_id
+        return report
+
+    def list_external_id_maps(
+        self,
+        *,
+        external_system: str | None = None,
+        external_id: str | None = None,
+        target_kind: str | None = None,
+        target_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """只读查询外部编号映射，按规范口径返回确定性排序的记录列表。"""
+        sql = """
+            SELECT map_id, external_system, external_id, external_version,
+                   mapping_ref, target_kind, target_id, target_revision,
+                   status, recorded_at, updated_at
+            FROM external_id_maps
+        """
+        conditions: list[str] = []
+        params: list[Any] = []
+        if external_system is not None:
+            conditions.append("external_system = ?")
+            params.append(external_system)
+        if external_id is not None:
+            conditions.append("external_id = ?")
+            params.append(external_id)
+        if target_kind is not None:
+            conditions.append("target_kind = ?")
+            params.append(target_kind)
+        if target_id is not None:
+            conditions.append("target_id = ?")
+            params.append(target_id)
+        if conditions:
+            sql += " WHERE " + " AND ".join(conditions)
+        sql += (
+            " ORDER BY external_system ASC, external_id ASC, external_version ASC, "
+            "target_kind ASC, target_id ASC, target_revision ASC, "
+            "COALESCE(mapping_ref, '') ASC, status ASC"
+        )
+        rows = self.conn.execute(sql, params).fetchall()
+        return [_external_id_map_record_from_row(row) for row in rows]
+
+    def resolve_external_id_map(
+        self,
+        external_system: str,
+        external_id: str,
+        external_version: str | None = None,
+    ) -> dict[str, str] | None:
+        """只读按外部编号定位内部目标修订引用。"""
+        normalized_version = "" if external_version is None else str(external_version)
+        row = self.conn.execute(
+            """SELECT target_kind, target_id, target_revision
+               FROM external_id_maps
+               WHERE external_system = ? AND external_id = ? AND external_version = ?""",
+            (external_system, external_id, normalized_version),
+        ).fetchone()
+        if row is None:
+            return None
+        return {
+            "kind": str(row["target_kind"]),
+            "id": str(row["target_id"]),
+            "revision": str(row["target_revision"]),
+        }

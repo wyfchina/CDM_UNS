@@ -29,6 +29,7 @@ from adapters.vc_replay import replay_vc_export_bundle
 from control_plane import connections as conn_lib
 from control_plane import device_profiles as dp_lib
 from control_plane.assembly import AssemblyEngine
+from control_plane.fdl_calibration import query_fdl_calibration_from_ledger
 from control_plane import governance_catalog as gov_cat
 from control_plane.business_actions import BusinessActionService, current_action_id
 from control_plane.credentials import CredentialVault
@@ -2364,4 +2365,72 @@ class ControlPlaneService:
             context=payload.get("context") if isinstance(payload.get("context"), dict) else {},
             parent_feedback_id=payload.get("parentFeedbackId"),
             decision_code=payload.get("decisionCode") or ("RECORDED" if rec_type == "OUTCOME" else None),
+        )
+
+    # --- Wave 3：UDL / FDL 与外部编号映射只读服务 ---
+
+    def get_anchor_bundle(
+        self,
+        *,
+        site_id: str | None,
+        temporal_group: str = "historical_current_state",
+        as_of: str | None = None,
+        allow_non_production: bool = False,
+    ) -> dict[str, Any]:
+        """只读导出冻结主档快照包，不写入账本或业务事实。"""
+        from control_plane.anchor_bundle import export_anchor_bundle_from_ledger
+
+        return export_anchor_bundle_from_ledger(
+            self.ledger,
+            site_id="" if site_id is None else site_id,
+            temporal_group=temporal_group,
+            as_of=as_of,
+            allow_non_production=allow_non_production,
+        )
+
+    def verify_anchor_bundle(self, bundle: Any) -> ValidationReport:
+        """只读复验已导出的 AnchorBundle 与其哈希回执。"""
+        from control_plane.anchor_bundle import verify_anchor_bundle
+
+        return verify_anchor_bundle(bundle)
+
+    def list_external_id_maps(
+        self,
+        *,
+        external_system: str | None = None,
+        external_id: str | None = None,
+        target_kind: str | None = None,
+        target_id: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """只读查询外部编号映射列表。"""
+        return self.ledger.list_external_id_maps(
+            external_system=external_system,
+            external_id=external_id,
+            target_kind=target_kind,
+            target_id=target_id,
+        )
+
+    def validate_external_id_maps(self, records: Any) -> ValidationReport:
+        """只读校验外部编号映射批次，不写入映射簿。"""
+        from control_plane.anchor_bundle import validate_external_id_map_batch
+
+        return validate_external_id_map_batch(records)
+
+    def get_fdl_calibration(
+        self,
+        *,
+        window_start: str | None,
+        window_end: str | None,
+        role_id: str | None = None,
+        operation_def_id: str | None = None,
+        allow_non_production: bool = False,
+    ) -> dict[str, Any]:
+        """只读聚合现场实绩校准包，不改写任何原始事实记录。"""
+        return query_fdl_calibration_from_ledger(
+            self.ledger,
+            window_start=window_start,
+            window_end=window_end,
+            role_id=role_id,
+            operation_def_id=operation_def_id,
+            allow_non_production=allow_non_production,
         )

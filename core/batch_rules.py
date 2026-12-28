@@ -194,6 +194,32 @@ def validate_process_batch(batch: dict[str, Any], *, path: str = "$.object") -> 
                 report,
             )
 
+    if "workOrderRefs" in batch:
+        work_order_refs = batch.get("workOrderRefs")
+        work_order_refs_path = _format_path(path, "workOrderRefs")
+        if not isinstance(work_order_refs, list):
+            report.add_error(
+                E_BATCH_INVALID_REF,
+                "workOrderRefs 若提供必须为工单身份引用数组",
+                path=work_order_refs_path,
+            )
+        else:
+            for index, item in enumerate(work_order_refs):
+                _validate_ref(
+                    item,
+                    "WorkOrder",
+                    _format_path(work_order_refs_path, index),
+                    report,
+                )
+
+    if "operationDefRef" in batch:
+        _validate_ref(
+            batch.get("operationDefRef"),
+            "OperationDefinition",
+            _format_path(path, "operationDefRef"),
+            report,
+        )
+
     parsed_times: dict[str, datetime] = {}
     for field in ("startedAt", "completedAt"):
         if field not in batch:

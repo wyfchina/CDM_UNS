@@ -707,5 +707,5 @@ def test_pc3_migration3_upgrades_legacy_integration_tables(tmp_path: Path) -> No
         for table in ("integration_sync_batches", "integration_sync_cursors", "integration_quarantine", "integration_mapping_executions", "integration_candidates", "integration_call_reconciliations"):
             assert ledger.conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
         applied = [row[0] for row in ledger.conn.execute("SELECT version FROM schema_migrations ORDER BY version")]
-        assert applied == [1, 2, 3, 4, 5, 6, 7]
+        assert applied == [1, 2, 3, 4, 5, 6, 7, 8]
     ledger.close()
