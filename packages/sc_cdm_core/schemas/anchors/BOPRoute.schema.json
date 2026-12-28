@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sc-cdm-core:schema:anchors/BOPRoute.schema.json",
+  "title": "BOPRoute（工艺路线主锚点）",
+  "description": "公共静态属性：路线编码、适用物料引用与有序工序引用列表。",
+  "allOf": [
+    {
+      "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BaseEntity"
+    },
+    {
+      "type": "object",
+      "required": [
+        "routeCode",
+        "materialRef",
+        "operations"
+      ],
+      "properties": {
+        "kind": {
+          "const": "BOPRoute"
+        },
+        "routeCode": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BusinessCode"
+        },
+        "materialRef": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/IdentityRef"
+        },
+        "operations": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "sequenceNo",
+              "operationRef"
+            ],
+            "properties": {
+              "sequenceNo": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "operationRef": {
+                "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/IdentityRef"
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sc-cdm-core:schema:anchors/OrderDemand.schema.json",
+  "title": "OrderDemand（需求订单主锚点）",
+  "description": "公共静态属性：需求追踪号、客户站点引用、物料引用、数量与交期。",
+  "allOf": [
+    {
+      "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BaseEntity"
+    },
+    {
+      "type": "object",
+      "required": [
+        "traceId",
+        "customerSiteRef",
+        "materialRef",
+        "qty",
+        "uom",
+        "createdAt",
+        "dueAt"
+      ],
+      "properties": {
+        "kind": {
+          "const": "OrderDemand"
+        },
+        "traceId": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BusinessCode"
+        },
+        "customerSiteRef": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/IdentityRef"
+        },
+        "materialRef": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/IdentityRef"
+        },
+        "qty": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "uom": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "dueAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sc-cdm-core:schema:anchors/CalendarProfile.schema.json",
+  "title": "CalendarProfile（班次日历主锚点）",
+  "description": "公共静态属性：日历编码、时区、每周工作日、班次列表、日有效工时与例外日历。",
+  "allOf": [
+    {
+      "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BaseEntity"
+    },
+    {
+      "type": "object",
+      "required": [
+        "calendarCode",
+        "displayName",
+        "timezone",
+        "workdaysPerWeek",
+        "shifts",
+        "effectiveHoursPerDay",
+        "exceptions"
+      ],
+      "properties": {
+        "kind": {
+          "const": "CalendarProfile"
+        },
+        "calendarCode": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BusinessCode"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "workdaysPerWeek": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 7
+        },
+        "shifts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "startHHMM",
+              "endHHMM",
+              "breakMinutes"
+            ],
+            "properties": {
+              "shiftCode": {
+                "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BusinessCode"
+              },
+              "startHHMM": {
+                "type": "string",
+                "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+              },
+              "endHHMM": {
+                "type": "string",
+                "pattern": "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+              },
+              "breakMinutes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "durationHours": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "maximum": 24
+              }
+            }
+          }
+        },
+        "effectiveHoursPerDay": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 24
+        },
+        "exceptions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "date",
+              "kind"
+            ],
+            "properties": {
+              "date": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "kind": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "note": {
+                "type": "string",
+                "maxLength": 500
+              },
+              "workingHours": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 24
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}

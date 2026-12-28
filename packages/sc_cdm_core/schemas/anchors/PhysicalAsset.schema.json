@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:sc-cdm-core:schema:anchors/PhysicalAsset.schema.json",
+  "title": "PhysicalAsset（物理资产/设备工装主锚点）",
+  "description": "公共静态属性：设备序列号、类别、档案编码、厂商型号与校准状态；不承载设备运行状态或采集点位。",
+  "allOf": [
+    {
+      "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BaseEntity"
+    },
+    {
+      "type": "object",
+      "required": [
+        "assetSerialNumber",
+        "assetClass",
+        "profileCode",
+        "manufacturer",
+        "modelName",
+        "calibrationStatus"
+      ],
+      "properties": {
+        "kind": {
+          "const": "PhysicalAsset"
+        },
+        "assetSerialNumber": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BusinessCode"
+        },
+        "assetClass": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "profileCode": {
+          "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BusinessCode"
+        },
+        "manufacturer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "modelName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "calibrationStatus": {
+          "type": "string",
+          "enum": [
+            "VALID",
+            "DUE",
+            "EXPIRED",
+            "NOT_REQUIRED"
+          ]
+        },
+        "calibrationValidUntil": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    }
+  ],
+  "unevaluatedProperties": false
+}
