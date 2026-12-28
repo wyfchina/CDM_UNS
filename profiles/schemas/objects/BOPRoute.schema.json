@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:cdm-uns:schema:objects/BOPRoute.schema.json",
   "title": "域 B - BOPRoute（工艺路线 / WorkMaster）",
+  "unevaluatedProperties": false,
   "allOf": [
     { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
     {

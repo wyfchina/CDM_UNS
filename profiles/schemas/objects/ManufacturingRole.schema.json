@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:cdm-uns:schema:objects/ManufacturingRole.schema.json",
   "title": "域 A - ManufacturingRole（制造范围与角色）",
+  "unevaluatedProperties": false,
   "allOf": [
     { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
     {
@@ -13,7 +14,7 @@
         "displayName": { "type": "string", "minLength": 1 },
         "hierarchyScope": {
           "type": "object",
-          "required": ["enterprise", "site", "area", "workCenter", "workUnit"],
+          "required": ["enterprise", "site", "area"],
           "properties": {
             "enterprise": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
             "site": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },

@@ -58,6 +58,26 @@ def check_core_isolation() -> tuple[bool, list[str]]:
     return len(violations) == 0, violations
 
 
+def check_object_schema_top_level_seal() -> tuple[bool, int, list[str]]:
+    """静态检查全部对象 Schema 顶层封口与 allOf 分支防误写。"""
+    schema_files = sorted((ROOT_DIR / "profiles" / "schemas" / "objects").glob("*.schema.json"))
+    violations: list[str] = []
+    for schema_file in schema_files:
+        doc = json.loads(schema_file.read_text(encoding="utf-8"))
+        if doc.get("unevaluatedProperties") is not False:
+            violations.append(f"{schema_file.name}: 顶层缺少 unevaluatedProperties: false")
+        if doc.get("additionalProperties") is False:
+            violations.append(
+                f"{schema_file.name}: 顶层禁止误写 additionalProperties: false（与 BaseEntity 组合会冲突）"
+            )
+        for index, branch in enumerate(doc.get("allOf") or []):
+            if isinstance(branch, dict) and branch.get("additionalProperties") is False:
+                violations.append(
+                    f"{schema_file.name}: allOf[{index}] 分支禁止误写 additionalProperties: false（与 BaseEntity 组合会冲突）"
+                )
+    return len(schema_files) > 0 and len(violations) == 0, len(schema_files), violations
+
+
 def run_validation() -> dict[str, Any]:
     """执行完整离线契约校验并生成报告字典。"""
     results: dict[str, Any] = {
@@ -82,6 +102,14 @@ def run_validation() -> dict[str, Any]:
         "json_schema_registry",
         len(schema_validator.schema_keys) >= 30,
         {"loadedSchemaCount": len(schema_validator.schema_keys), "schemas": schema_validator.schema_keys},
+    )
+
+    # 2.2 全部对象 Schema 顶层防渗漏封口静态检查
+    seal_ok, seal_count, seal_violations = check_object_schema_top_level_seal()
+    record(
+        "object_schema_top_level_seal",
+        seal_ok,
+        {"checkedObjectSchemas": seal_count, "violations": seal_violations},
     )
 
     # 2.1 v0.6 权威归属矩阵 12 条加载期静态强校验

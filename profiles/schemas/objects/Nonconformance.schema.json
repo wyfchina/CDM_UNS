@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:cdm-uns:schema:objects/Nonconformance.schema.json",
   "title": "域 D - Nonconformance（异常/不合格品闭环记录）",
+  "unevaluatedProperties": false,
   "allOf": [
     { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
     {

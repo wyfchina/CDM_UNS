@@ -2,11 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:cdm-uns:schema:objects/OperationDefinition.schema.json",
   "title": "域 B - OperationDefinition（工序定义）",
+  "unevaluatedProperties": false,
   "allOf": [
     { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
     {
       "type": "object",
-      "required": ["operationCode", "operationName", "requiredRoleCapabilities", "standardRefs"],
+      "required": ["operationCode", "operationName", "requiredRoleCapabilities"],
       "properties": {
         "kind": { "const": "OperationDefinition" },
         "operationCode": { "$ref": "common/metadata.schema.json#/$defs/BusinessCode" },
@@ -15,7 +16,7 @@
         "standardRefs": {
           "type": "array",
           "items": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
-          "minItems": 1
+          "minItems": 0
         },
         "workPointTemplates": {
           "type": "array",

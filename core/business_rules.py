@@ -3,11 +3,14 @@
 本模块只依赖 core 内部错误码与报告结构，不导入 control_plane、adapters、ledger 等上层模块。
 当前覆盖：
 1. 工单冻结公差规格（上下限关系、目标值范围、有限数值、单位非空、测点不重复）；
-2. 业务编码文本约束（与 JSON Schema BusinessCode 定义保持一致，用于摄取/映射阶段提前隔离）。
+2. 业务编码文本约束（与 JSON Schema BusinessCode 定义保持一致，用于摄取/映射阶段提前隔离）；
+3. 工序执行冻结门禁（standardRefs 至少 1 项）与制造角色 UNS 采集边界门禁（五级层级齐全）；
+4. WorkOrder 既有字段到共享主锚点规范字段的确定性无损兼容映射。
 """
 
 from __future__ import annotations
 
+import copy
 import math
 from typing import Any
 
@@ -23,6 +26,20 @@ from core.errors import (
 from core.report import ValidationReport
 
 BUSINESS_CODE_MAX_LENGTH = 128
+
+# 阶段性门禁错误码：core/errors.py 为并发单写锁文件，待主审集中收口后改为统一导入。
+E_OPERATION_STANDARD_REFS_REQUIRED = "E_OPERATION_STANDARD_REFS_REQUIRED"
+E_ROLE_HIERARCHY_SCOPE_INCOMPLETE = "E_ROLE_HIERARCHY_SCOPE_INCOMPLETE"
+
+# W1-03：WorkOrder 既有字段 -> 共享主锚点规范字段（单向确定性映射，严禁反向推断覆盖既有契约）。
+WORK_ORDER_ANCHOR_ALIASES: dict[str, str] = {
+    "targetQuantity": "plannedQty",
+    "productCode": "materialRef",
+    "adoptedBopRouteRef": "adoptedBopRef",
+}
+
+# UNS 采集边界要求制造角色五级层级齐全。
+UNS_REQUIRED_HIERARCHY_LEVELS: tuple[str, ...] = ("enterprise", "site", "area", "workCenter", "workUnit")
 
 
 def _format_path(base: str, *segments: str | int) -> str:
@@ -125,6 +142,155 @@ def validate_work_order_business_rules(obj: dict[str, Any], *, path: str = "$.ob
     if "frozenToleranceSpecs" in obj:
         report.merge(validate_tolerance_specs(obj.get("frozenToleranceSpecs"), path=_format_path(path, "frozenToleranceSpecs")))
     return report
+
+
+def _is_non_empty_str(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def validate_operation_for_execution(obj: Any, *, path: str = "$.object") -> ValidationReport:
+    """执行冻结期工序门禁：OperationDefinition 必须至少包含 1 项有效 standardRefs。
+
+    L0 规划期 Schema 允许省略 standardRefs 或使用空数组；进入执行冻结期前必须调用本函数兜底拦截。
+    """
+    report = ValidationReport()
+    if not isinstance(obj, dict):
+        report.add_error(E_OPERATION_STANDARD_REFS_REQUIRED, "执行冻结期工序对象必须为 JSON 对象", path=path)
+        return report
+    if "kind" in obj and obj.get("kind") != "OperationDefinition":
+        report.add_error(
+            E_OPERATION_STANDARD_REFS_REQUIRED,
+            f"执行冻结期工序对象 kind 必须为 OperationDefinition（当前 {obj.get('kind')!r}）",
+            path=_format_path(path, "kind"),
+        )
+        return report
+
+    refs = obj.get("standardRefs")
+    refs_path = _format_path(path, "standardRefs")
+    if not isinstance(refs, list) or len(refs) < 1:
+        report.add_error(
+            E_OPERATION_STANDARD_REFS_REQUIRED,
+            "进入执行冻结期的工序必须至少包含 1 项 standardRefs",
+            path=refs_path,
+        )
+        return report
+
+    for index, ref in enumerate(refs):
+        item_path = _format_path(refs_path, index)
+        if not isinstance(ref, dict) or not all(
+            _is_non_empty_str(ref.get(key)) for key in ("kind", "id", "revision")
+        ):
+            report.add_error(
+                E_OPERATION_STANDARD_REFS_REQUIRED,
+                "standardRefs 每一项必须为包含非空 kind/id/revision 的身份引用",
+                path=item_path,
+            )
+    return report
+
+
+def validate_role_for_uns_boundary(role_obj: Any, *, path: str = "$.object") -> ValidationReport:
+    """UNS 采集边界门禁：ManufacturingRole.hierarchyScope 必须企业/厂区/区域/工作中心/工作单元五级齐全。"""
+    report = ValidationReport()
+    if not isinstance(role_obj, dict):
+        report.add_error(E_ROLE_HIERARCHY_SCOPE_INCOMPLETE, "UNS 采集边界制造角色对象必须为 JSON 对象", path=path)
+        return report
+    if "kind" in role_obj and role_obj.get("kind") != "ManufacturingRole":
+        report.add_error(
+            E_ROLE_HIERARCHY_SCOPE_INCOMPLETE,
+            f"UNS 采集边界角色对象 kind 必须为 ManufacturingRole（当前 {role_obj.get('kind')!r}）",
+            path=_format_path(path, "kind"),
+        )
+        return report
+
+    scope = role_obj.get("hierarchyScope")
+    scope_path = _format_path(path, "hierarchyScope")
+    if not isinstance(scope, dict):
+        report.add_error(
+            E_ROLE_HIERARCHY_SCOPE_INCOMPLETE,
+            "UNS 采集边界要求 hierarchyScope 五级层级齐全",
+            path=scope_path,
+        )
+        return report
+
+    for level in UNS_REQUIRED_HIERARCHY_LEVELS:
+        if not _is_non_empty_str(scope.get(level)):
+            report.add_error(
+                E_ROLE_HIERARCHY_SCOPE_INCOMPLETE,
+                f"UNS 采集边界要求 hierarchyScope.{level} 为非空字符串",
+                path=_format_path(scope_path, level),
+            )
+    return report
+
+
+def work_order_alias_map() -> dict[str, str]:
+    """返回 WorkOrder 既有字段 -> 共享主锚点规范字段的单向别名映射副本。"""
+    return dict(WORK_ORDER_ANCHOR_ALIASES)
+
+
+def _is_valid_material_definition_ref(value: Any) -> bool:
+    """校验共享主锚点 materialRef：必须为 kind=MaterialDefinition 的合法 IdentityRef。"""
+    return (
+        isinstance(value, dict)
+        and value.get("kind") == "MaterialDefinition"
+        and _is_non_empty_str(value.get("id"))
+        and _is_non_empty_str(value.get("revision"))
+    )
+
+
+def to_shared_work_order_anchor(
+    legacy_obj: dict[str, Any],
+    *,
+    material_ref: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """将既有 WorkOrder 字段确定性无损转换为共享主锚点规范字段。
+
+    - ``targetQuantity -> plannedQty``、``adoptedBopRouteRef -> adoptedBopRef`` 直接重命名；
+    - ``productCode -> materialRef`` 因类型不同（字符串编码 -> IdentityRef 对象）不得直接重命名：
+      需调用方经外部映射传入合法 ``material_ref``（``kind == "MaterialDefinition"`` 且
+      ``id``/``revision`` 非空）；未传入且原对象缺少 ``materialRef`` 时抛出 ``ValueError``；
+    - 不修改入参对象；新旧字段同时存在且取值不一致时抛出 ``ValueError`` 避免歧义覆盖。
+    """
+    if not isinstance(legacy_obj, dict):
+        raise TypeError("legacy_obj 必须为 dict")
+
+    if material_ref is not None:
+        if not _is_valid_material_definition_ref(material_ref):
+            raise ValueError(
+                "material_ref 必须为合法 IdentityRef：kind=='MaterialDefinition' 且 id/revision 为非空字符串"
+            )
+        if "materialRef" in legacy_obj and legacy_obj["materialRef"] != material_ref:
+            raise ValueError("原对象已存在的 materialRef 与传入的 material_ref 不一致，无法确定性转换")
+
+    converted = copy.deepcopy(legacy_obj)
+    for legacy_field, shared_field in WORK_ORDER_ANCHOR_ALIASES.items():
+        if legacy_field == "productCode":
+            continue
+        if legacy_field not in legacy_obj:
+            continue
+        legacy_value = legacy_obj[legacy_field]
+        if shared_field in legacy_obj and legacy_obj[shared_field] != legacy_value:
+            raise ValueError(
+                f"字段 {legacy_field} 与共享主锚点字段 {shared_field} 同时存在且取值不一致，无法确定性转换"
+            )
+        converted[shared_field] = copy.deepcopy(legacy_value)
+        converted.pop(legacy_field, None)
+
+    if material_ref is not None:
+        converted["materialRef"] = copy.deepcopy(material_ref)
+        converted.pop("productCode", None)
+    elif "productCode" in legacy_obj and "materialRef" not in legacy_obj:
+        raise ValueError(
+            "productCode 为字符串业务编码，不能直接写入共享主锚点 materialRef（需要 MaterialDefinition 的 IdentityRef）；"
+            "请通过外部映射提供 material_ref 参数"
+        )
+    elif "materialRef" in legacy_obj:
+        if not _is_valid_material_definition_ref(legacy_obj["materialRef"]):
+            raise ValueError(
+                "原对象已有 materialRef 不是合法 IdentityRef：kind 必须为 MaterialDefinition 且 id/revision 非空"
+            )
+        converted.pop("productCode", None)
+
+    return converted
 
 
 def validate_business_code(value: Any, *, field: str = "id", path: str = "$") -> list[tuple[str, str, str]]:
