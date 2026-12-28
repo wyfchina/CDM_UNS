@@ -3,6 +3,38 @@
   "$id": "urn:cdm-uns:schema:objects/OperationExecution.schema.json",
   "title": "域 C - OperationExecution（工序/作业点执行实例）",
   "unevaluatedProperties": false,
+  "$defs": {
+    "PhaseExecution": {
+      "type": "object",
+      "required": ["phaseCode", "sequenceNo", "executionState"],
+      "properties": {
+        "phaseCode": { "$ref": "common/metadata.schema.json#/$defs/BusinessCode" },
+        "sequenceNo": { "type": "integer", "minimum": 1 },
+        "executionState": {
+          "type": "string",
+          "enum": ["READY", "RUNNING", "HOLD", "COMPLETED", "ABORTED"]
+        },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "physicalAssetRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
+        "resultCode": {
+          "type": "string",
+          "enum": ["PASS", "FAIL", "WAIVED", "SKIPPED", "NA"]
+        },
+        "notes": { "type": "string", "maxLength": 500 }
+      },
+      "unevaluatedProperties": false
+    },
+    "PhaseExecutionExtensions": {
+      "type": "object",
+      "properties": {
+        "phaseExecutions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PhaseExecution" }
+        }
+      }
+    }
+  },
   "allOf": [
     { "$ref": "common/metadata.schema.json#/$defs/BaseEntity" },
     {
@@ -19,6 +51,7 @@
         "workPointCode": { "type": "string", "minLength": 1 },
         "executionState": { "type": "string", "enum": ["READY", "RUNNING", "HOLD", "COMPLETED", "ABORTED"] }
       }
-    }
+    },
+    { "$ref": "#/$defs/PhaseExecutionExtensions" }
   ]
 }
