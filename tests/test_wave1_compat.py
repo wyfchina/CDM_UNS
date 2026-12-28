@@ -94,7 +94,7 @@ def test_unknown_private_fields_are_rejected_by_seal(
     assert not _validate(validator, "WorkOrder", work_order_typo).passed
 
 
-def test_temporal_group_is_optional_and_enum_constrained(
+def test_temporal_group_is_required_and_enum_constrained(
     validator: SchemaRegistryValidator, positive_objects: dict[str, dict[str, Any]]
 ) -> None:
     metadata = json.loads((SCHEMAS_ROOT / "common" / "metadata.schema.json").read_text(encoding="utf-8"))
@@ -102,11 +102,11 @@ def test_temporal_group_is_optional_and_enum_constrained(
     assert temporal_def["enum"] == ["historical_current_state", "planned_future", "projected_suggestion"]
     base_entity = metadata["$defs"]["BaseEntity"]
     assert base_entity["properties"]["temporalGroup"] == {"$ref": "#/$defs/TemporalGroup"}
-    assert "temporalGroup" not in base_entity["required"]
+    assert "temporalGroup" in base_entity["required"]
 
     without_temporal = copy.deepcopy(positive_objects["PhysicalAsset"])
     without_temporal.pop("temporalGroup")
-    assert _validate(validator, "PhysicalAsset", without_temporal).passed
+    assert not _validate(validator, "PhysicalAsset", without_temporal).passed
 
     with_planned = copy.deepcopy(without_temporal)
     with_planned["temporalGroup"] = "planned_future"
@@ -180,31 +180,62 @@ def test_work_order_alias_map_is_deterministic_and_isolated() -> None:
     assert work_order_alias_map() == expected
 
 
-def test_to_shared_work_order_anchor_converts_existing_legal_sample(
+def test_to_shared_work_order_anchor_requires_mapped_material_ref(
     validator: SchemaRegistryValidator, positive_objects: dict[str, dict[str, Any]]
 ) -> None:
     legacy = copy.deepcopy(positive_objects["WorkOrder"])
     assert _validate(validator, "WorkOrder", legacy).passed
     snapshot = copy.deepcopy(legacy)
 
-    shared = to_shared_work_order_anchor(legacy)
+    # 未传 material_ref 且仅有字符串 productCode：不得把字符串写入 materialRef，必须明确报错
+    with pytest.raises(ValueError, match="MaterialDefinition"):
+        to_shared_work_order_anchor(legacy)
+
+    material_ref = {
+        "kind": "MaterialDefinition",
+        "id": "MAT-SAT-THRUSTER-ASSY",
+        "revision": "rev-001",
+    }
+    shared = to_shared_work_order_anchor(legacy, material_ref=material_ref)
     assert legacy == snapshot  # 不修改入参
     assert shared["plannedQty"] == legacy["targetQuantity"]
-    assert shared["materialRef"] == legacy["productCode"]
+    assert shared["materialRef"] == material_ref
     assert shared["adoptedBopRef"] == legacy["adoptedBopRouteRef"]
-    for legacy_field in work_order_alias_map():
+    assert "productCode" not in shared
+    for legacy_field in ("targetQuantity", "productCode", "adoptedBopRouteRef"):
         assert legacy_field not in shared
     for unchanged_field in ("kind", "id", "revision", "workOrderCode", "frozenToleranceSpecs", "standardMapping"):
         assert shared[unchanged_field] == legacy[unchanged_field]
-    assert to_shared_work_order_anchor(legacy) == shared
+    assert to_shared_work_order_anchor(legacy, material_ref=material_ref) == shared
+    assert work_order_alias_map()["productCode"] == "materialRef"
 
     already_shared = copy.deepcopy(shared)
     assert to_shared_work_order_anchor(already_shared) == shared
+    assert to_shared_work_order_anchor(already_shared, material_ref=material_ref) == shared
+
+    conflicting_ref = copy.deepcopy(legacy)
+    conflicting_ref["materialRef"] = {
+        "kind": "MaterialDefinition",
+        "id": "MAT-OTHER",
+        "revision": "rev-001",
+    }
+    with pytest.raises(ValueError):
+        to_shared_work_order_anchor(conflicting_ref, material_ref=material_ref)
+
+    for invalid_ref in (
+        {"kind": "Product", "id": "MAT-001", "revision": "rev-001"},
+        {"kind": "MaterialDefinition", "id": "", "revision": "rev-001"},
+        {"kind": "MaterialDefinition", "id": "MAT-001", "revision": "  "},
+        {"kind": "MaterialDefinition", "id": "MAT-001"},
+        "SAT-THRUSTER-ASSY",
+    ):
+        with pytest.raises(ValueError):
+            to_shared_work_order_anchor(legacy, material_ref=invalid_ref)  # type: ignore[arg-type]
 
     conflicting = copy.deepcopy(legacy)
     conflicting["plannedQty"] = 999
     with pytest.raises(ValueError):
-        to_shared_work_order_anchor(conflicting)
+        to_shared_work_order_anchor(conflicting, material_ref=material_ref)
 
     with pytest.raises(TypeError):
         to_shared_work_order_anchor(["not", "a", "dict"])  # type: ignore[arg-type]

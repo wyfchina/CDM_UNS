@@ -227,17 +227,44 @@ def work_order_alias_map() -> dict[str, str]:
     return dict(WORK_ORDER_ANCHOR_ALIASES)
 
 
-def to_shared_work_order_anchor(legacy_obj: dict[str, Any]) -> dict[str, Any]:
+def _is_valid_material_definition_ref(value: Any) -> bool:
+    """校验共享主锚点 materialRef：必须为 kind=MaterialDefinition 的合法 IdentityRef。"""
+    return (
+        isinstance(value, dict)
+        and value.get("kind") == "MaterialDefinition"
+        and _is_non_empty_str(value.get("id"))
+        and _is_non_empty_str(value.get("revision"))
+    )
+
+
+def to_shared_work_order_anchor(
+    legacy_obj: dict[str, Any],
+    *,
+    material_ref: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """将既有 WorkOrder 字段确定性无损转换为共享主锚点规范字段。
 
-    - 仅重命名 ``targetQuantity -> plannedQty``、``productCode -> materialRef``、
-      ``adoptedBopRouteRef -> adoptedBopRef``，其余字段原样保留；
-    - 不修改入参对象；若新旧字段同时存在且取值不一致，抛出 ``ValueError`` 避免歧义覆盖。
+    - ``targetQuantity -> plannedQty``、``adoptedBopRouteRef -> adoptedBopRef`` 直接重命名；
+    - ``productCode -> materialRef`` 因类型不同（字符串编码 -> IdentityRef 对象）不得直接重命名：
+      需调用方经外部映射传入合法 ``material_ref``（``kind == "MaterialDefinition"`` 且
+      ``id``/``revision`` 非空）；未传入且原对象缺少 ``materialRef`` 时抛出 ``ValueError``；
+    - 不修改入参对象；新旧字段同时存在且取值不一致时抛出 ``ValueError`` 避免歧义覆盖。
     """
     if not isinstance(legacy_obj, dict):
         raise TypeError("legacy_obj 必须为 dict")
+
+    if material_ref is not None:
+        if not _is_valid_material_definition_ref(material_ref):
+            raise ValueError(
+                "material_ref 必须为合法 IdentityRef：kind=='MaterialDefinition' 且 id/revision 为非空字符串"
+            )
+        if "materialRef" in legacy_obj and legacy_obj["materialRef"] != material_ref:
+            raise ValueError("原对象已存在的 materialRef 与传入的 material_ref 不一致，无法确定性转换")
+
     converted = copy.deepcopy(legacy_obj)
     for legacy_field, shared_field in WORK_ORDER_ANCHOR_ALIASES.items():
+        if legacy_field == "productCode":
+            continue
         if legacy_field not in legacy_obj:
             continue
         legacy_value = legacy_obj[legacy_field]
@@ -247,6 +274,22 @@ def to_shared_work_order_anchor(legacy_obj: dict[str, Any]) -> dict[str, Any]:
             )
         converted[shared_field] = copy.deepcopy(legacy_value)
         converted.pop(legacy_field, None)
+
+    if material_ref is not None:
+        converted["materialRef"] = copy.deepcopy(material_ref)
+        converted.pop("productCode", None)
+    elif "productCode" in legacy_obj and "materialRef" not in legacy_obj:
+        raise ValueError(
+            "productCode 为字符串业务编码，不能直接写入共享主锚点 materialRef（需要 MaterialDefinition 的 IdentityRef）；"
+            "请通过外部映射提供 material_ref 参数"
+        )
+    elif "materialRef" in legacy_obj:
+        if not _is_valid_material_definition_ref(legacy_obj["materialRef"]):
+            raise ValueError(
+                "原对象已有 materialRef 不是合法 IdentityRef：kind 必须为 MaterialDefinition 且 id/revision 非空"
+            )
+        converted.pop("productCode", None)
+
     return converted
 
 

@@ -80,6 +80,7 @@
         "occurredAt",
         "receivedAt",
         "recordedAt",
+        "temporalGroup",
         "standardMapping"
       ],
       "properties": {
