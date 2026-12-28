@@ -2,9 +2,9 @@
 
 | 项目 | 内容 |
 | --- | --- |
-| 文档状态 | 持续维护（2026-12-27 建立） |
+| 文档状态 | 持续维护（2026-12-27 建立，2026-12-29 更新） |
 | 维护原则 | 统一登记已评估具备业务或架构价值、但当前阶段暂不插队实施的待开发项目；满足启动前置条件后，再单独编写专项规格书（`docs/specs/v0.x_*.md`）立项实施 |
-| 当前主线优先级 | 优先收口 [v0.8 第三方审计整改专项规格](specs/v0.8_audit_remediation_spec.md)（AUDIT-001～007 与 v0.7 遗留项） |
+| 当前主线优先级 | Wave 1–3 底座（含 PR #19 `W3-04`）已合入 `main`（`5dc25e8`）并通过最终全面验收；现正式启动 `BL-006`（标准规范与 `BL6-01` 轻量适配客户端先行，随后分两批推进四工具跨仓边界适配） |
 
 ---
 
@@ -14,9 +14,10 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `BL-001` | 数据归属与通道流向图（借鉴 VSM 4.0 泳道矩阵的只读视图） | 标准与门禁治理（专业系统接入 / 数据标准） | 待立项（不插入 v0.8） | 多源拼装扩展至 3–5 个核心对象，或进入真实工厂对接调研阶段 | 见下文 §1 |
 | `BL-002` | 单件产品 3D 履历与质量报告自动出图 | 工厂控制面（单件制造履历） | 设计基线（待 PoC） | 需可视化质量汇报或客户试点提出 3D 履历诉求 | [v0.4 规格](specs/v0.4_visual_trace_and_quality_report_spec.md) |
-| `BL-003` | 多源字段受控拼装扩展至更多核心对象 | 治理与接入层 | 待扩展（当前仅 `WorkOrder`） | 拿到真实工厂多系统分工清单或确定下一批多源对象（如工艺路线、检验记录、物料批次） | [v0.6 规格](specs/v0.6_multi_source_field_assembly_spec.md) |
+| `BL-003` | 多源字段受控拼装扩展至更多核心对象 | 治理与接入层 | 已由 Wave 3 `W3-02` 覆盖 5 类核心基础主档（后续按需继续扩展长尾对象） | 拿到真实工厂多系统分工清单或确定下一批长尾多源对象 | [v0.6 规格](specs/v0.6_multi_source_field_assembly_spec.md)、[W3-02 任务单](tasks/W3-02.md) |
 | `BL-004` | 真实客户工厂系统适配器与现场 FAT/SAT 验收（ERP / PLM / MES / QMS / OPC UA） | 适配器与部署层 | 待客户环境具备 | 落实客户脱敏样本或测试环境准入 | [分期路线图](phase-roadmap.md)、[分级验证状态](releases/validation-status-0.2.0.md) |
 | `BL-005` | 企业级身份认证（SSO / OIDC）替换请求头角色切换 | 平台安全层 | 待生产化阶段 | 进入客户正式环境部署前 | [已知限制](releases/known-limitations.md)、[v0.8 规格](specs/v0.8_audit_remediation_spec.md) |
+| `BL-006` | 专业应用通用接入规范、轻量适配客户端与四工具跨仓边界适配 | 跨产品交换与适配层 | 已立项启动（Phase 1：规范与 `BL6-01` 客户端派发中） | 已满足（PR #19 已合入且 Wave 3 最终验收 `PASS`） | [应用接入规范](standards/app-integration-contract.md)、[v1.0 专项规格](specs/v1.0_app_integration_contract_spec.md)、[BL6-01 任务单](tasks/BL6-01.md) |
 
 ---
 
@@ -60,3 +61,36 @@
 - **启动条件**（满足其一即可单独立项编写 `docs/specs/v0.x_*.md`）：
   1. 多源字段拼装扩展至 3–5 个核心对象（如工单 + 工艺路线 + 检验记录 + 物料批次）；
   2. 进入真实工厂对接调研阶段，需要面向客户业务与 IT 负责人直观对齐多系统字段分工、手工兜底环节与消费去向。
+
+---
+
+## 2. `BL-006` 专业应用通用接入规范与跨工具边界适配
+
+### 2.1 目标与定位
+
+将现有 4 套专业工具（`VSMTool`、`Layout`、`Anylo`、`DFactory`）及未来新增应用接入 `CDM_UNS` 底座的方式，从 N×N 点对点对接收敛为 N×1 契约化接入：各应用保留原有内部数据库与计算引擎不变，统一在自身仓库的独立边界适配目录（如 `integrations/cdm_uns/`）内按同一套硬规则实现导入、导出与校准对接，无需改动中心底座即可持续扩充新应用。
+
+### 2.2 六条通用接入硬规则（R1–R6）
+
+| 编号 | 规则项 | 统一工程要求 |
+| :--- | :--- | :--- |
+| **R1** | **单一契约依赖** | 应用仅依赖独立打包的 `sc-cdm-core`（wheel，零基础设施依赖）与 `CDM_UNS` 的 HTTP 只读/受控 API；严禁直连 `CDM_UNS` 库表或导入其内部 `core/`、`ledger/` 模块。 |
+| **R2** | **四类交互模式按需声明** | 接入前声明自身扮演的角色（可多选）：① **模式 A（消费主档）**：调 `GET /api/v1/anchor-bundle` 并本地验签；② **模式 B（消费实绩）**：调 `GET /api/v1/fdl/calibration` 获取实测统计；③ **模式 C（主档贡献）**：在 `authority-matrix` 注册负责字段组，经候选映射与多源拼装受控入账；④ **模式 D（仿真/建议回流）**：产出物强制标 `dataOrigin="simulation"` 或写入 FDL `POST /api/v1/fdl/proposals`，禁止直接写入 `approved` 生产事实。 |
+| **R3** | **外部编号映射隔离** | 工具内部主键统一经 `ExternalIdMap`（`externalSystem + externalId + externalVersion + mappingRef -> targetRef{kind, id, revision}`）映射；严禁在任何交换报文中使用 `latest`、`current` 等动态修订别名。 |
+| **R4** | **专业视图与假设白名单** | 工具专有字段放入独立视图并声明唯一 `viewDomain`（新工具须先在 `sc-cdm-core` 登记 `viewDomain` 与键前缀白名单）；未冻结情景参数（如 `plannedVolumePerPeriod`、需求倍率）放入独立情景视图或 `assumptions` 并标 `authorityStatus="candidate_not_approved"`。导出前必过 `validate_anchor_bundle`、`scan_anchor_leakage`、`scan_domain_view_leakage`、`scan_assumptions` 四项安检。 |
+| **R5** | **分视图哈希回执** | 每次导入、导出或计算结果必须附带 `sc_cdm_core.build_hash_receipt()`（`hashSpecVersion="sc-cdm-canonical-json/v1"`），将 `anchorSha256`、本工具 `<viewDomain>Sha256`、`assumptionsSha256` 分开存证，确保修改本工具视图或假设不改变 `anchorSha256`。 |
+| **R6** | **统一 6 项准入验收门禁** | 合并接入代码前必过：① 内部库表零破坏、适配代码收拢在独立目录；② 导入篡改过的 `AnchorBundle` 必报哈希不匹配；③ `ExternalIdMap` 冲突与动态别名必拒；④ 往主锚点塞本工具专属字段必被防渗漏拦截；⑤ 仅改本工具视图/假设时 `anchorSha256` 严格不变；⑥ 输出结果来源/确权标签符合生产与仿真隔离红线。 |
+
+### 2.3 可复用公共资产
+
+1. **《专业应用接入规范》文档（`docs/standards/app-integration-contract.md`）**：固化 R1–R6、A/B/C/D 四类模式选型表、新工具注册 `viewDomain` 的变更清单，以及可直接派发给云端开发 Agent 的标准应用接入任务单模板。
+2. **轻量通用适配客户端骨架**（纳入 `packages/sc_cdm_core` 或独立薄客户端包）：封装 HTTP 拉取 `AnchorBundle` / FDL 校准包（内置本地回环免代理）、自动调用 `verify_anchor_bundle()`、`ExternalIdMap` 双向查表与冲突检查、`build_hash_receipt()` 生成，减少各工具重复编写约 80% 的公共样板代码。
+
+### 2.4 客观边界与推进顺序
+
+- **客观边界**：通用规则与客户端仅覆盖交换协议、防渗漏安检、编号映射、哈希回执与准入测试集；每个工具自身的领域语义映射（如节点/工位转换、计划产量剥离、FDL 分布回填仿真参数）仍须按各工具数据结构逐仓编写，无法由无业务语义的通用翻译器替代。
+- **推进顺序（已于 Wave 3 结项验收 `main@5dc25e8` 后正式启动）**：
+  1. **标准与模板先行**：编写 `docs/standards/app-integration-contract.md` 及通用适配客户端骨架；
+  2. **第一批跨仓适配**：`VSMTool`（导出 `AnchorBundle` + 读取 FDL 校准）与 `Layout`（导入 `AnchorBundle` + 剥离 `plannedVolumePerPeriod` 至情景视图）；
+  3. **第二批跨仓适配**：`Anylo` 与 `DFactory`（拉取冻结主档与 FDL 实绩分布，结果按 `dataOrigin="simulation"` 隔离回流）；
+  4. **后续新增应用**：统一按 R1–R6 与标准接入任务单模板进场，无需改动 `CDM_UNS` 中心底座。
