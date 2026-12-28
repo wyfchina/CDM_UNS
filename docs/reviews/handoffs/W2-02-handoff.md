@@ -1,7 +1,7 @@
 # 交接包：W2-02 ISA-88 有序工步（`phases[]`）与工步执行明细
 
 - 分支：`agent/w2-02-isa88-phases-execution`
-- 基准提交：`285792a`（`origin/main`，Merge pull request #8 from wyfchina/chore/dispatch-wave2-batch1）→ 实现提交：`f60695b3678331d38ffbd7a4bef9d309b98cdcb1`（本交接包随后追加文档提交）
+- 基准提交：`285792a`（`origin/main`，Merge pull request #8 from wyfchina/chore/dispatch-wave2-batch1）→ 实现提交：`f60695b3678331d38ffbd7a4bef9d309b98cdcb1` → Python 3.10 时间戳兼容修复：`65ef9f52cf8ca11c4c9566a8dbc9ee4a937dd64a`（本交接包随后追加文档提交）
 - 实际改动文件列表（全部在 `Owned Paths` 内）：
   - `profiles/schemas/objects/OperationDefinition.schema.json`
   - `profiles/schemas/objects/OperationExecution.schema.json`
@@ -51,3 +51,4 @@
 - `validate_operation_phases` 仅对工步列表的编码唯一性、顺序号唯一性/正整性与数值有限性做纯规则校验；字段类型/枚举/结构完整性由 Schema 校验负责，两者职责互补。
 - `validate_phase_executions` 仅校验 `startedAt`/`completedAt` 的时区完整性与先后顺序；工步间串行衔接、状态机合法迁移等更复杂时序约束不在本任务范围。
 - 未修改任何 `data/`、`packages/sc_cdm_core/**`、`control_plane/**`、`adapters/**` 或高频锁文件。
+- **CI Python 3.10 兼容**：GitHub Actions `offline-gates` 使用 Python 3.10，`datetime.fromisoformat` 不识别末尾 `Z`，已在 `core/phase_rules.py` 将 `Z`/`z` 归一化为 `+00:00` 后解析，本地复跑全部通过。
