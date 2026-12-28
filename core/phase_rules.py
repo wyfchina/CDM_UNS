@@ -1,7 +1,7 @@
 """ISA-88 有序工步（phases[]）与工步执行明细（phaseExecutions[]）纯规则校验。
 
-本模块严格隔离：仅依赖 Python 标准库与 `core.report`，不导入 profiles/ledger/pipeline/adapters/control_plane。
-新增错误码暂以常量形式定义在模块顶部，待 W2-04 统一迁入 `core/errors.py`。
+本模块严格隔离：仅依赖 Python 标准库与 `core.errors` / `core.report`，不导入
+profiles/ledger/pipeline/adapters/control_plane。
 """
 
 from __future__ import annotations
@@ -10,17 +10,18 @@ import math
 from datetime import datetime
 from typing import Any
 
+from core.errors import (
+    E_PHASE_DUPLICATE_CODE,
+    E_PHASE_DUPLICATE_SEQUENCE,
+    E_PHASE_INVALID_TIME_RANGE,
+    E_PHASE_NOT_IN_DEFINITION,
+    E_PHASE_SEQUENCE_MISMATCH,
+    E_SCHEMA_VALIDATION_FAILED,
+)
 from core.report import ValidationReport
 
-# 暂存错误码（待 W2-04 迁入 core/errors.py）。
-E_PHASE_DUPLICATE_CODE = "E_PHASE_DUPLICATE_CODE"
-E_PHASE_DUPLICATE_SEQUENCE = "E_PHASE_DUPLICATE_SEQUENCE"
-E_PHASE_NOT_IN_DEFINITION = "E_PHASE_NOT_IN_DEFINITION"
-E_PHASE_SEQUENCE_MISMATCH = "E_PHASE_SEQUENCE_MISMATCH"
-E_PHASE_INVALID_TIME_RANGE = "E_PHASE_INVALID_TIME_RANGE"
-
-# 结构性 / 数值合法性错误沿用既有 Schema 校验失败码，避免额外增加待收口的暂存错误码。
-_E_SCHEMA_VALIDATION_FAILED = "E_SCHEMA_VALIDATION_FAILED"
+# 结构性 / 数值合法性错误沿用既有 Schema 校验失败码。
+_E_SCHEMA_VALIDATION_FAILED = E_SCHEMA_VALIDATION_FAILED
 
 _PHASE_NUMERIC_FIELDS: tuple[str, ...] = (
     "expectedDurationSec",
@@ -251,7 +252,13 @@ def validate_phase_executions(
                 continue
             definition_seq = definition_sequences[phase_code]
             execution_seq = item.get("sequenceNo")
-            if isinstance(execution_seq, bool) or execution_seq != definition_seq:
+            if (
+                isinstance(execution_seq, bool)
+                or not isinstance(execution_seq, int)
+                or isinstance(definition_seq, bool)
+                or not isinstance(definition_seq, int)
+                or execution_seq != definition_seq
+            ):
                 report.add_error(
                     E_PHASE_SEQUENCE_MISMATCH,
                     f"工步 {phase_code!r} 的 sequenceNo={execution_seq!r} 与定义值 {definition_seq!r} 不一致",

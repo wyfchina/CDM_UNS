@@ -1,10 +1,7 @@
 """ISA-88 受控程序包（EC-030）与参数配方（EC-031）纯函数业务规则。
 
-本模块仅依赖标准库、core.report 与 core.business_rules（当前未反向导入
-profiles/ledger/pipeline/adapters/control_plane 等上层模块）。
-
-暂存错误码约定：下列错误码待 W2-04 通过单写锁统一迁入 core/errors.py，
-本模块在迁移前仅在顶部定义常量，禁止其他任务直接复制别名。
+本模块仅依赖标准库、core.errors 与 core.report，未反向导入
+profiles/ledger/pipeline/adapters/control_plane 等上层模块。
 """
 
 from __future__ import annotations
@@ -13,17 +10,17 @@ import math
 import re
 from typing import Any
 
+from core.errors import (
+    E_PROGRAM_PACKAGE_DUPLICATE_FILE,
+    E_PROGRAM_PACKAGE_EMPTY_RELEASE,
+    E_PROGRAM_PACKAGE_INVALID_PATH,
+    E_RECIPE_PARAM_DUPLICATE_POINT,
+    E_RECIPE_PARAM_INVALID_NUMBER,
+    E_RECIPE_PARAM_INVALID_RANGE,
+    E_RECIPE_PARAM_SETPOINT_OUT_OF_RANGE,
+    E_RECIPE_PARAM_UNIT_MISSING,
+)
 from core.report import ValidationReport
-
-# 暂存错误码（待 W2-04 收口迁入 core/errors.py）
-E_PROGRAM_PACKAGE_INVALID_PATH = "E_PROGRAM_PACKAGE_INVALID_PATH"
-E_PROGRAM_PACKAGE_DUPLICATE_FILE = "E_PROGRAM_PACKAGE_DUPLICATE_FILE"
-E_PROGRAM_PACKAGE_EMPTY_RELEASE = "E_PROGRAM_PACKAGE_EMPTY_RELEASE"
-E_RECIPE_PARAM_INVALID_RANGE = "E_RECIPE_PARAM_INVALID_RANGE"
-E_RECIPE_PARAM_SETPOINT_OUT_OF_RANGE = "E_RECIPE_PARAM_SETPOINT_OUT_OF_RANGE"
-E_RECIPE_PARAM_INVALID_NUMBER = "E_RECIPE_PARAM_INVALID_NUMBER"
-E_RECIPE_PARAM_UNIT_MISSING = "E_RECIPE_PARAM_UNIT_MISSING"
-E_RECIPE_PARAM_DUPLICATE_POINT = "E_RECIPE_PARAM_DUPLICATE_POINT"
 
 _WINDOWS_DRIVE_PREFIX = re.compile(r"^[A-Za-z]:")
 

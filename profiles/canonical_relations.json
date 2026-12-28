@@ -190,11 +190,43 @@
       ]
     },
     "EXECUTION_USES_PROGRAM_PACKAGE": {
-      "description": "二期预留候选关系（EC-030 程序包引用），待业务确权前禁止写入正式事实区",
-      "writeStatus": "pendingReview",
+      "description": "工序执行引用受控程序包（EC-030），记录实际运行的数控/拧紧程序文件指纹",
+      "writeStatus": "approved",
       "cardinality": "many_to_one",
       "approvedEndpointPairs": [
-        { "sourceKind": "OperationExecution", "targetKind": "OperationDefinition" }
+        { "sourceKind": "OperationExecution", "targetKind": "ProgramPackage" }
+      ]
+    },
+    "ASSET_CONTAINS_SUBASSET": {
+      "description": "父级物理设备包含下一级设备子模块（ISA-88 设备层级）",
+      "writeStatus": "approved",
+      "cardinality": "one_to_many",
+      "approvedEndpointPairs": [
+        { "sourceKind": "PhysicalAsset", "targetKind": "PhysicalAsset" }
+      ]
+    },
+    "EXECUTION_USES_CONTROL_RECIPE": {
+      "description": "工序执行采用指定版本的参数配方（EC-031）",
+      "writeStatus": "approved",
+      "cardinality": "many_to_one",
+      "approvedEndpointPairs": [
+        { "sourceKind": "OperationExecution", "targetKind": "ControlRecipe" }
+      ]
+    },
+    "BATCH_CONTAINS_PRODUCT_SN": {
+      "description": "整炉/整槽批处理单据包含同批处理的单件产品序列号",
+      "writeStatus": "approved",
+      "cardinality": "one_to_many",
+      "approvedEndpointPairs": [
+        { "sourceKind": "ProcessBatch", "targetKind": "ProductSN" }
+      ]
+    },
+    "BATCH_USES_CONTROL_RECIPE": {
+      "description": "整炉/整槽批处理采用指定炉温或工艺参数配方",
+      "writeStatus": "approved",
+      "cardinality": "many_to_one",
+      "approvedEndpointPairs": [
+        { "sourceKind": "ProcessBatch", "targetKind": "ControlRecipe" }
       ]
     }
   }

@@ -158,6 +158,10 @@ FIELD_ZH_DOCS: dict[str, tuple[str, str]] = {
     "receivedBy": ("接单确认人", "确认接收并接管该工单的现场责任人或岗位标识"),
     "formedByAction": ("形成动作来源", "记录该单据由哪一项受控业务动作自动形成，用于追溯动作链路"),
     "externalConfirmation": ("外部确认记录", "记录外部系统对该业务动作的确认单号、确认系统、确认结果与对应来源版本"),
+    "isa88Level": ("设备层级标签", "设备在工艺单元、单元、设备模块、控制模块中的层级位置"),
+    "parentAssetRef": ("上级设备引用", "指向所属上级物理设备的带版本号身份引用"),
+    "phases": ("有序工步清单", "工序定义内按顺序执行的工步步骤列表"),
+    "phaseExecutions": ("工步执行明细", "现场单次工序执行中各工步的开工、完工与结果记录"),
 }
 
 OBJECT_CATALOG: dict[str, dict[str, Any]] = {
@@ -639,7 +643,11 @@ RELATION_VERB_ZH: dict[str, str] = {
     "ROLE_USES_CALENDAR": "采用班次日历",
     "BOM_CONSUMES_MATERIAL": "消耗物料",
     "WORK_ORDER_FULFILLS_DEMAND": "满足需求订单",
-    "EXECUTION_USES_PROGRAM_PACKAGE": "引用程序包(待审)",
+    "EXECUTION_USES_PROGRAM_PACKAGE": "引用受控程序包",
+    "ASSET_CONTAINS_SUBASSET": "包含下级设备",
+    "EXECUTION_USES_CONTROL_RECIPE": "采用参数配方",
+    "BATCH_CONTAINS_PRODUCT_SN": "包含单件产品",
+    "BATCH_USES_CONTROL_RECIPE": "采用工艺配方",
 }
 
 CARDINALITY_SHORT: dict[str, str] = {

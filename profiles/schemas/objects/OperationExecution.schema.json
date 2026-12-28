@@ -24,15 +24,6 @@
         "notes": { "type": "string", "maxLength": 500 }
       },
       "unevaluatedProperties": false
-    },
-    "PhaseExecutionExtensions": {
-      "type": "object",
-      "properties": {
-        "phaseExecutions": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/PhaseExecution" }
-        }
-      }
     }
   },
   "allOf": [
@@ -49,9 +40,12 @@
         "roleRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
         "physicalAssetRef": { "$ref": "common/metadata.schema.json#/$defs/IdentityRef" },
         "workPointCode": { "type": "string", "minLength": 1 },
-        "executionState": { "type": "string", "enum": ["READY", "RUNNING", "HOLD", "COMPLETED", "ABORTED"] }
+        "executionState": { "type": "string", "enum": ["READY", "RUNNING", "HOLD", "COMPLETED", "ABORTED"] },
+        "phaseExecutions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/PhaseExecution" }
+        }
       }
-    },
-    { "$ref": "#/$defs/PhaseExecutionExtensions" }
+    }
   ]
 }

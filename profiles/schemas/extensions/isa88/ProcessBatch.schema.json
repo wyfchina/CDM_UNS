@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:cdm-uns:schema:extensions/isa88/ProcessBatch.schema.json",
+  "title": "ISA-88 专题扩展 - ProcessBatch（整炉/整槽批处理单据）",
+  "unevaluatedProperties": false,
+  "allOf": [
+    { "$ref": "urn:cdm-uns:schema:common/metadata.schema.json#/$defs/BaseEntity" },
+    {
+      "type": "object",
+      "required": ["kind", "batchCode", "batchStatus", "processType", "equipmentRef", "memberProductSnRefs"],
+      "properties": {
+        "kind": { "const": "ProcessBatch" },
+        "batchCode": { "$ref": "urn:cdm-uns:schema:common/metadata.schema.json#/$defs/BusinessCode" },
+        "batchStatus": {
+          "type": "string",
+          "enum": ["PLANNED", "RUNNING", "HOLD", "COMPLETED", "ABORTED", "QUARANTINED"]
+        },
+        "processType": {
+          "type": "string",
+          "enum": ["HEAT_TREAT", "COATING", "CLEANING", "CURING", "TESTING", "OTHER"]
+        },
+        "equipmentRef": { "$ref": "urn:cdm-uns:schema:common/metadata.schema.json#/$defs/IdentityRef" },
+        "memberProductSnRefs": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "urn:cdm-uns:schema:common/metadata.schema.json#/$defs/IdentityRef" }
+        },
+        "controlRecipeRef": { "$ref": "urn:cdm-uns:schema:common/metadata.schema.json#/$defs/IdentityRef" },
+        "programPackageRef": { "$ref": "urn:cdm-uns:schema:common/metadata.schema.json#/$defs/IdentityRef" },
+        "workOrderRefs": {
+          "type": "array",
+          "items": { "$ref": "urn:cdm-uns:schema:common/metadata.schema.json#/$defs/IdentityRef" }
+        },
+        "operationDefRef": { "$ref": "urn:cdm-uns:schema:common/metadata.schema.json#/$defs/IdentityRef" },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "notes": { "type": "string", "maxLength": 500 }
+      }
+    }
+  ]
+}
