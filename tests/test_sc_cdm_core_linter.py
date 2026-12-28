@@ -26,6 +26,8 @@ from sc_cdm_core import (  # noqa: E402
     ANCHOR_FORBIDDEN_KEY_PREFIXES,
     ANCHOR_SCHEMA_NAMES,
     AUTHORITY_KEY_OWNER,
+    HASH_SPEC_VERSION,
+    build_hash_receipt,
     canonical_sha256,
     compute_input_hashes,
     get_anchor_allowed_keys,
@@ -315,6 +317,21 @@ def test_anchor_leakage_blocks_every_forbidden_prefix(prefix: str) -> None:
     errors = scan_anchor_leakage(leaked)
     assert errors
     assert any(f"{prefix}leak" in error for error in errors)
+    assert len(errors) == 1, f"顶层禁用前缀 {prefix!r} 不应被重复报错：{errors}"
+
+
+def test_top_level_forbidden_prefix_reported_once_but_nested_still_scanned() -> None:
+    site = copy.deepcopy(POSITIVE_ANCHORS["Site"])
+    site["canvas_x"] = 1
+    errors = scan_anchor_leakage(site)
+    assert len(errors) == 1
+    assert "$.canvas_x" in errors[0] and "禁用前缀" in errors[0]
+
+    nested = copy.deepcopy(POSITIVE_ANCHORS["PhysicalAsset"])
+    nested["localExtensions"] = {"canvas_layer": 1}
+    nested_errors = scan_anchor_leakage(nested)
+    assert sum("canvas_layer" in error for error in nested_errors) == 1
+    assert any("$.localExtensions.canvas_layer" in error for error in nested_errors)
 
 
 def test_anchor_leakage_blocks_non_domain_authority_keys_and_nested_prefix() -> None:
@@ -416,6 +433,117 @@ def test_domain_view_rejects_nested_authority_and_cross_domain_prefixes() -> Non
     vc_prefix_in_vsm["vc_pose"] = {"x": 0}
     errors = scan_domain_view_leakage(_view_doc("vsm_canvas", [vc_prefix_in_vsm]), _anchor_index())
     assert any("vc_pose" in error for error in errors)
+
+
+# ---------------------------------------------------------------------------
+# layout_2d 原生几何视图
+# ---------------------------------------------------------------------------
+
+
+def _layout_geometry_doc() -> dict[str, Any]:
+    return {
+        "viewDomain": "layout_2d",
+        "coordinateSystem": {
+            "type": "cartesian2d",
+            "origin": "top-left",
+            "unit": "mm",
+            "canvas_width": 1200,
+            "canvas_height": 800,
+        },
+        "floorBoundary": {
+            "points": [
+                {"x": 0, "y": 0},
+                {"x": 1200, "y": 0},
+                {"x": 1200, "y": 800},
+                {"x": 0, "y": 800},
+            ]
+        },
+        "obstacles": [
+            {
+                "obstacleId": "OBS-1",
+                "polygon": [{"pos_x": 10.0, "pos_y": 10.0}, {"pos_x": 20.0, "pos_y": 20.0}],
+                "heatmap_grid": [],
+            }
+        ],
+        "placements": [
+            {
+                "placementId": "PLC-1",
+                "targetRef": _ref("PhysicalAsset", "asset-cnc-001"),
+                "x": 100.0,
+                "y": 200.0,
+                "rotationDeg": 0.0,
+                "canvas_layer": "main",
+            }
+        ],
+        "aisleGraph": {
+            "nodes": [{"nodeId": "A1", "pos_x": 0.0, "pos_y": 0.0}],
+            "edges": [{"from": "A1", "to": "A1", "svg_path": "M0 0"}],
+        },
+        "flowOverrides": [
+            {
+                "flowId": "F1",
+                "fromPlacementId": "PLC-1",
+                "toPlacementId": "PLC-1",
+                "color_hex": "#336699",
+            }
+        ],
+    }
+
+
+def test_layout_2d_native_geometry_passes_with_valid_placement_refs() -> None:
+    doc = _layout_geometry_doc()
+    assert "records" not in doc
+    assert isinstance(doc["placements"], list)
+    assert scan_domain_view_leakage(doc, _anchor_index()) == []
+
+
+def test_layout_2d_native_geometry_rejects_dangling_or_missing_placement_ref() -> None:
+    dangling = _layout_geometry_doc()
+    dangling["placements"][0]["targetRef"] = _ref("PhysicalAsset", "asset-does-not-exist")
+    errors = scan_domain_view_leakage(dangling, _anchor_index())
+    assert any("未登记的主锚点" in error and "asset-does-not-exist" in error for error in errors)
+
+    missing = _layout_geometry_doc()
+    missing["placements"][0].pop("targetRef")
+    errors = scan_domain_view_leakage(missing, _anchor_index())
+    assert any("targetRef" in error and "几何引用" in error for error in errors)
+
+    malformed = _layout_geometry_doc()
+    malformed["placements"][0]["targetRef"] = {"kind": "PhysicalAsset", "id": "asset-cnc-001"}
+    errors = scan_domain_view_leakage(malformed, _anchor_index())
+    assert any("缺少或非法字段" in error and "revision" in error for error in errors)
+
+
+def test_layout_2d_native_geometry_rejects_authority_and_cross_domain_keys() -> None:
+    placement_authority = _layout_geometry_doc()
+    placement_authority["placements"][0]["lowerLimit"] = 1.0
+    errors = scan_domain_view_leakage(placement_authority, _anchor_index())
+    assert any("lowerLimit" in error and "权威属性" in error for error in errors)
+
+    obstacle_authority = _layout_geometry_doc()
+    obstacle_authority["obstacles"][0]["calibrationStatus"] = "VALID"
+    errors = scan_domain_view_leakage(obstacle_authority, _anchor_index())
+    assert any("calibrationStatus" in error and "权威属性" in error for error in errors)
+
+    cross_prefix = _layout_geometry_doc()
+    cross_prefix["placements"][0]["simio_table"] = []
+    errors = scan_domain_view_leakage(cross_prefix, _anchor_index())
+    assert any("simio_table" in error and "其他专业前缀键" in error for error in errors)
+
+    exclusive = _layout_geometry_doc()
+    exclusive["floorBoundary"]["vcCatalogAsset"] = "robot.vcm"
+    errors = scan_domain_view_leakage(exclusive, _anchor_index())
+    assert any("vcCatalogAsset" in error and "vc_3d" in error for error in errors)
+
+    top_level_leak = _layout_geometry_doc()
+    top_level_leak["calibrationValidUntil"] = "2027-12-31T00:00:00Z"
+    errors = scan_domain_view_leakage(top_level_leak, _anchor_index())
+    assert any("calibrationValidUntil" in error and "权威属性" in error for error in errors)
+
+    not_array = _layout_geometry_doc()
+    not_array["placements"] = {"placementId": "PLC-1"}
+    errors = scan_domain_view_leakage(not_array, _anchor_index())
+    assert any("placements 必须是数组" in error for error in errors)
 
 
 # ---------------------------------------------------------------------------
@@ -540,6 +668,45 @@ def test_view_hash_independence_for_vsm_canvas_and_layout_2d_modifications() -> 
         assert layout_hashes[unchanged] == base_hashes[unchanged]
 
 
+def test_build_hash_receipt_version_and_view_independence() -> None:
+    anchors = {"Site": [POSITIVE_ANCHORS["Site"]]}
+    assumptions = {
+        "assumptions": [{"assumptionId": "AS-001", "authorityStatus": "candidate_not_approved"}]
+    }
+    views = {
+        "layout_2d": _layout_geometry_doc(),
+        "vsm_canvas": {
+            "viewDomain": "vsm_canvas",
+            "records": [{"targetRef": _ref("PhysicalAsset", "asset-cnc-001"), "vsm_nodes": []}],
+        },
+    }
+    receipt = build_hash_receipt(anchors, assumptions=assumptions, domain_views=views)
+    assert HASH_SPEC_VERSION == "sc-cdm-canonical-json/v1"
+    assert receipt == {
+        "hashSpecVersion": HASH_SPEC_VERSION,
+        "canonicalization": "json-utf8-sort-keys-compact",
+        "inputHashes": compute_input_hashes(anchors, assumptions=assumptions, domain_views=views),
+    }
+
+    modified_vsm = copy.deepcopy(views)
+    modified_vsm["vsm_canvas"]["records"][0]["vsm_nodes"] = [{"id": "node-1"}]
+    vsm_receipt = build_hash_receipt(anchors, assumptions=assumptions, domain_views=modified_vsm)
+    vsm_hashes = vsm_receipt["inputHashes"]
+    assert vsm_hashes["vsmCanvasSha256"] != receipt["inputHashes"]["vsmCanvasSha256"]
+    for unchanged in ("anchorSha256", "assumptionsSha256", "layout2dViewSha256"):
+        assert vsm_hashes[unchanged] == receipt["inputHashes"][unchanged]
+
+    modified_layout = copy.deepcopy(views)
+    modified_layout["layout_2d"]["placements"][0]["x"] = 999.0
+    layout_receipt = build_hash_receipt(
+        anchors, assumptions=assumptions, domain_views=modified_layout
+    )
+    layout_hashes = layout_receipt["inputHashes"]
+    assert layout_hashes["layout2dViewSha256"] != receipt["inputHashes"]["layout2dViewSha256"]
+    for unchanged in ("anchorSha256", "assumptionsSha256", "vsmCanvasSha256"):
+        assert layout_hashes[unchanged] == receipt["inputHashes"][unchanged]
+
+
 def test_verify_input_hashes_reports_changed_missing_and_extra_keys() -> None:
     expected = {"anchorSha256": "a" * 64, "layout2dViewSha256": "b" * 64, "vsmCanvasSha256": "c" * 64}
     assert verify_input_hashes(expected, copy.deepcopy(expected)) == []
@@ -617,6 +784,8 @@ def test_public_exports_include_w1_02_core_symbols() -> None:
         "canonical_sha256",
         "compute_input_hashes",
         "verify_input_hashes",
+        "HASH_SPEC_VERSION",
+        "build_hash_receipt",
     ):
         assert symbol in sc_cdm_core.__all__
         assert hasattr(sc_cdm_core, symbol)
@@ -649,6 +818,7 @@ def test_sc_cdm_core_independent_wheel_build_smoke(tmp_path: Path) -> None:
     assert completed.returncode == 0, completed.stdout + completed.stderr
     wheels = list(wheel_dir.glob("sc_cdm_core-*.whl"))
     assert len(wheels) == 1
+    assert wheels[0].name == "sc_cdm_core-0.2.0-py3-none-any.whl"
     with zipfile.ZipFile(wheels[0]) as archive:
         names = set(archive.namelist())
     assert "sc_cdm_core/validator.py" in names

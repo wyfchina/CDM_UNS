@@ -232,6 +232,14 @@ def test_to_shared_work_order_anchor_requires_mapped_material_ref(
         with pytest.raises(ValueError):
             to_shared_work_order_anchor(legacy, material_ref=invalid_ref)  # type: ignore[arg-type]
 
+    # P3-2：动态修订别名必须给出与 docstring/实际校验一致的明确错误文案
+    with pytest.raises(ValueError, match="动态修订别名") as exc_info:
+        to_shared_work_order_anchor(
+            legacy,
+            material_ref={"kind": "MaterialDefinition", "id": "MAT-001", "revision": "latest"},
+        )
+    assert "且 revision 不得为动态修订别名" in str(exc_info.value)
+
     conflicting = copy.deepcopy(legacy)
     conflicting["plannedQty"] = 999
     with pytest.raises(ValueError):

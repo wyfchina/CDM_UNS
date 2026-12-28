@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:sc-cdm-core:schema:anchors/MaterialDefinition.schema.json",
   "title": "MaterialDefinition（物料主档/独立物料规格）",
-  "description": "只收公共静态物料规格：严禁夹带 plannedVolumePerPeriod、unit_value、daily_demand、mix_ratio、subjectiveWeight 等计划/货值/仿真参数。",
+  "description": "只收公共静态物料规格：materialFamily 与 baseUnit 等非核心字段按上游实据可选；严禁夹带 plannedVolumePerPeriod、unit_value、daily_demand、mix_ratio、subjectiveWeight 等计划/货值/仿真参数。",
   "allOf": [
     {
       "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BaseEntity"
@@ -12,9 +12,7 @@
       "required": [
         "materialCode",
         "displayName",
-        "materialFamily",
-        "materialClass",
-        "baseUnit"
+        "materialClass"
       ],
       "properties": {
         "kind": {

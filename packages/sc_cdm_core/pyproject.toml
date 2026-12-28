@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "sc-cdm-core"
-version = "0.1.0"
+version = "0.2.0"
 description = "跨产品共享轻量 CDM 主锚点 Draft 2020-12 Schema 与来源映射包"
 readme = "README.md"
 requires-python = ">=3.10"

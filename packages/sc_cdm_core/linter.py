@@ -116,12 +116,14 @@ def _match_forbidden_prefix(key: str) -> str | None:
 
 
 def _iter_nested_keys(value: Any, path: str) -> list[tuple[str, str]]:
-    """递归收集除根对象顶层外的所有对象键及其路径。"""
+    """递归收集除根对象顶层外的嵌套对象/数组元素键及其路径。"""
     found: list[tuple[str, str]] = []
     if isinstance(value, dict):
         for key, child in value.items():
             child_path = f"{path}.{key}" if path else str(key)
-            found.append((child_path, str(key)))
+            # 根对象顶层键由 scan_anchor_leakage 的顶层循环单独检查，避免重复报错。
+            if path:
+                found.append((child_path, str(key)))
             found.extend(_iter_nested_keys(child, child_path))
     elif isinstance(value, list):
         for index, child in enumerate(value):
@@ -193,11 +195,82 @@ def _extract_records(
     return [], [f"文档缺少记录数组（支持键：{'、'.join(list_keys)}）"]
 
 
+def _view_key_errors(
+    key_path: str,
+    key_name: str,
+    domain: Any,
+    allowed_prefixes: tuple[str, ...],
+) -> list[str]:
+    """检查单个视图字段键是否重定义权威属性或跨域串味。"""
+    if key_name in AUTHORITY_KEY_OWNER:
+        owner = AUTHORITY_KEY_OWNER[key_name]
+        return [f"{key_path}: 专业视图禁止重定义上游权威属性 {key_name}（归属 {owner}）"]
+    forbidden_prefix = _match_forbidden_prefix(key_name)
+    if forbidden_prefix is not None and not any(
+        key_name.startswith(prefix) for prefix in allowed_prefixes
+    ):
+        return [
+            f"{key_path}: 视图域 {domain!r} 禁止夹带其他专业前缀键 {key_name!r}（前缀 {forbidden_prefix!r}）"
+        ]
+    exclusive_owner = _VIEW_EXCLUSIVE_KEYS.get(key_name)
+    if exclusive_owner is not None and exclusive_owner != domain:
+        return [f"{key_path}: 视图域 {domain!r} 禁止夹带 {exclusive_owner} 专属字段 {key_name!r}"]
+    return []
+
+
+def _scan_view_keys(
+    value: Any,
+    location: str,
+    domain: Any,
+    allowed_prefixes: tuple[str, ...],
+) -> list[str]:
+    errors: list[str] = []
+    for key_path, key_name in _iter_all_keys(value, location):
+        errors.extend(_view_key_errors(key_path, key_name, domain, allowed_prefixes))
+    return errors
+
+
+def _validate_view_target_ref(
+    record: dict[str, Any],
+    location: str,
+    anchor_set: set[tuple[str, str, str]],
+    *,
+    geometry: bool = False,
+) -> list[str]:
+    target_ref = record.get("targetRef")
+    if not isinstance(target_ref, dict):
+        if geometry:
+            return [
+                f"{location}.targetRef: 布局几何 placement 缺少对象形式的 targetRef 几何引用 {{kind, id, revision}}"
+            ]
+        return [f"{location}.targetRef: 缺少对象形式的 targetRef {{kind, id, revision}}"]
+    errors: list[str] = []
+    triple = (
+        target_ref.get("kind"),
+        target_ref.get("id"),
+        target_ref.get("revision"),
+    )
+    malformed = [
+        name
+        for name in ("kind", "id", "revision")
+        if not isinstance(target_ref.get(name), str) or not target_ref.get(name)
+    ]
+    if malformed:
+        errors.append(f"{location}.targetRef: 缺少或非法字段 {', '.join(malformed)}")
+    elif triple not in anchor_set:
+        errors.append(f"{location}.targetRef: 引用了未登记的主锚点 {triple}")
+    return errors
+
+
 def scan_domain_view_leakage(
     view_doc: dict[str, Any],
     anchor_index: set[tuple[str, str, str]],
 ) -> list[str]:
-    """扫描专业外挂视图：域名合法、单向锚点引用、权威属性与跨域前缀隔离。"""
+    """扫描专业外挂视图：域名合法、单向锚点引用、权威属性与跨域前缀隔离。
+
+    常规视图按 `records/items/...` 记录数组校验；`layout_2d` 原生几何视图在
+    不含标准记录数组键且包含 `placements` 时，按几何结构直接校验每条 placement。
+    """
     if not isinstance(view_doc, dict):
         return ["外挂视图文档必须是 JSON 对象（dict）"]
     errors: list[str] = []
@@ -207,59 +280,50 @@ def scan_domain_view_leakage(
         supported = "、".join(sorted(ALLOWED_VIEW_DOMAINS))
         errors.append(f"$.viewDomain: 非法视图域名 {domain!r}；允许集合：{supported}")
 
-    records, record_errors = _extract_records(view_doc, _VIEW_RECORD_LIST_KEYS)
-    errors.extend(record_errors)
     anchor_set = set(anchor_index) if anchor_index is not None else set()
     allowed_prefixes = (
         VIEW_DOMAIN_ALLOWED_PREFIXES.get(domain, ()) if isinstance(domain, str) else ()
     )
+    has_record_list_key = any(key in view_doc for key in _VIEW_RECORD_LIST_KEYS)
 
+    # layout_2d 原生几何结构：无 records/items/... 列表键但含 placements 数组。
+    if domain == "layout_2d" and not has_record_list_key and "placements" in view_doc:
+        placements = view_doc.get("placements")
+        if not isinstance(placements, list):
+            errors.append("$.placements: 布局几何 placements 必须是数组")
+            placement_items: list[Any] = []
+        else:
+            placement_items = placements
+        for index, placement in enumerate(placement_items):
+            location = f"layout2dGeometry.placements[{index}]"
+            if not isinstance(placement, dict):
+                errors.append(f"{location}: 布局几何 placement 必须是 JSON 对象（dict）")
+                continue
+            errors.extend(
+                _validate_view_target_ref(placement, location, anchor_set, geometry=True)
+            )
+            errors.extend(_scan_view_keys(placement, location, domain, allowed_prefixes))
+
+        # 同时扫描几何结构顶层键及 coordinateSystem/floorBoundary/obstacles/
+        # aisleGraph/flowOverrides 等子树，拦截权威属性与跨专业非法前缀。
+        for key, value in view_doc.items():
+            key_name = str(key)
+            if key_name in {"viewDomain", "placements"}:
+                continue
+            key_path = f"$.{key_name}"
+            errors.extend(_view_key_errors(key_path, key_name, domain, allowed_prefixes))
+            errors.extend(_scan_view_keys(value, key_path, domain, allowed_prefixes))
+        return errors
+
+    records, record_errors = _extract_records(view_doc, _VIEW_RECORD_LIST_KEYS)
+    errors.extend(record_errors)
     for index, record in enumerate(records):
         location = f"views.{domain if isinstance(domain, str) else '?'}[{index}]"
         if not isinstance(record, dict):
             errors.append(f"{location}: 视图记录必须是 JSON 对象（dict）")
             continue
-        target_ref = record.get("targetRef")
-        if not isinstance(target_ref, dict):
-            errors.append(f"{location}.targetRef: 缺少对象形式的 targetRef {{kind, id, revision}}")
-        else:
-            triple = (
-                target_ref.get("kind"),
-                target_ref.get("id"),
-                target_ref.get("revision"),
-            )
-            malformed = [
-                name
-                for name in ("kind", "id", "revision")
-                if not isinstance(target_ref.get(name), str) or not target_ref.get(name)
-            ]
-            if malformed:
-                errors.append(
-                    f"{location}.targetRef: 缺少或非法字段 {', '.join(malformed)}"
-                )
-            elif triple not in anchor_set:
-                errors.append(f"{location}.targetRef: 引用了未登记的主锚点 {triple}")
-
-        for key_path, key_name in _iter_all_keys(record, location):
-            if key_name in AUTHORITY_KEY_OWNER:
-                owner = AUTHORITY_KEY_OWNER[key_name]
-                errors.append(
-                    f"{key_path}: 专业视图禁止重定义上游权威属性 {key_name}（归属 {owner}）"
-                )
-                continue
-            forbidden_prefix = _match_forbidden_prefix(key_name)
-            if forbidden_prefix is not None and not any(
-                key_name.startswith(prefix) for prefix in allowed_prefixes
-            ):
-                errors.append(
-                    f"{key_path}: 视图域 {domain!r} 禁止夹带其他专业前缀键 {key_name!r}（前缀 {forbidden_prefix!r}）"
-                )
-                continue
-            exclusive_owner = _VIEW_EXCLUSIVE_KEYS.get(key_name)
-            if exclusive_owner is not None and exclusive_owner != domain:
-                errors.append(
-                    f"{key_path}: 视图域 {domain!r} 禁止夹带 {exclusive_owner} 专属字段 {key_name!r}"
-                )
+        errors.extend(_validate_view_target_ref(record, location, anchor_set))
+        errors.extend(_scan_view_keys(record, location, domain, allowed_prefixes))
     return errors
 
 

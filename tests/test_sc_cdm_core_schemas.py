@@ -323,6 +323,138 @@ def test_bom_component_and_calendar_subfields_match_anchor_spec() -> None:
     assert set(exception["properties"]) == {"date", "kind", "note", "workingHours"}
 
 
+def test_calendar_profile_supports_24_00_end_and_optional_timezone_exceptions() -> None:
+    branch = SCHEMA_DOCS["anchors/CalendarProfile.schema.json"]["allOf"][1]
+    assert set(branch["required"]) == {
+        "calendarCode",
+        "displayName",
+        "workdaysPerWeek",
+        "shifts",
+        "effectiveHoursPerDay",
+    }
+    assert "timezone" in branch["properties"]
+    assert "exceptions" in branch["properties"]
+    shift_props = branch["properties"]["shifts"]["items"]["properties"]
+    assert shift_props["startHHMM"]["pattern"] == "^(?:[01]\\d|2[0-3]):[0-5]\\d$"
+    assert shift_props["endHHMM"]["pattern"] == "^(?:(?:[01]\\d|2[0-3]):[0-5]\\d|24:00)$"
+
+    payload = copy.deepcopy(POSITIVE_ANCHORS["CalendarProfile"])
+    payload["shifts"] = [
+        {"shiftCode": "DAY", "startHHMM": "08:00", "endHHMM": "20:00", "breakMinutes": 60},
+        {"shiftCode": "NIGHT", "startHHMM": "20:00", "endHHMM": "24:00", "breakMinutes": 30},
+    ]
+    payload.pop("timezone")
+    payload.pop("exceptions")
+    assert not list(_validator("anchors/CalendarProfile.schema.json").iter_errors(payload))
+
+    bad_timezone = copy.deepcopy(POSITIVE_ANCHORS["CalendarProfile"])
+    bad_timezone["timezone"] = ""
+    assert list(_validator("anchors/CalendarProfile.schema.json").iter_errors(bad_timezone))
+
+    bad_exception = copy.deepcopy(POSITIVE_ANCHORS["CalendarProfile"])
+    bad_exception["exceptions"] = [{"date": "2027/01/01", "kind": "holiday"}]
+    assert list(_validator("anchors/CalendarProfile.schema.json").iter_errors(bad_exception))
+
+
+@pytest.mark.parametrize(
+    ("field", "bad_value"),
+    [
+        ("startHHMM", "24:00"),
+        ("endHHMM", "24:01"),
+    ],
+)
+def test_calendar_profile_rejects_invalid_shift_time_boundaries(field: str, bad_value: str) -> None:
+    payload = copy.deepcopy(POSITIVE_ANCHORS["CalendarProfile"])
+    payload["shifts"] = [{"startHHMM": "08:00", "endHHMM": "16:00", "breakMinutes": 30}]
+    payload["shifts"][0][field] = bad_value
+    errors = list(_validator("anchors/CalendarProfile.schema.json").iter_errors(payload))
+    assert errors, f"shifts[0].{field}={bad_value!r} 应被拒绝"
+
+
+def test_bop_route_supports_product_code_and_parallel_join_topology() -> None:
+    branch = SCHEMA_DOCS["anchors/BOPRoute.schema.json"]["allOf"][1]
+    assert branch["required"] == ["routeCode", "materialRef", "operations"]
+    assert branch["properties"]["productCode"]["$ref"].endswith("metadata.schema.json#/$defs/BusinessCode")
+    operation_props = branch["properties"]["operations"]["items"]["properties"]
+    assert operation_props["parallelGroup"] == {"type": "string", "minLength": 1}
+    assert operation_props["predecessorOperationRefs"]["type"] == "array"
+    assert operation_props["predecessorOperationRefs"]["items"]["$ref"].endswith(
+        "metadata.schema.json#/$defs/IdentityRef"
+    )
+
+    payload = copy.deepcopy(POSITIVE_ANCHORS["BOPRoute"])
+    payload["productCode"] = "PROD-VALVE-X200"
+    payload["operations"] = [
+        {
+            "sequenceNo": 10,
+            "operationRef": _ref("OperationDefinition", "OP-P1"),
+            "parallelGroup": "machining-parallel",
+        },
+        {
+            "sequenceNo": 20,
+            "operationRef": _ref("OperationDefinition", "OP-P2"),
+            "parallelGroup": "machining-parallel",
+        },
+        {
+            "sequenceNo": 30,
+            "operationRef": _ref("OperationDefinition", "OP-P3"),
+            "predecessorOperationRefs": [
+                _ref("OperationDefinition", "OP-P1"),
+                _ref("OperationDefinition", "OP-P2"),
+            ],
+        },
+    ]
+    assert not list(_validator("anchors/BOPRoute.schema.json").iter_errors(payload))
+
+    bad_parallel = copy.deepcopy(payload)
+    bad_parallel["operations"][0]["parallelGroup"] = ""
+    assert list(_validator("anchors/BOPRoute.schema.json").iter_errors(bad_parallel))
+
+    bad_predecessor = copy.deepcopy(payload)
+    bad_predecessor["operations"][2]["predecessorOperationRefs"][0]["revision"] = "latest"
+    assert list(_validator("anchors/BOPRoute.schema.json").iter_errors(bad_predecessor))
+
+
+@pytest.mark.parametrize(
+    ("anchor", "omitted_fields", "expected_required"),
+    [
+        ("MaterialDefinition", ("materialFamily", "baseUnit"), {"materialCode", "displayName", "materialClass"}),
+        ("ManufacturingRole", ("siteRef",), {"roleCode", "displayName", "hierarchyScope"}),
+        (
+            "OperationDefinition",
+            (
+                "standardCycleTimeSec",
+                "standardChangeoverSec",
+                "standardYieldRate",
+                "requiredRoleCapabilities",
+            ),
+            {"operationCode", "operationName"},
+        ),
+        (
+            "PhysicalAsset",
+            ("profileCode", "manufacturer", "modelName"),
+            {"assetSerialNumber", "assetClass", "calibrationStatus"},
+        ),
+        ("Site", ("timezone", "regionCode"), {"siteCode", "displayName", "siteType"}),
+    ],
+)
+def test_relaxed_non_core_required_fields_may_be_omitted(
+    anchor: str,
+    omitted_fields: tuple[str, ...],
+    expected_required: set[str],
+) -> None:
+    branch = SCHEMA_DOCS[f"anchors/{anchor}.schema.json"]["allOf"][1]
+    assert set(branch["required"]) == expected_required
+    for field in omitted_fields:
+        assert field in branch["properties"], f"{anchor}.{field} 应保留为可选属性"
+        assert field not in branch["required"]
+
+    payload = copy.deepcopy(POSITIVE_ANCHORS[anchor])
+    for field in omitted_fields:
+        payload.pop(field)
+    assert not list(_validator(f"anchors/{anchor}.schema.json").iter_errors(payload))
+
+
 @pytest.mark.parametrize(
     ("field", "bad_value"),
     [
@@ -370,7 +502,14 @@ def test_undeclared_top_level_fields_are_blocked_by_unevaluated_properties(
 
 @pytest.mark.parametrize(
     "forbidden_field",
-    ["plannedVolumePerPeriod", "unit_value", "daily_demand", "mix_ratio", "subjectiveWeight"],
+    [
+        "plannedVolumePerPeriod",
+        "periodUnit",
+        "unit_value",
+        "daily_demand",
+        "mix_ratio",
+        "subjectiveWeight",
+    ],
 )
 def test_material_definition_does_not_declare_planning_or_value_leak_fields(forbidden_field: str) -> None:
     doc = SCHEMA_DOCS["anchors/MaterialDefinition.schema.json"]
@@ -433,6 +572,7 @@ def test_package_pyproject_declares_only_jsonschema_runtime_dependency() -> None
     deps = [line.strip().strip('",') for line in dependencies_block.splitlines() if line.strip()]
     assert deps == ["jsonschema>=4.20,<5.0"]
     assert "sc-cdm-core" in content
+    assert 'version = "0.2.0"' in content
 
 
 def test_sc_cdm_core_has_zero_imports_of_repo_upper_modules() -> None:
@@ -461,6 +601,22 @@ def test_sc_cdm_core_has_zero_imports_of_repo_upper_modules() -> None:
                 if node.level == 0 and node.module and node.module.split(".")[0] in forbidden_top_level:
                     violations.append(f"{py_file.relative_to(ROOT_DIR)}: from {node.module} import ...")
     assert violations == []
+
+
+def test_shared_anchor_package_does_not_include_layout_only_or_leak_fields() -> None:
+    forbidden_anchor_kinds = {
+        "HandlingEquipmentProfile",
+        "MaterialFlowSpec",
+        "SpatialConstraintRule",
+        "ZoneObservation",
+        "EvaluatorProfile",
+    }
+    assert len(ANCHOR_SCHEMA_NAMES) == 10
+    assert forbidden_anchor_kinds.isdisjoint(ANCHOR_SCHEMA_NAMES)
+    schema_files = {path.name for path in (SCHEMAS_DIR / "anchors").glob("*.schema.json")}
+    assert schema_files == {f"{name}.schema.json" for name in ANCHOR_SCHEMA_NAMES}
+    material_props = SCHEMA_DOCS["anchors/MaterialDefinition.schema.json"]["allOf"][1]["properties"]
+    assert {"plannedVolumePerPeriod", "periodUnit"}.isdisjoint(material_props)
 
 
 def test_load_schema_rejects_path_traversal() -> None:

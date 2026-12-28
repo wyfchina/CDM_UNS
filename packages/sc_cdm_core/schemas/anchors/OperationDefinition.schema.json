@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:sc-cdm-core:schema:anchors/OperationDefinition.schema.json",
   "title": "OperationDefinition（工序定义主锚点）",
-  "description": "公共静态属性：工序编码名称、能力要求与标准节拍/换型/良率；standardRefs 为可选，L0 规划期允许为空或省略。",
+  "description": "公共静态属性：工序编码名称；能力要求、标准节拍/换型/良率与 standardRefs 按上游实据可选，L0 规划期允许为空或省略。",
   "allOf": [
     {
       "$ref": "urn:sc-cdm-core:schema:common/metadata.schema.json#/$defs/BaseEntity"
@@ -11,11 +11,7 @@
       "type": "object",
       "required": [
         "operationCode",
-        "operationName",
-        "requiredRoleCapabilities",
-        "standardCycleTimeSec",
-        "standardChangeoverSec",
-        "standardYieldRate"
+        "operationName"
       ],
       "properties": {
         "kind": {
