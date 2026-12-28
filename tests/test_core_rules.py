@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+
 from core.config_loader import build_config_dag, validate_site_config
 from core.envelope import validate_cloudevent_envelope
 from core.errors import (
@@ -186,13 +188,22 @@ def test_canonical_relations_five_rules_and_config_dag(
         relation_registry,
     ).has_code(E_REL_BROAD_RELATION_FORBIDDEN)
 
+    pending_registry = copy.deepcopy(relation_registry)
+    pending_registry["relationFamilies"]["PENDING_REVIEW_TEST_RELATION"] = {
+        "description": "仅用于验证未审批候选关系阻断写入的测试关系",
+        "writeStatus": "pendingReview",
+        "cardinality": "many_to_one",
+        "approvedEndpointPairs": [
+            {"sourceKind": "OperationExecution", "targetKind": "OperationDefinition"}
+        ],
+    }
     assert validate_canonical_relation(
         {
-            "relationFamily": "EXECUTION_USES_PROGRAM_PACKAGE",
+            "relationFamily": "PENDING_REVIEW_TEST_RELATION",
             "source": {"kind": "OperationExecution", "id": "exec-1", "revision": "rev-001"},
             "target": {"kind": "OperationDefinition", "id": "op-1", "revision": "rev-001"},
         },
-        relation_registry,
+        pending_registry,
         write_zone="official",
     ).has_code(E_REL_NOT_APPROVED_FOR_OFFICIAL_WRITE)
 

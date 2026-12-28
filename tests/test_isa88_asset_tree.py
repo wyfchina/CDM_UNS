@@ -102,7 +102,7 @@ def test_module_isolation_and_staged_constants() -> None:
             assert module.split(".")[0] not in forbidden_top_level
             if module.startswith("core"):
                 core_imports.add(module)
-    assert core_imports == {"core.identity", "core.report"}
+    assert core_imports == {"core.errors", "core.identity", "core.report"}
 
     assert ISA88_LEVEL_ORDER == {
         "process_cell": 0,
@@ -123,7 +123,7 @@ def test_physical_asset_schema_required_seal_and_optional_hierarchy_fields() -> 
     assert "additionalProperties" not in json.dumps(doc, ensure_ascii=False)
     branch = doc["allOf"][1]
     assert branch["required"] == ["assetSerialNumber", "assetClass", "calibrationStatus"]
-    props = doc["properties"]
+    props = branch["properties"]
     assert props["isa88Level"]["type"] == "string"
     assert props["isa88Level"]["enum"] == [
         "process_cell",

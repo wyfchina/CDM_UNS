@@ -35,13 +35,24 @@
         "Suspending",
         "Suspended",
         "Aborting",
-        "Aborted"
+        "Aborted",
+        "Resetting",
+        "Stopping",
+        "Unholding",
+        "Unsuspending",
+        "Clearing"
       ]
     },
     "qualityCode": { "type": "string", "enum": ["Good", "Uncertain", "Bad"] },
     "dataOrigin": { "$ref": "common/metadata.schema.json#/$defs/DataOrigin" },
     "authorityStatus": { "$ref": "common/metadata.schema.json#/$defs/AuthorityStatus" },
     "occurredAt": { "type": "string", "format": "date-time" },
-    "receivedAt": { "type": "string", "format": "date-time" }
+    "receivedAt": { "type": "string", "format": "date-time" },
+    "unitMode": {
+      "type": "string",
+      "enum": ["Production", "Maintenance", "Manual", "SemiAuto", "Cleaning", "Changeover"]
+    },
+    "stateReasonCode": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "stateReasonText": { "type": "string", "maxLength": 256 }
   }
 }

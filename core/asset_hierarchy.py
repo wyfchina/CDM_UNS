@@ -1,13 +1,7 @@
 """ISA-88 设备内部模块层级（PhysicalAsset 树形结构）纯规则模块。
 
-本模块只依赖 Python 标准库、``core.identity`` 与 ``core.report``，不导入
-profiles、ledger、pipeline、adapters、control_plane 等上层模块。
-
-暂存错误码（待 W2-04 统一迁入 ``core/errors.py``）：
-- E_ASSET_HIERARCHY_CYCLE
-- E_ASSET_HIERARCHY_INVALID_PARENT
-- E_ASSET_HIERARCHY_LEVEL_ORDER
-- E_ASSET_HIERARCHY_MISSING_PARENT
+本模块只依赖 Python 标准库、``core.errors``、``core.identity`` 与 ``core.report``，
+不导入 profiles、ledger、pipeline、adapters、control_plane 等上层模块。
 """
 
 from __future__ import annotations
@@ -15,14 +9,14 @@ from __future__ import annotations
 from collections import deque
 from typing import Any
 
+from core.errors import (
+    E_ASSET_HIERARCHY_CYCLE,
+    E_ASSET_HIERARCHY_INVALID_PARENT,
+    E_ASSET_HIERARCHY_LEVEL_ORDER,
+    E_ASSET_HIERARCHY_MISSING_PARENT,
+)
 from core.identity import DYNAMIC_REVISION_ALIASES
 from core.report import ValidationReport
-
-# 暂存错误码：W2-04 统一迁入 core/errors.py 前先在本模块顶部固定。
-E_ASSET_HIERARCHY_CYCLE = "E_ASSET_HIERARCHY_CYCLE"
-E_ASSET_HIERARCHY_INVALID_PARENT = "E_ASSET_HIERARCHY_INVALID_PARENT"
-E_ASSET_HIERARCHY_LEVEL_ORDER = "E_ASSET_HIERARCHY_LEVEL_ORDER"
-E_ASSET_HIERARCHY_MISSING_PARENT = "E_ASSET_HIERARCHY_MISSING_PARENT"
 
 ISA88_LEVEL_ORDER: dict[str, int] = {
     "process_cell": 0,

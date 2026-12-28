@@ -28,15 +28,6 @@
         }
       },
       "unevaluatedProperties": false
-    },
-    "OperationPhaseExtensions": {
-      "type": "object",
-      "properties": {
-        "phases": {
-          "type": "array",
-          "items": { "$ref": "#/$defs/OperationPhase" }
-        }
-      }
     }
   },
   "allOf": [
@@ -64,9 +55,12 @@
               "parameterName": { "type": "string", "minLength": 1 }
             }
           }
+        },
+        "phases": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/OperationPhase" }
         }
       }
-    },
-    { "$ref": "#/$defs/OperationPhaseExtensions" }
+    }
   ]
 }

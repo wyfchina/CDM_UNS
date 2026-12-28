@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 import json
 from pathlib import Path
 import sys
@@ -237,7 +238,15 @@ def run_validation() -> dict[str, Any]:
 
     for case in neg_doc["relationNegativeCases"]:
         total_neg += 1
-        rep = validate_canonical_relation(case["edge"], rel_registry, write_zone="official")
+        case_registry = rel_registry
+        if case["expectedErrorCode"] == "E_REL_NOT_APPROVED_FOR_OFFICIAL_WRITE":
+            family = case["edge"].get("relationFamily")
+            family_spec = rel_registry.get("relationFamilies", {}).get(family)
+            if isinstance(family_spec, dict) and family_spec.get("writeStatus") == "approved":
+                # 原始反例绑定的候选关系已转正；按单测同一口径在拷贝注册表中注入 pendingReview 以继续验证门禁。
+                case_registry = copy.deepcopy(rel_registry)
+                case_registry["relationFamilies"][family]["writeStatus"] = "pendingReview"
+        rep = validate_canonical_relation(case["edge"], case_registry, write_zone="official")
         if rep.passed or not rep.has_code(case["expectedErrorCode"]):
             neg_failures.append({"caseId": case["caseId"], "expected": case["expectedErrorCode"], "got": [i.code for i in rep.issues]})
 
