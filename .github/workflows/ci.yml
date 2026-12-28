@@ -52,7 +52,7 @@ jobs:
         run: python scripts/validate_contracts.py
 
       - name: Run offline pytest suite
-        run: pytest tests -m "not integration and not e2e" -q
+        run: pytest tests --ignore=tests/e2e -m "not integration and not e2e" -q
 
       - name: Check static JavaScript syntax
         run: |
