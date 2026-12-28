@@ -53,8 +53,12 @@ def _parse_rfc3339_with_tz(value: Any) -> datetime | None:
     """解析带时区的 RFC3339 时间戳；缺失时区或格式非法时返回 None。"""
     if not isinstance(value, str) or not value.strip():
         return None
+    candidate = value.strip()
+    # Python 3.10 的 datetime.fromisoformat 尚不识别末尾 Z，统一归一化为 +00:00。
+    if candidate.endswith(("Z", "z")):
+        candidate = candidate[:-1] + "+00:00"
     try:
-        parsed = datetime.fromisoformat(value)
+        parsed = datetime.fromisoformat(candidate)
     except ValueError:
         return None
     if parsed.tzinfo is None or parsed.utcoffset() is None:
