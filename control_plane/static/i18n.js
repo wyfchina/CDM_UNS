@@ -446,6 +446,8 @@ const I18N_ZH = {
     E_TOLERANCE_DUPLICATE_POINT: '同一工单内存在重复测点公差',
     E_TOLERANCE_SPEC_INVALID: '冻结公差规格格式无效',
     E_BUSINESS_CODE_INVALID: '业务编码不符合规范（不能为空、含换行/制表符、首尾空格或超过 128 字符）',
+    E_OPERATION_STANDARD_REFS_REQUIRED: '进入执行冻结期的工序至少需要关联一项受控工艺标准，请先补充工艺标准再开工',
+    E_ROLE_HIERARCHY_SCOPE_INCOMPLETE: '用于现场数据采集的制造工位必须补全企业、厂区、区域、工作中心与工作单元五级位置',
     E_GOV_ORIGIN_OVERRIDE_FORBIDDEN: '数据来源声明与连接器配置不一致，已隔离',
     E_IDENTITY_CONFLICT: '请求头与请求体中的操作人身份不一致，已拒绝',
   },

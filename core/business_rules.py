@@ -16,6 +16,8 @@ from typing import Any
 
 from core.errors import (
     E_BUSINESS_CODE_INVALID,
+    E_OPERATION_STANDARD_REFS_REQUIRED,
+    E_ROLE_HIERARCHY_SCOPE_INCOMPLETE,
     E_TOLERANCE_DUPLICATE_POINT,
     E_TOLERANCE_INVALID_NUMBER,
     E_TOLERANCE_INVALID_RANGE,
@@ -23,13 +25,10 @@ from core.errors import (
     E_TOLERANCE_TARGET_OUT_OF_RANGE,
     E_TOLERANCE_UNIT_MISSING,
 )
+from core.identity import DYNAMIC_REVISION_ALIASES
 from core.report import ValidationReport
 
 BUSINESS_CODE_MAX_LENGTH = 128
-
-# 阶段性门禁错误码：core/errors.py 为并发单写锁文件，待主审集中收口后改为统一导入。
-E_OPERATION_STANDARD_REFS_REQUIRED = "E_OPERATION_STANDARD_REFS_REQUIRED"
-E_ROLE_HIERARCHY_SCOPE_INCOMPLETE = "E_ROLE_HIERARCHY_SCOPE_INCOMPLETE"
 
 # W1-03：WorkOrder 既有字段 -> 共享主锚点规范字段（单向确定性映射，严禁反向推断覆盖既有契约）。
 WORK_ORDER_ANCHOR_ALIASES: dict[str, str] = {
@@ -228,13 +227,12 @@ def work_order_alias_map() -> dict[str, str]:
 
 
 def _is_valid_material_definition_ref(value: Any) -> bool:
-    """校验共享主锚点 materialRef：必须为 kind=MaterialDefinition 的合法 IdentityRef。"""
-    return (
-        isinstance(value, dict)
-        and value.get("kind") == "MaterialDefinition"
-        and _is_non_empty_str(value.get("id"))
-        and _is_non_empty_str(value.get("revision"))
-    )
+    """校验共享主锚点 materialRef：必须为 kind=MaterialDefinition 的合法 IdentityRef（拒绝动态修订别名）。"""
+    if not isinstance(value, dict) or value.get("kind") != "MaterialDefinition":
+        return False
+    if not _is_non_empty_str(value.get("id")) or not _is_non_empty_str(value.get("revision")):
+        return False
+    return value["revision"].strip().lower() not in DYNAMIC_REVISION_ALIASES
 
 
 def to_shared_work_order_anchor(
@@ -247,7 +245,10 @@ def to_shared_work_order_anchor(
     - ``targetQuantity -> plannedQty``、``adoptedBopRouteRef -> adoptedBopRef`` 直接重命名；
     - ``productCode -> materialRef`` 因类型不同（字符串编码 -> IdentityRef 对象）不得直接重命名：
       需调用方经外部映射传入合法 ``material_ref``（``kind == "MaterialDefinition"`` 且
-      ``id``/``revision`` 非空）；未传入且原对象缺少 ``materialRef`` 时抛出 ``ValueError``；
+      ``id``/``revision`` 非空，且 revision 不得为动态修订别名）；未传入且原对象缺少
+      ``materialRef`` 时抛出 ``ValueError``；
+    - 本函数仅做既有字段别名适配，不裁剪执行侧字段，也不补齐共享锚点其余必填项
+      （完整投影归属 Wave 3 ``AnchorBundle``）；
     - 不修改入参对象；新旧字段同时存在且取值不一致时抛出 ``ValueError`` 避免歧义覆盖。
     """
     if not isinstance(legacy_obj, dict):

@@ -152,6 +152,12 @@ FIELD_ZH_DOCS: dict[str, tuple[str, str]] = {
     "adoptedProcessStandards": ("冻结采用工艺标准", "工单下达时固化的受控工艺参数标准集合"),
     "assignedRoleId": ("指派制造工位角色", "本工单默认派工的逻辑制造工位"),
     "targetQuantity": ("工单计划产量", "本批生产工单要求完成的产品台套数"),
+    "productSnId": ("关联单件标识", "该工单当前关联的单件产品唯一标识"),
+    "productSn": ("关联单件实物码", "该工单当前关联的单件产品实物序列码"),
+    "sourceVersion": ("来源版本号", "上游业务系统写入该单据时的来源版本标识，用于核对版本是否过期"),
+    "receivedBy": ("接单确认人", "确认接收并接管该工单的现场责任人或岗位标识"),
+    "formedByAction": ("形成动作来源", "记录该单据由哪一项受控业务动作自动形成，用于追溯动作链路"),
+    "externalConfirmation": ("外部确认记录", "记录外部系统对该业务动作的确认单号、确认系统、确认结果与对应来源版本"),
 }
 
 OBJECT_CATALOG: dict[str, dict[str, Any]] = {
@@ -629,6 +635,10 @@ RELATION_VERB_ZH: dict[str, str] = {
     "AS_BUILT_CONSUMES_LOT": "消耗装入批次",
     "AS_BUILT_BACKED_BY_GATE": "凭质量门固化",
     "AS_BUILT_FOR_PRODUCT_SN": "归属交付单件",
+    "ROLE_LOCATED_IN_SITE": "位于厂区",
+    "ROLE_USES_CALENDAR": "采用班次日历",
+    "BOM_CONSUMES_MATERIAL": "消耗物料",
+    "WORK_ORDER_FULFILLS_DEMAND": "满足需求订单",
     "EXECUTION_USES_PROGRAM_PACKAGE": "引用程序包(待审)",
 }
 
