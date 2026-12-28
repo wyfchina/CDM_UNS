@@ -2775,6 +2775,14 @@ class IntegrationService:
             "adoptedProcessStandards",
             "adoptedBopRouteRef",
             "adoptedOperationRef",
+            "capabilityTags",
+            "hierarchyScope",
+            "requiredRoleCapabilities",
+            "standardRefs",
+            "workPointTemplates",
+            "phases",
+            "shifts",
+            "exceptions",
         ):
             raise ValueError(f"字段 {target_field} 不接受嵌套对象或数组作为标量值")
 

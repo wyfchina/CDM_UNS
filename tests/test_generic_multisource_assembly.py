@@ -406,11 +406,7 @@ def _setup(
             mapping_version="v1",
             enforced_data_origin=origin_map.get(source["key"], "simulation"),
         )
-        for key, value in source["payload"].items():
-            # 既有映射转换器仅接受标量字段，复杂结构字段在候选创建后按 payload 注入，
-            # 仍完整经过拼装引擎的分组归属、Schema 校验与血缘冻结。
-            if isinstance(value, (dict, list)):
-                continue
+        for key in source["payload"]:
             saved = integration.save_mapping(
                 connector_id=source["connector"],
                 mapping_version="v1",
@@ -451,19 +447,13 @@ def _candidate(
     candidates = [item for item in execution["candidates"] if item["targetKind"] == spec["kind"]]
     assert candidates, f"未生成 {spec['kind']} 候选: {execution}"
     candidate = candidates[0]
-    complex_fields = {
-        key: copy.deepcopy(value)
-        for key, value in payload.items()
-        if isinstance(value, (dict, list))
-    }
-    injected = {**complex_fields, **(extra_fields or {})}
-    if injected:
+    if extra_fields:
         row = integration.ledger.conn.execute(
             "SELECT candidate_json FROM integration_candidates WHERE candidate_id = ?",
             (candidate["candidateId"],),
         ).fetchone()
         candidate_obj = json.loads(row["candidate_json"])
-        candidate_obj.update(injected)
+        candidate_obj.update(extra_fields)
         with integration.ledger.conn:
             integration.ledger.conn.execute(
                 "UPDATE integration_candidates SET candidate_json = ? WHERE candidate_id = ?",
