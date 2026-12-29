@@ -304,6 +304,7 @@ function switchMainTab(tabId) {
   const candidateModules = {
     'closed-loop': window.ClosedLoopUI,
     'traceability': window.TraceabilityUI,
+    'visual-trace': window.VisualTraceUI,
     'lot-impact': window.LotImpactUI,
     'ops': window.DeploymentUI,
   };

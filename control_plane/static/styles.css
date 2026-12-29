@@ -1185,3 +1185,49 @@ body.rel-dragging, body.rel-dragging .rel-node { cursor: grabbing !important; us
 .lineage-alert-guide { margin: 10px 0 12px; padding: 10px 12px; border-radius: 6px; border: 1px solid var(--danger-border); background: var(--danger-bg); display: grid; gap: 5px; font-size: 13px; }
 .lineage-guide-title { font-weight: 700; color: var(--danger-text); }
 .lineage-empty { padding: 24px; text-align: center; color: var(--text-muted); }
+
+/* BL-002 / v0.4 单件 3D 履历只读视图 */
+.visual-boundary-banner {
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--warn-border);
+  background: var(--warn-bg);
+  color: var(--text-strong);
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.visual-trace-grid {
+  display: grid;
+  grid-template-columns: minmax(210px, 250px) minmax(0, 1.8fr) minmax(240px, 320px);
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.visual-trace-canvas {
+  width: 100%;
+  height: auto;
+  display: block;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  cursor: grab;
+}
+.visual-trace-canvas:active { cursor: grabbing; }
+.visual-legend { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.visual-trace-node-list { display: grid; gap: 8px; }
+.visual-node-btn {
+  text-align: left;
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 10px;
+  background: var(--bg-code);
+  color: var(--text);
+  cursor: pointer;
+}
+.visual-node-btn:hover { border-color: var(--cyan); }
+.visual-node-btn.active { border-color: var(--cyan); background: rgba(13, 132, 176, 0.16); }
+.visual-node-btn-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+.visual-node-detail-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.visual-fact-item { padding: 6px 8px; border-radius: 6px; background: var(--bg-code); border: 1px solid var(--border); margin-bottom: 6px; font-size: 13px; }
+@media (max-width: 1120px) {
+  .visual-trace-grid { grid-template-columns: 1fr; }
+}

@@ -621,6 +621,12 @@ const I18N_ZH = {
     manual_excel: '人工表格导入',
     missing: '未配置接入通道',
   },
+  visualStatus: {
+    pass: '合格',
+    failed: '超差 / 存在未关闭异常',
+    no_data: '暂无数据',
+    neutral: '纯结构示意',
+  },
 };
 
 function zhConnStatus(code) { return I18N_ZH.connStatus[code] || code || '-'; }
@@ -755,3 +761,4 @@ function zhSourceSystem(v) {
 function zhLineageStatus(v) { return (I18N_ZH.lineageStatus || {})[v] || '状态待确认'; }
 function zhLineageWriteMode(v) { return (I18N_ZH.lineageWriteMode || {})[v] || '受控接入'; }
 function zhLineageChannel(v) { return (I18N_ZH.lineageChannel || {})[v] || '待确认通道'; }
+function zhVisualStatus(v) { return (I18N_ZH.visualStatus || {})[v] || '暂无数据'; }

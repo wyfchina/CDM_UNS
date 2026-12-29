@@ -1,0 +1,28 @@
+{
+  "schemaVersion": "cdm-uns-visual-asset/v1",
+  "assetId": "pilot-tightening-helium-workstation",
+  "assetVersion": "1.0.0",
+  "title": "拧紧与氦检漏工位示意模型",
+  "format": "glb",
+  "modelFile": "model.glb",
+  "modelSha256": "695ddfa980b932b1c45e0eecd70cce3e21783915b095cbca7775d92a26ae5838",
+  "bindingsFile": "bindings.json",
+  "bindingsSha256": "63f149ae644b7c3ebde3f278156a1c6527f9b2c6e5b8c574043d26452966cd46",
+  "units": "m",
+  "coordinateSystem": "gltf-y-up",
+  "appliesTo": {
+    "scenarioIds": [
+      "pilot-tightening-helium"
+    ],
+    "productCodes": [
+      "SAT-THRUSTER-ASSY",
+      "THRUSTER-ASSY-01",
+      "PROD-THRUSTER-X"
+    ]
+  },
+  "source": {
+    "authoringTool": "CDM_UNS stdlib GLB generator",
+    "sourceRevision": "illustrative-v1",
+    "licenseNote": "项目自制示意模型，仅用于只读可视化，不代表真实 CAD 几何"
+  }
+}
