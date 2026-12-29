@@ -510,3 +510,22 @@ def test_sc_cdm_core_ast_has_zero_forbidden_dependencies() -> None:
     assert "CdmUnsReadonlyClient" in sc_cdm_core.__all__
     assert "verify_anchor_bundle_local" in sc_cdm_core.__all__
     assert "run_app_integration_gates" in sc_cdm_core.__all__
+
+
+def test_client_constants_match_control_plane_anchor_bundle(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from control_plane import anchor_bundle
+    from control_plane.app import create_app
+
+    assert sc_cdm_core.ANCHOR_BUNDLE_VERSION == anchor_bundle.ANCHOR_BUNDLE_VERSION
+    assert sc_cdm_core.TEMPORAL_GROUPS == anchor_bundle.TEMPORAL_GROUPS
+    assert sc_cdm_core.EXTERNAL_ID_MAP_STATUSES == anchor_bundle.EXTERNAL_ID_MAP_STATUSES
+
+    app = create_app(runtime_dir=tmp_path / "runtime")
+    resp = TestClient(app).get("/api/v1/anchor-bundle", params={"siteId": "site-check"})
+    app.state.service.close()
+    assert resp.status_code == 200, resp.text
+    exported = resp.json()
+    local_check = verify_anchor_bundle_local(exported)
+    assert local_check.passed is True, local_check.errors

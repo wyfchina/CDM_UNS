@@ -36,7 +36,7 @@ from .views import (
     verify_input_hashes,
 )
 
-ANCHOR_BUNDLE_VERSION = "cdm-anchor-bundle/v1"
+ANCHOR_BUNDLE_VERSION = "anchor-bundle/v1"
 DYNAMIC_REVISION_ALIASES: frozenset[str] = frozenset(
     {
         "latest",
