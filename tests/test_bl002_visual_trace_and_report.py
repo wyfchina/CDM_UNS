@@ -93,6 +93,18 @@ def test_glb_generation_parsing_and_default_catalog_valid() -> None:
     assert len(cat["assets"]) == 1
     assert cat["assets"][0]["valid"] is True
 
+    # 跨平台防退化：锁定默认不可变资产 JSON 为纯 LF，避免 Windows 检出 CRLF 导致哈希漂移
+    bundle_dir = DEFAULT_VISUAL_ASSETS_DIR / "pilot-tightening-helium-workstation" / "1.0.0"
+    for fname in ("bindings.json", "asset-manifest.json"):
+        raw = (bundle_dir / fname).read_bytes()
+        assert b"\r\n" not in raw, f"{fname} 不得包含 CRLF"
+    validated = validate_asset_bundle(
+        DEFAULT_VISUAL_ASSETS_DIR,
+        "pilot-tightening-helium-workstation",
+        "1.0.0",
+    )
+    assert validated["modelSha256"] and validated["bindingsSha256"]
+
 
 def test_asset_manifest_and_binding_validation_errors(tmp_path: Path) -> None:
     assets_dir = tmp_path / "assets"

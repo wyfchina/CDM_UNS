@@ -1018,6 +1018,7 @@ def write_default_illustrative_assets(target_dir: Path | None = None) -> dict[st
     (bundle_dir / "asset-manifest.json").write_text(
         json.dumps(manifest_doc, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
+        newline="\n",
     )
 
     catalog_doc = {
@@ -1034,6 +1035,7 @@ def write_default_illustrative_assets(target_dir: Path | None = None) -> dict[st
     (out_root / "catalog.json").write_text(
         json.dumps(catalog_doc, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
+        newline="\n",
     )
     return {
         "assetsDir": str(out_root),

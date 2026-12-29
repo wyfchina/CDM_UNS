@@ -1,0 +1,3 @@
+# Lock immutable visual asset byte representations across platforms so SHA-256 digests never drift on checkout.
+profiles/visual_assets/**/*.json text eol=lf
+profiles/visual_assets/**/*.glb binary
