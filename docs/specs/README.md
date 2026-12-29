@@ -23,4 +23,5 @@
 | [v0.8 第三方审计整改专项规格与开发计划](v0.8_audit_remediation_spec.md) | `已实施验收（AUDIT-001～007 闭环）` | 对应第三方审计 AUDIT-001～007：来源信任锚点、公差与业务编码语义校验、身份一致性、发布包排除、CLI 输出编码、本地连接器代理隔离 |
 | [v0.9–v1.x 统一数据底座四波次升级方案与推进计划](v0.9_data_foundation_upgrade_plan.md) | `已合入验收（Wave 1–3 完成，main@5dc25e8）` | 共享轻量主锚点（sc-cdm-core）、ISA-88 精简扩展、跨产品交换协议与 FDL 校准、四波次原子任务与依赖计划 |
 | [v1.0 专业应用通用接入规范与跨工具边界适配专项规格](v1.0_app_integration_contract_spec.md) | `已全部合入验收（BL-006 Phase 1–3 完成）` | R1–R6 通用接入契约、sc-cdm-core v0.3.0 零依赖轻量客户端、四套工具分两批跨仓边界适配路线与验收门禁 |
+| [v1.1 数据归属与通道流向图专项规格](v1.1_data_lineage_swimlane_spec.md) | `已立项实施（BL-001）` | 借鉴 VSM 4.0 泳道矩阵的只读自动投影视图、核心单据字段组归属、权威写入/只读消费连线与冲突三段式说明 |
 | [权威归属矩阵示例](../../profiles/authority/authority-matrix.example.json) | `示例配置（PC-2-04 完成）` | 对象/字段来源、动作权威、读取方向、写入允许范围与版本语义的可配置示例 |

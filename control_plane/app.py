@@ -775,6 +775,10 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
     async def get_governance_overview() -> dict[str, Any]:
         return svc.get_governance_overview()
 
+    @app.get("/api/v1/governance/data-lineage-matrix")
+    async def get_data_lineage_matrix() -> dict[str, Any]:
+        return svc.get_data_lineage_matrix()
+
     @app.get("/api/v1/governance/change-requests")
     async def list_change_requests() -> dict[str, Any]:
         return {"items": svc.change_governance.list()}
