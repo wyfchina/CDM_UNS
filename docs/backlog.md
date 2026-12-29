@@ -4,7 +4,7 @@
 | --- | --- |
 | 文档状态 | 持续维护（2026-12-27 建立，2026-12-29 更新） |
 | 维护原则 | 统一登记已评估具备业务或架构价值、但当前阶段暂不插队实施的待开发项目；满足启动前置条件后，再单独编写专项规格书（`docs/specs/v0.x_*.md`）立项实施 |
-| 当前主线优先级 | Wave 1–3 底座（含 PR #19 `W3-04`）已合入 `main`（`5dc25e8`）并通过最终全面验收；现正式启动 `BL-006`（标准规范与 `BL6-01` 轻量适配客户端先行，随后分两批推进四工具跨仓边界适配） |
+| 当前主线优先级 | `BL-006`（五仓通用接入规范与跨工具边界适配）已全部合入验收并同步；当前按序推进 `BL-001`（数据归属与通道流向图）与 `BL-002`（单件产品 3D 履历与质量报告自动出图 PoC） |
 
 ---
 
@@ -17,7 +17,7 @@
 | `BL-003` | 多源字段受控拼装扩展至更多核心对象 | 治理与接入层 | 已由 Wave 3 `W3-02` 覆盖 5 类核心基础主档（后续按需继续扩展长尾对象） | 拿到真实工厂多系统分工清单或确定下一批长尾多源对象 | [v0.6 规格](specs/v0.6_multi_source_field_assembly_spec.md)、[W3-02 任务单](tasks/W3-02.md) |
 | `BL-004` | 真实客户工厂系统适配器与现场 FAT/SAT 验收（ERP / PLM / MES / QMS / OPC UA） | 适配器与部署层 | 待客户环境具备 | 落实客户脱敏样本或测试环境准入 | [分期路线图](phase-roadmap.md)、[分级验证状态](releases/validation-status-0.2.0.md) |
 | `BL-005` | 企业级身份认证（SSO / OIDC）替换请求头角色切换 | 平台安全层 | 待生产化阶段 | 进入客户正式环境部署前 | [已知限制](releases/known-limitations.md)、[v0.8 规格](specs/v0.8_audit_remediation_spec.md) |
-| `BL-006` | 专业应用通用接入规范、轻量适配客户端与四工具跨仓边界适配 | 跨产品交换与适配层 | 已立项启动（Phase 1：规范与 `BL6-01` 客户端派发中） | 已满足（PR #19 已合入且 Wave 3 最终验收 `PASS`） | [应用接入规范](standards/app-integration-contract.md)、[v1.0 专项规格](specs/v1.0_app_integration_contract_spec.md)、[BL6-01 任务单](tasks/BL6-01.md) |
+| `BL-006` | 专业应用通用接入规范、轻量适配客户端与四工具跨仓边界适配 | 跨产品交换与适配层 | 已全部合入验收（Phase 1–3 完成，5 仓已同步） | 已完成并收口（含 `VSMTool` 校准版本号键名对齐 PR #2） | [应用接入规范](standards/app-integration-contract.md)、[v1.0 专项规格](specs/v1.0_app_integration_contract_spec.md)、[BL6-01 任务单](tasks/BL6-01.md) |
 
 ---
 
@@ -89,8 +89,14 @@
 ### 2.4 客观边界与推进顺序
 
 - **客观边界**：通用规则与客户端仅覆盖交换协议、防渗漏安检、编号映射、哈希回执与准入测试集；每个工具自身的领域语义映射（如节点/工位转换、计划产量剥离、FDL 分布回填仿真参数）仍须按各工具数据结构逐仓编写，无法由无业务语义的通用翻译器替代。
-- **推进顺序（已于 Wave 3 结项验收 `main@5dc25e8` 后正式启动）**：
-  1. **标准与模板先行**：编写 `docs/standards/app-integration-contract.md` 及通用适配客户端骨架；
-  2. **第一批跨仓适配**：`VSMTool`（导出 `AnchorBundle` + 读取 FDL 校准）与 `Layout`（导入 `AnchorBundle` + 剥离 `plannedVolumePerPeriod` 至情景视图）；
-  3. **第二批跨仓适配**：`Anylo` 与 `DFactory`（拉取冻结主档与 FDL 实绩分布，结果按 `dataOrigin="simulation"` 隔离回流）；
+- **推进顺序与收口基线（已于 2026-12-29 全部合入验收）**：
+  1. **Phase 1（标准规范与轻量客户端）**：`wyfchina/CDM_UNS` `main@c3a9f5d5f426d02d0c8804d25f2e00fbbf7adfb3`（PR #20 / #21 / #22）；
+  2. **Phase 2（第一批跨仓适配）**：
+     - `wyfchina/VSMTool` `master@18e8f626d6fc9c4adab316fcc71710699d332972`（PR #1 合入适配层，PR #2 对齐 `calibrationFeedVersion` 优先读取）；
+     - `wyfchina/Layout` `main@a4f7b06f800f149ef20c4e2fd2914ee8e035a68b`（PR #1）；
+     - 跨仓实测证据：`output/phase2_qa/phase2-cross-repo-e2e-report.json`；
+  3. **Phase 3（第二批跨仓适配）**：
+     - `wyfchina/AnyWhere` `main@26880c3c082db867d273854f19a39af5e846ddf4`（PR #1）；
+     - `wyfchina/DFactory` `main@b28ab7bedd0b5dc13614ffdcec92a08143e76b8e`（PR #1）；
+     - 跨仓实测证据：`output/phase3_qa/phase3-cross-repo-e2e-report.json`；
   4. **后续新增应用**：统一按 R1–R6 与标准接入任务单模板进场，无需改动 `CDM_UNS` 中心底座。
