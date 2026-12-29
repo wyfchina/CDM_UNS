@@ -6,6 +6,7 @@ SHA-256，确保修改某一专业视图不会使其他视图或主锚点的校�
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import re
@@ -77,14 +78,51 @@ def compute_input_hashes(
     return hashes
 
 
+def canonicalize_anchors(anchors: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+    """规范化主锚点集合：移除空分类、按类型排序，类内按 (id, revision, canonical_sha256) 排序。"""
+    if not isinstance(anchors, dict):
+        raise ValueError("anchors 必须是 {锚点类型: [锚点对象, ...]} 对象")
+    out: dict[str, list[dict[str, Any]]] = {}
+    for kind_key in sorted(anchors, key=str):
+        items = anchors.get(kind_key)
+        if not isinstance(items, list) or not items:
+            continue
+        copied = [copy.deepcopy(item) for item in items]
+        copied.sort(
+            key=lambda item: (
+                str(item.get("id") or "") if isinstance(item, dict) else "",
+                str(item.get("revision") or "") if isinstance(item, dict) else "",
+                canonical_sha256(item),
+            )
+        )
+        out[str(kind_key)] = copied
+    return out
+
+
+def compute_envelope_sha256(bundle: dict[str, Any]) -> str:
+    """计算包头与关系/外部映射摘要（覆盖 bundleVersion / siteId / temporalGroup / asOf / relations / externalIdMaps）。"""
+    envelope_payload = {
+        "bundleVersion": bundle.get("bundleVersion"),
+        "siteId": bundle.get("siteId"),
+        "temporalGroup": bundle.get("temporalGroup"),
+        "asOf": bundle.get("asOf"),
+        "relations": bundle.get("relations") if bundle.get("relations") is not None else [],
+        "externalIdMaps": (
+            bundle.get("externalIdMaps") if bundle.get("externalIdMaps") is not None else []
+        ),
+    }
+    return canonical_sha256(envelope_payload)
+
+
 def build_hash_receipt(
     anchors: Any,
     *,
     assumptions: Any = None,
     domain_views: dict[str, Any] | None = None,
+    envelope: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """构建带规范协议版本的分视图输入哈希回执。"""
-    return {
+    receipt: dict[str, Any] = {
         "hashSpecVersion": HASH_SPEC_VERSION,
         "canonicalization": "json-utf8-sort-keys-compact",
         "inputHashes": compute_input_hashes(
@@ -93,6 +131,9 @@ def build_hash_receipt(
             domain_views=domain_views,
         ),
     }
+    if envelope is not None:
+        receipt["envelopeSha256"] = compute_envelope_sha256(envelope)
+    return receipt
 
 
 def verify_input_hashes(expected: dict[str, str], actual: dict[str, str]) -> list[str]:

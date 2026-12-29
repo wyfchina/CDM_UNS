@@ -31,6 +31,7 @@ from .validator import validate_anchor_bundle
 from .views import (
     HASH_SPEC_VERSION,
     build_hash_receipt,
+    compute_envelope_sha256,
     compute_input_hashes,
     get_view_hash_key,
     verify_input_hashes,
@@ -335,6 +336,111 @@ class ExternalIdLookup:
         return [copy.deepcopy(item) for item in records]
 
 
+NON_PRODUCTION_ORIGINS: frozenset[str] = frozenset({"simulation", "synthetic_demo"})
+
+
+def extract_fdl_bucket_metrics(
+    bucket: dict[str, Any],
+    feed: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """从 FDL 校准统计桶提取统一指标，兼容平台嵌套结构与旧平铺结构。
+
+    - 节拍优先读 `cycleTimeSec.mean`，回退 `cycleTimeAvgSec` / `avgCycleTimeSec`；
+    - 换型优先读 `changeoverTimeSec.{mean, sampleCount}`，回退 `changeoverAvgSec` / `avgChangeoverSec` / `changeoverCount`；
+    - 良率优先读 `yieldMetrics.firstPassYield`（标注 `yieldBasis="firstPassYield"`），
+      其次 `yieldMetrics.finalYield`，再回退平铺 `yieldRate`；
+    - 无样本时显式返回 `yieldCalibrated=False`；
+    - 仅当 `operationDefId is None` 且具备真实换型证据（`unitMode == "Changeover"`
+      或换型样本数 > 0 或换型均值非空）时，`isDeviceLevelChangeover=True`。
+    """
+    ct_obj = bucket.get("cycleTimeSec")
+    if isinstance(ct_obj, dict):
+        ct_avg = ct_obj.get("mean")
+        ct_count = ct_obj.get("sampleCount")
+    else:
+        ct_avg = bucket.get("cycleTimeAvgSec")
+        if ct_avg is None:
+            ct_avg = bucket.get("avgCycleTimeSec")
+        ct_count = bucket.get("cycleTimeSampleCount")
+
+    co_obj = bucket.get("changeoverTimeSec")
+    if isinstance(co_obj, dict):
+        co_avg = co_obj.get("mean")
+        co_count = co_obj.get("sampleCount")
+    else:
+        co_avg = bucket.get("changeoverAvgSec")
+        if co_avg is None:
+            co_avg = bucket.get("avgChangeoverSec")
+        co_count = bucket.get("changeoverCount")
+
+    ym_obj = bucket.get("yieldMetrics")
+    yield_rate: float | None = None
+    yield_basis: str | None = None
+    yield_pass: int | None = None
+    yield_fail: int | None = None
+    yield_sample_count: int | None = None
+    if isinstance(ym_obj, dict):
+        yield_pass = int(ym_obj["passCount"]) if ym_obj.get("passCount") is not None else None
+        yield_fail = int(ym_obj["failCount"]) if ym_obj.get("failCount") is not None else None
+        if ym_obj.get("evaluatedCount") is not None:
+            yield_sample_count = int(ym_obj["evaluatedCount"])
+        elif yield_pass is not None or yield_fail is not None:
+            yield_sample_count = (yield_pass or 0) + (yield_fail or 0)
+        if ym_obj.get("firstPassYield") is not None:
+            yield_rate = float(ym_obj["firstPassYield"])
+            yield_basis = "firstPassYield"
+        elif ym_obj.get("finalYield") is not None:
+            yield_rate = float(ym_obj["finalYield"])
+            yield_basis = "finalYield"
+    elif bucket.get("yieldRate") is not None:
+        yield_rate = float(bucket["yieldRate"])
+        yield_basis = "yieldRate"
+
+    mtbf = bucket.get("mtbfSec")
+    mttr = bucket.get("mttrSec")
+    availability = bucket.get("availability")
+    if (mtbf is None or mttr is None or availability is None) and isinstance(feed, dict):
+        rel_list = feed.get("reliabilityByAsset") or []
+        b_asset = bucket.get("assetId")
+        if b_asset and isinstance(rel_list, list):
+            for rel in rel_list:
+                if isinstance(rel, dict) and rel.get("assetId") == b_asset:
+                    if mtbf is None:
+                        mtbf = rel.get("mtbfSec")
+                    if mttr is None:
+                        mttr = rel.get("mttrSec")
+                    if availability is None:
+                        availability = rel.get("availability")
+                    break
+
+    co_count_int = int(co_count) if co_count is not None else None
+    is_device_changeover = (
+        bucket.get("operationDefId") is None
+        and (
+            str(bucket.get("unitMode") or "") == "Changeover"
+            or (co_count_int is not None and co_count_int > 0)
+            or co_avg is not None
+        )
+    )
+    return {
+        "cycleTimeAvgSec": float(ct_avg) if ct_avg is not None else None,
+        "cycleTimeSampleCount": int(ct_count) if ct_count is not None else None,
+        "changeoverAvgSec": float(co_avg) if co_avg is not None else None,
+        "changeoverCount": co_count_int,
+        "yieldRate": yield_rate,
+        "yieldBasis": yield_basis,
+        "yieldPassCount": yield_pass,
+        "yieldFailCount": yield_fail,
+        "yieldSampleCount": yield_sample_count,
+        "yieldCalibrated": yield_rate is not None,
+        "mtbfSec": float(mtbf) if mtbf is not None else None,
+        "mttrSec": float(mttr) if mttr is not None else None,
+        "availability": float(availability) if availability is not None else None,
+        "unitMode": bucket.get("unitMode"),
+        "isDeviceLevelChangeover": is_device_changeover,
+    }
+
+
 def verify_anchor_bundle_local(bundle: dict[str, Any]) -> LocalVerifyResult:
     """纯本地离线校验 `AnchorBundle`（零网络调用）。"""
     if not isinstance(bundle, dict):
@@ -381,6 +487,14 @@ def verify_anchor_bundle_local(bundle: dict[str, Any]) -> LocalVerifyResult:
                     anchor_index.add(triple)  # type: ignore[arg-type]
                 for message in scan_anchor_leakage(anchor):
                     errors.append(f"$.anchors.{kind_key}[{index}]: {message}")
+                if (
+                    anchor.get("dataOrigin") in NON_PRODUCTION_ORIGINS
+                    and anchor.get("authorityStatus") == "approved"
+                ):
+                    errors.append(
+                        f"$.anchors.{kind_key}[{index}]: [E_GOV_DEMO_APPROVED_FORBIDDEN] "
+                        f"非生产数据（dataOrigin={anchor.get('dataOrigin')!r}）禁止标记为 approved 生产批准状态"
+                    )
 
     domain_views = bundle.get("domainViews")
     if domain_views is not None:
@@ -432,6 +546,18 @@ def verify_anchor_bundle_local(bundle: dict[str, Any]) -> LocalVerifyResult:
         elif isinstance(anchors, dict):
             for message in verify_input_hashes(expected_hashes, recomputed_hashes):
                 errors.append(f"$.hashReceipt.inputHashes: {message}")
+        expected_env_sha = hash_receipt.get("envelopeSha256")
+        actual_env_sha = compute_envelope_sha256(bundle)
+        if not isinstance(expected_env_sha, str) or not expected_env_sha:
+            errors.append(
+                "$.hashReceipt.envelopeSha256: [E_ANCHOR_BUNDLE_HASH_MISMATCH] "
+                f"缺少包头摘要 envelopeSha256，期望 {actual_env_sha!r}"
+            )
+        elif expected_env_sha != actual_env_sha:
+            errors.append(
+                "$.hashReceipt.envelopeSha256: [E_ANCHOR_BUNDLE_HASH_MISMATCH] "
+                f"包头摘要不匹配：期望 {expected_env_sha!r}，实际 {actual_env_sha!r}（包头、关系或外部映射已变更）"
+            )
 
     return LocalVerifyResult(
         passed=not errors,
@@ -733,6 +859,18 @@ def run_app_integration_gates(
         conflict_rejected = exc.code == "E_EXTERNAL_ID_MAP_CONFLICT"
     g3_passed = alias_rejected and conflict_rejected
 
+    # G2b：仅篡改包头 siteId 而不重算 envelopeSha256 必被拒绝
+    tampered_header = copy.deepcopy(base_bundle)
+    tampered_header["siteId"] = (
+        f"{tampered_header.get('siteId')}-tampered"
+        if tampered_header.get("siteId")
+        else "site-tampered"
+    )
+    g2b_res = verify_anchor_bundle_local(tampered_header)
+    g2b_rejected = (not g2b_res.passed) and any(
+        "envelopeSha256" in err for err in g2b_res.errors
+    )
+
     # G4：往主锚点注入专属/非法字段必被防渗漏拦截
     target_kind, leak_key, leak_value = forbidden_anchor_field
     leaked = copy.deepcopy(base_bundle)
@@ -746,6 +884,7 @@ def run_app_integration_gates(
                 leaked["anchors"],
                 assumptions=leaked.get("assumptions"),
                 domain_views=leaked.get("domainViews"),
+                envelope=leaked,
             )
             g4_res = verify_anchor_bundle_local(leaked)
             g4_errors = g4_res.errors
@@ -776,8 +915,9 @@ def run_app_integration_gates(
 
     gates = {
         "G2_tampered_hash_rejected": {
-            "passed": baseline.passed and g2_hash_rejected,
+            "passed": baseline.passed and g2_hash_rejected and g2b_rejected,
             "errors": g2_errors,
+            "envelopeTamperRejected": g2b_rejected,
         },
         "G3_map_conflict_and_alias_rejected": {
             "passed": g3_passed,

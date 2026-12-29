@@ -149,7 +149,7 @@ def _valid_bundle() -> dict[str, Any]:
             "status": "ACTIVE",
         }
     ]
-    return {
+    bundle = {
         "bundleVersion": ANCHOR_BUNDLE_VERSION,
         "siteId": site["id"],
         "temporalGroup": "historical_current_state",
@@ -159,12 +159,14 @@ def _valid_bundle() -> dict[str, Any]:
         "externalIdMaps": external_id_maps,
         "domainViews": domain_views,
         "assumptions": assumptions,
-        "hashReceipt": build_hash_receipt(
-            anchors,
-            assumptions=assumptions,
-            domain_views=domain_views,
-        ),
     }
+    bundle["hashReceipt"] = build_hash_receipt(
+        anchors,
+        assumptions=assumptions,
+        domain_views=domain_views,
+        envelope=bundle,
+    )
+    return bundle
 
 
 def test_planning_scenario_registered_and_anchor_bundle_workaround_removed() -> None:
@@ -211,6 +213,7 @@ def test_verify_anchor_bundle_local_positive_and_negative_cases() -> None:
         leaked["anchors"],
         assumptions=leaked["assumptions"],
         domain_views=leaked["domainViews"],
+        envelope=leaked,
     )
     res_leak = verify_anchor_bundle_local(leaked)
     assert not res_leak.passed and any(
@@ -224,6 +227,7 @@ def test_verify_anchor_bundle_local_positive_and_negative_cases() -> None:
         cross["anchors"],
         assumptions=cross["assumptions"],
         domain_views=cross["domainViews"],
+        envelope=cross,
     )
     res_cross = verify_anchor_bundle_local(cross)
     assert not res_cross.passed and any("vsm_label" in err for err in res_cross.errors)
@@ -235,6 +239,7 @@ def test_verify_anchor_bundle_local_positive_and_negative_cases() -> None:
         bad_asm["anchors"],
         assumptions=bad_asm["assumptions"],
         domain_views=bad_asm["domainViews"],
+        envelope=bad_asm,
     )
     res_asm = verify_anchor_bundle_local(bad_asm)
     assert not res_asm.passed and any(
@@ -529,3 +534,95 @@ def test_client_constants_match_control_plane_anchor_bundle(tmp_path: Path) -> N
     exported = resp.json()
     local_check = verify_anchor_bundle_local(exported)
     assert local_check.passed is True, local_check.errors
+
+
+def test_p1_01_p2_03_extract_fdl_bucket_metrics_nested_and_changeover() -> None:
+    from sc_cdm_core import extract_fdl_bucket_metrics
+
+    # 平台真实嵌套结构（10s PASS + 30s FAIL → mean=20.0, firstPassYield=0.5）
+    nested_op_bucket = {
+        "roleId": "role-proc-p1",
+        "operationDefId": "op-proc-p1",
+        "phaseCode": None,
+        "unitMode": "Production",
+        "cycleTimeSec": {"sampleCount": 2, "min": 10.0, "p50": 20.0, "p90": 30.0, "mean": 20.0, "stdDev": 10.0},
+        "changeoverTimeSec": {"sampleCount": 0, "mean": None, "p50": None, "p90": None},
+        "yieldMetrics": {"passCount": 1, "failCount": 1, "evaluatedCount": 2, "firstPassYield": 0.5},
+    }
+    m_op = extract_fdl_bucket_metrics(nested_op_bucket)
+    assert m_op["cycleTimeAvgSec"] == 20.0
+    assert m_op["cycleTimeSampleCount"] == 2
+    assert m_op["yieldRate"] == 0.5
+    assert m_op["yieldBasis"] == "firstPassYield"
+    assert m_op["yieldSampleCount"] == 2
+    assert m_op["yieldCalibrated"] is True
+    assert m_op["isDeviceLevelChangeover"] is False
+
+    # 无工序归属但无换型证据的质量桶不得进入换型列表
+    quality_unassigned = {
+        "roleId": "role-tightening-03",
+        "operationDefId": None,
+        "unitMode": "UNKNOWN",
+        "cycleTimeSec": {"sampleCount": 0, "mean": None},
+        "changeoverTimeSec": {"sampleCount": 0, "mean": None},
+        "yieldMetrics": {"passCount": 1, "failCount": 1, "evaluatedCount": 2, "firstPassYield": 0.5},
+    }
+    m_q = extract_fdl_bucket_metrics(quality_unassigned)
+    assert m_q["isDeviceLevelChangeover"] is False
+    assert m_q["yieldRate"] == 0.5
+
+    # 真实设备级换型桶
+    real_changeover = {
+        "roleId": "role-proc-p1",
+        "operationDefId": None,
+        "unitMode": "Changeover",
+        "changeoverTimeSec": {"sampleCount": 3, "mean": 900.0},
+    }
+    m_co = extract_fdl_bucket_metrics(real_changeover)
+    assert m_co["isDeviceLevelChangeover"] is True
+    assert m_co["changeoverAvgSec"] == 900.0
+    assert m_co["changeoverCount"] == 3
+
+
+def test_p1_02_p2_01_p2_02_envelope_hash_canonical_and_gov_redline() -> None:
+    from control_plane.anchor_bundle import verify_anchor_bundle
+    from core.errors import E_ANCHOR_BUNDLE_HASH_MISMATCH, E_GOV_DEMO_APPROVED_FORBIDDEN
+    from sc_cdm_core import canonicalize_anchors
+
+    bundle = _valid_bundle()
+    assert verify_anchor_bundle(bundle).passed is True
+    assert verify_anchor_bundle_local(bundle).passed is True
+
+    # P1-02：篡改 siteId / asOf 均必报 E_ANCHOR_BUNDLE_HASH_MISMATCH
+    for field_name, bad_val in (("siteId", "site-qa"), ("asOf", "2026-12-19T00:00:00Z")):
+        tampered = copy.deepcopy(bundle)
+        tampered[field_name] = bad_val
+        r_srv = verify_anchor_bundle(tampered)
+        assert not r_srv.passed and r_srv.has_code(E_ANCHOR_BUNDLE_HASH_MISMATCH)
+        r_loc = verify_anchor_bundle_local(tampered)
+        assert not r_loc.passed and any("envelopeSha256" in e for e in r_loc.errors)
+
+    # P2-01：canonicalize_anchors 去空列表并统一排序
+    raw_with_empty = {
+        "WorkOrder": [],
+        "MaterialDefinition": copy.deepcopy(bundle["anchors"]["MaterialDefinition"]),
+        "Site": copy.deepcopy(bundle["anchors"]["Site"]),
+        "PhysicalAsset": [],
+    }
+    canon = canonicalize_anchors(raw_with_empty)
+    assert list(canon.keys()) == ["MaterialDefinition", "Site"]
+
+    # P2-02：simulation + approved 在包复验接口与本地验签均被拒绝
+    bad_gov = copy.deepcopy(bundle)
+    bad_gov["anchors"]["Site"][0]["dataOrigin"] = "simulation"
+    bad_gov["anchors"]["Site"][0]["authorityStatus"] = "approved"
+    bad_gov["hashReceipt"] = build_hash_receipt(
+        bad_gov["anchors"],
+        assumptions=bad_gov["assumptions"],
+        domain_views=bad_gov["domainViews"],
+        envelope=bad_gov,
+    )
+    r_srv_gov = verify_anchor_bundle(bad_gov)
+    assert not r_srv_gov.passed and r_srv_gov.has_code(E_GOV_DEMO_APPROVED_FORBIDDEN)
+    r_loc_gov = verify_anchor_bundle_local(bad_gov)
+    assert not r_loc_gov.passed and any("E_GOV_DEMO_APPROVED_FORBIDDEN" in e for e in r_loc_gov.errors)

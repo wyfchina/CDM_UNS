@@ -844,4 +844,5 @@ def test_external_id_map_validation_conflicts_and_registry_queries() -> None:
     map_verify_report = verify_anchor_bundle(tampered_maps)
     assert not map_verify_report.passed
     assert map_verify_report.has_code(E_EXTERNAL_ID_MAP_CONFLICT)
-    assert not map_verify_report.has_code(E_ANCHOR_BUNDLE_HASH_MISMATCH)
+    # P1-02 强化后，包头摘要 envelopeSha256 覆盖 externalIdMaps，篡改后同时报哈希不匹配
+    assert map_verify_report.has_code(E_ANCHOR_BUNDLE_HASH_MISMATCH)
