@@ -1,0 +1,96 @@
+{
+  "schemaVersion": "cdm-uns-visual-binding/v1",
+  "bindingId": "pilot-tightening-helium-bindings",
+  "assetId": "pilot-tightening-helium-workstation",
+  "assetVersion": "1.0.0",
+  "nodes": [
+    {
+      "nodeName": "Product_Assembly",
+      "displayName": "产品总成",
+      "target": {
+        "kind": "productInstance"
+      },
+      "cameraPreset": "overview"
+    },
+    {
+      "nodeName": "WorkPoint_Tightening",
+      "displayName": "拧紧作业点",
+      "target": {
+        "kind": "workPoint",
+        "workPointCode": "WP-FLANGE-BOLT-01",
+        "workPointCodeAliases": [
+          "WP-TIGHTEN-01"
+        ]
+      },
+      "cameraPreset": "tightening_closeup"
+    },
+    {
+      "nodeName": "WorkPoint_HeliumLeak",
+      "displayName": "氦检漏作业点",
+      "target": {
+        "kind": "workPoint",
+        "workPointCode": "WP-SEAL-PORT-01",
+        "workPointCodeAliases": [
+          "WP-HELIUM-LEAK-01"
+        ]
+      },
+      "cameraPreset": "leak_closeup"
+    },
+    {
+      "nodeName": "MaterialSlot_Housing",
+      "displayName": "壳体物料槽位",
+      "target": {
+        "kind": "materialSlot",
+        "workPointCode": "WP-FLANGE-BOLT-01",
+        "workPointCodeAliases": [
+          "WP-TIGHTEN-01"
+        ]
+      },
+      "cameraPreset": "overview"
+    }
+  ],
+  "cameras": [
+    {
+      "preset": "overview",
+      "position": [
+        0.0,
+        1.5,
+        2.5
+      ],
+      "target": [
+        0.0,
+        0.55,
+        0.0
+      ],
+      "projection": "perspective"
+    },
+    {
+      "preset": "tightening_closeup",
+      "position": [
+        0.95,
+        1.25,
+        1.35
+      ],
+      "target": [
+        0.35,
+        0.92,
+        0.22
+      ],
+      "projection": "perspective"
+    },
+    {
+      "preset": "leak_closeup",
+      "position": [
+        -0.95,
+        1.25,
+        1.35
+      ],
+      "target": [
+        -0.36,
+        0.92,
+        0.22
+      ],
+      "projection": "perspective"
+    }
+  ]
+}

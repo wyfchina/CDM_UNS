@@ -2095,6 +2095,76 @@ def create_app(*, runtime_dir: Path | None = None, initial_env: str = "test") ->
             loop.close()
         return JSONResponse(status_code=200, content=result)
 
+    # --- BL-002 / v0.4：单件产品 3D 履历只读可视化接口（严禁写入账本或审计链） ---
+
+    @app.get("/api/v1/visualization/catalog")
+    async def get_visualization_catalog() -> JSONResponse:
+        from control_plane.visualization import (
+            VisualizationError,
+            list_visual_catalog,
+            resolve_visual_assets_dir,
+        )
+
+        try:
+            assets_dir = resolve_visual_assets_dir(runtime_dir=svc.runtime_dir)
+            result = list_visual_catalog(assets_dir=assets_dir)
+        except VisualizationError as exc:
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={"errorCode": exc.code, "detail": exc.message, "details": exc.details},
+            )
+        return JSONResponse(status_code=200, content=result)
+
+    @app.get("/api/v1/visualization/products/{product_sn_id}")
+    async def get_product_visual_view(
+        product_sn_id: str,
+        asset_id: str | None = Query(default=None, alias="assetId"),
+    ) -> JSONResponse:
+        from control_plane.visualization import VisualizationError, build_product_visual_view
+
+        try:
+            result = build_product_visual_view(svc, product_sn_id, asset_id=asset_id)
+        except VisualizationError as exc:
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={"errorCode": exc.code, "detail": exc.message, "details": exc.details},
+            )
+        return JSONResponse(status_code=200, content=result)
+
+    @app.get(
+        "/api/v1/visualization/assets/{asset_id}/{asset_version}/{file_name}",
+        response_model=None,
+    )
+    async def get_visualization_asset_file(
+        asset_id: str,
+        asset_version: str,
+        file_name: str,
+    ) -> FileResponse | JSONResponse:
+        from control_plane.visualization import (
+            VisualizationError,
+            resolve_static_asset_file,
+            resolve_visual_assets_dir,
+        )
+
+        try:
+            assets_dir = resolve_visual_assets_dir(runtime_dir=svc.runtime_dir)
+            file_path, media_type, etag = resolve_static_asset_file(
+                assets_dir=assets_dir,
+                asset_id=asset_id,
+                asset_version=asset_version,
+                file_name=file_name,
+            )
+        except VisualizationError as exc:
+            return JSONResponse(
+                status_code=exc.status_code,
+                content={"errorCode": exc.code, "detail": exc.message, "details": exc.details},
+            )
+        return FileResponse(
+            file_path,
+            media_type=media_type,
+            headers={"ETag": etag, "Cache-Control": "public, max-age=300"},
+        )
+
     # --- PC-6：第二业务场景（物料批次影响分析）局部适配器 HTTP 边界 ---
 
     def _lot_impact() -> LotImpactService:

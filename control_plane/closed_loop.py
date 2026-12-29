@@ -1468,16 +1468,32 @@ class ClosedLoopService:
         inspections = self._children("InspectionRecord", product_sn_id, "productSnRef")
         gates = self._children("QualityGateRelease", product_sn_id, "productSnRef")
         as_builts = self._children("AsBuiltRelation", product_sn_id, "productSnRef")
-        # 物料消耗事实与业务动作审计关联
-        action_rows = self.ledger.conn.execute(
-            "SELECT idempotency_key, action_id, action, result_json, occurred_at, actor FROM business_action_requests "
-            "WHERE action = 'ConsumeMaterial' ORDER BY occurred_at ASC"
-        ).fetchall()
+        # 物料消耗事实与业务动作审计关联（兼容仅执行工作台采数、尚未初始化业务动作表的只读库）
+        existing_tables = {
+            str(r[0])
+            for r in self.ledger.conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' "
+                "AND name IN ('business_action_requests', 'material_consumptions')"
+            ).fetchall()
+        }
+        action_rows = (
+            self.ledger.conn.execute(
+                "SELECT idempotency_key, action_id, action, result_json, occurred_at, actor FROM business_action_requests "
+                "WHERE action = 'ConsumeMaterial' ORDER BY occurred_at ASC"
+            ).fetchall()
+            if "business_action_requests" in existing_tables
+            else []
+        )
         consumption_facts = []
-        for row in self.ledger.conn.execute(
-            "SELECT * FROM material_consumptions WHERE product_sn_id = ? ORDER BY occurred_at ASC, rowid ASC",
-            (product_sn_id,),
-        ).fetchall():
+        consumption_rows = (
+            self.ledger.conn.execute(
+                "SELECT * FROM material_consumptions WHERE product_sn_id = ? ORDER BY occurred_at ASC, rowid ASC",
+                (product_sn_id,),
+            ).fetchall()
+            if "material_consumptions" in existing_tables
+            else []
+        )
+        for row in consumption_rows:
             action_id = row["action_id"]
             if not action_id:
                 for action_row in action_rows:

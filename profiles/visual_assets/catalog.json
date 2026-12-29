@@ -1,0 +1,20 @@
+{
+  "schemaVersion": "cdm-uns-visual-catalog/v1",
+  "assets": [
+    {
+      "assetId": "pilot-tightening-helium-workstation",
+      "assetVersion": "1.0.0",
+      "active": true,
+      "appliesTo": {
+        "scenarioIds": [
+          "pilot-tightening-helium"
+        ],
+        "productCodes": [
+          "SAT-THRUSTER-ASSY",
+          "THRUSTER-ASSY-01",
+          "PROD-THRUSTER-X"
+        ]
+      }
+    }
+  ]
+}
