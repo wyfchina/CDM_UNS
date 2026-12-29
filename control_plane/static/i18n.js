@@ -597,6 +597,30 @@ const I18N_ZH = {
     'health-check': '健康检查',
     'health_check': '健康检查',
   },
+  lineageStatus: {
+    conflict: '冲突待裁决',
+    missing_authority: '缺少权威源',
+    manual_fallback: '手工兜底',
+    pending: '待拼齐',
+    active: '正常生效',
+  },
+  lineageWriteMode: {
+    inbound_contribution: '上游权威写入',
+    controlled_action_only: '现场受控动作更新',
+    computed_readonly: '系统自动计算（只读）',
+    inbound_readonly: '上游同步只读',
+    bidirectional_controlled: '双向受控协同',
+    manual_fallback: '人工表格兜底',
+  },
+  lineageChannel: {
+    api_sync: '接口同步',
+    api_and_stream: '接口与消息流',
+    message_stream: '实时消息流',
+    readonly_view: '只读视图',
+    internal_compute: '平台内部受控计算',
+    manual_excel: '人工表格导入',
+    missing: '未配置接入通道',
+  },
 };
 
 function zhConnStatus(code) { return I18N_ZH.connStatus[code] || code || '-'; }
@@ -728,3 +752,6 @@ function zhSourceSystem(v) {
   }
   return zhUnknownValue(key);
 }
+function zhLineageStatus(v) { return (I18N_ZH.lineageStatus || {})[v] || '状态待确认'; }
+function zhLineageWriteMode(v) { return (I18N_ZH.lineageWriteMode || {})[v] || '受控接入'; }
+function zhLineageChannel(v) { return (I18N_ZH.lineageChannel || {})[v] || '待确认通道'; }

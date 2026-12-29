@@ -1162,6 +1162,12 @@ class ControlPlaneService:
             "draftPolicies": draft_pol or effective,
         }
 
+    def get_data_lineage_matrix(self) -> dict[str, Any]:
+        """BL-001：只读返回数据归属与通道流向图（VSM 4.0 泳道矩阵）自动投影。"""
+        from control_plane.data_lineage import build_data_lineage_matrix
+
+        return build_data_lineage_matrix(self)
+
     # --- 2. 只读 UNS 契约拓扑 ---
 
     def get_readonly_uns_topology(self) -> dict[str, Any]:

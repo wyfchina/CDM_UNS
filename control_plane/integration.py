@@ -885,6 +885,11 @@ class IntegrationService:
             raise AuthorityMatrixValidationError(matrix_report)
         self._retry_policy = {**DEFAULT_RETRY_POLICY, **(retry_policy or {})}
 
+    @property
+    def authority_matrix(self) -> dict[str, Any]:
+        """只读返回当前加载的权威归属矩阵拷贝。"""
+        return copy.deepcopy(self._matrix)
+
     # ------------------------------------------------------------------
     # 连接器注册与健康检查
     # ------------------------------------------------------------------

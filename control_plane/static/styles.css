@@ -1115,3 +1115,73 @@ body.rel-dragging, body.rel-dragging .rel-node { cursor: grabbing !important; us
   .modal-backdrop { padding: 10px; }
   .modal-dialog { max-height: calc(100vh - 20px); padding: 14px; }
 }
+
+/* BL-001 数据归属与通道流向图（VSM 4.0 泳道矩阵） */
+.lineage-boundary-bar {
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--ok-border);
+  background: var(--ok-bg);
+  color: var(--text-strong);
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.lineage-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.lineage-kpi {
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.lineage-kpi.alert { border-color: var(--danger-border); background: var(--danger-bg); }
+.lineage-kpi-val { font-size: 20px; font-weight: 700; color: var(--text-strong); }
+.lineage-kpi-label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+.lineage-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); white-space: nowrap; }
+.lineage-legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--text-muted); align-items: center; }
+.lineage-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.lineage-line { display: inline-block; width: 20px; height: 0; border-top: 2px solid var(--cyan); }
+.lineage-line.dashed { border-top-style: dashed; border-top-color: var(--text-muted); }
+.lineage-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.lineage-dot.danger { background: var(--danger); }
+.lineage-dot.warn { background: var(--warn); }
+.lineage-matrix-wrap { border: 1px solid var(--border); border-radius: 8px; }
+.lineage-matrix-table { border-collapse: separate; border-spacing: 0; width: max-content; min-width: 100%; font-size: 12px; }
+.lineage-matrix-table th, .lineage-matrix-table td { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); vertical-align: middle; }
+.lineage-corner { min-width: 210px; max-width: 240px; padding: 10px 12px; text-align: left; background: var(--bg-surface-2); position: sticky; left: 0; z-index: 3; }
+.lineage-corner-title { font-weight: 700; color: var(--text-strong); }
+.lineage-corner-sub { font-size: 11px; color: var(--text-muted); margin-top: 3px; font-weight: 400; }
+.lineage-obj-head { padding: 8px 10px; background: var(--bg-surface-2); text-align: center; }
+.lineage-obj-head.is-alert { background: var(--danger-bg); }
+.lineage-obj-title { font-size: 13px; font-weight: 700; color: var(--text-strong); }
+.lineage-obj-meta { margin-top: 4px; display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; }
+.lineage-col-head { min-width: 136px; max-width: 168px; padding: 8px; background: var(--bg-surface); text-align: left; cursor: pointer; vertical-align: top; }
+.lineage-col-head:hover { background: var(--bg-surface-2); }
+.lineage-col-head.is-selected { outline: 2px solid var(--cyan); outline-offset: -2px; }
+.lineage-col-head.is-alert { background: var(--danger-bg); }
+.lineage-col-name { font-weight: 600; color: var(--text-strong); line-height: 1.3; margin-bottom: 4px; }
+.lineage-col-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 4px; }
+.lineage-col-origin { font-size: 11px; color: var(--text-muted); font-weight: 400; }
+.lineage-section-band th { padding: 6px 12px; text-align: left; background: var(--bg-code); color: var(--text-muted); font-size: 12px; font-weight: 600; }
+.lineage-lane-head { min-width: 210px; max-width: 240px; padding: 8px 12px; text-align: left; background: var(--bg-surface); position: sticky; left: 0; z-index: 2; }
+.lineage-row-source.is-alert .lineage-lane-head { background: var(--danger-bg); }
+.lineage-row-source.is-warn .lineage-lane-head { background: var(--warn-bg); }
+.lineage-lane-name { font-weight: 600; color: var(--text-strong); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lineage-lane-sub { font-size: 11px; color: var(--text-muted); font-weight: 400; margin-top: 2px; }
+.lineage-cell { text-align: center; padding: 4px 6px; cursor: pointer; min-width: 136px; }
+.lineage-cell.is-empty { cursor: default; background: transparent; }
+.lineage-cell.is-solid { color: var(--cyan); }
+.lineage-cell.is-warn { color: var(--warn-text); background: var(--warn-bg); }
+.lineage-cell.is-alert { color: var(--danger-text); background: var(--danger-bg); }
+.lineage-cell.is-dashed { color: var(--text-muted); }
+.lineage-cell.is-alert-dashed { color: var(--danger-text); background: var(--danger-bg); }
+.lineage-cell.is-selected { outline: 2px solid var(--cyan); outline-offset: -2px; }
+.lineage-glyph { width: 36px; height: 28px; display: block; margin: 0 auto; }
+.lineage-cell-tag { display: block; font-size: 10px; margin-top: 1px; }
+.lineage-alert-guide { margin: 10px 0 12px; padding: 10px 12px; border-radius: 6px; border: 1px solid var(--danger-border); background: var(--danger-bg); display: grid; gap: 5px; font-size: 13px; }
+.lineage-guide-title { font-weight: 700; color: var(--danger-text); }
+.lineage-empty { padding: 24px; text-align: center; color: var(--text-muted); }

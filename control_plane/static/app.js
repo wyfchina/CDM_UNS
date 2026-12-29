@@ -295,6 +295,9 @@ function switchMainTab(tabId) {
   if (tabId.startsWith('gov-') && window.Gov) {
     window.Gov.onShow();
   }
+  if (tabId === 'gov-lineage' && window.DataLineageUI) {
+    window.DataLineageUI.onShow();
+  }
   if ((tabId === 'gov-changes' || tabId === 'gov-integrations') && window.GovernanceIntegration) {
     window.GovernanceIntegration.onShow(tabId);
   }
@@ -315,6 +318,7 @@ function refreshLegacyModulesForActiveTab() {
   if (tabId === 'device-profiles' && window.DeviceProfiles) window.DeviceProfiles.onShow();
   if (tabId === 'changes') loadConfig();
   if (tabId.startsWith('gov-') && window.Gov) window.Gov.onShow();
+  if (tabId === 'gov-lineage' && window.DataLineageUI) window.DataLineageUI.onShow();
   if ((tabId === 'gov-changes' || tabId === 'gov-integrations') && window.GovernanceIntegration) {
     window.GovernanceIntegration.onShow(tabId);
   }
