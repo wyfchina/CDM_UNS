@@ -862,7 +862,7 @@ def test_sc_cdm_core_independent_wheel_build_smoke(tmp_path: Path) -> None:
     assert completed.returncode == 0, completed.stdout + completed.stderr
     wheels = list(wheel_dir.glob("sc_cdm_core-*.whl"))
     assert len(wheels) == 1
-    assert wheels[0].name == "sc_cdm_core-0.3.0-py3-none-any.whl"
+    assert wheels[0].name == "sc_cdm_core-0.3.1-py3-none-any.whl"
     with zipfile.ZipFile(wheels[0]) as archive:
         names = set(archive.namelist())
     assert "sc_cdm_core/validator.py" in names

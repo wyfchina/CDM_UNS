@@ -572,7 +572,7 @@ def test_package_pyproject_declares_only_jsonschema_runtime_dependency() -> None
     deps = [line.strip().strip('",') for line in dependencies_block.splitlines() if line.strip()]
     assert deps == ["jsonschema>=4.20,<5.0"]
     assert "sc-cdm-core" in content
-    assert 'version = "0.3.0"' in content
+    assert 'version = "0.3.1"' in content
 
 
 def test_sc_cdm_core_has_zero_imports_of_repo_upper_modules() -> None:

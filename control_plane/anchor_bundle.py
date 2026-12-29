@@ -25,6 +25,7 @@ from core.errors import (
     E_ANCHOR_BUNDLE_LEAKAGE,
     E_EXTERNAL_ID_MAP_CONFLICT,
     E_EXTERNAL_ID_MAP_INVALID,
+    E_GOV_DEMO_APPROVED_FORBIDDEN,
 )
 from core.report import ValidationReport
 
@@ -239,17 +240,7 @@ def build_anchor_bundle(
                     continue
             retained.setdefault(kind_key, []).append(copy.deepcopy(anchor))
 
-    for kind_key in list(retained):
-        retained[kind_key].sort(
-            key=lambda item: (
-                str(item.get("id") or ""),
-                str(item.get("revision") or ""),
-                sc_cdm_core.canonical_sha256(item),
-            )
-        )
-    anchors_out: dict[str, list[dict[str, Any]]] = {
-        kind_key: retained[kind_key] for kind_key in sorted(retained)
-    }
+    anchors_out = sc_cdm_core.canonicalize_anchors(retained)
 
     schema_errors = sc_cdm_core.validate_anchor_bundle(anchors_out)
     leakage_errors: list[str] = []
@@ -339,10 +330,19 @@ def build_anchor_bundle(
 
     assumptions_copy = copy.deepcopy(assumptions) if assumptions is not None else None
     views_copy = copy.deepcopy(domain_views) if domain_views is not None else None
+    envelope_meta = {
+        "bundleVersion": ANCHOR_BUNDLE_VERSION,
+        "siteId": site_id.strip(),
+        "temporalGroup": temporal_group,
+        "asOf": as_of,
+        "relations": relations_out,
+        "externalIdMaps": external_maps_out,
+    }
     hash_receipt = sc_cdm_core.build_hash_receipt(
         anchors_out,
         assumptions=assumptions_copy,
         domain_views=views_copy,
+        envelope=envelope_meta,
     )
 
     bundle: dict[str, Any] = {
@@ -572,6 +572,15 @@ def verify_anchor_bundle(bundle: dict[str, Any]) -> ValidationReport:
                 ):
                     for message in sc_cdm_core.scan_anchor_leakage(anchor):
                         report.add_error(E_ANCHOR_BUNDLE_LEAKAGE, message, path=path)
+                if (
+                    anchor.get("dataOrigin") in {"simulation", "synthetic_demo"}
+                    and anchor.get("authorityStatus") == "approved"
+                ):
+                    report.add_error(
+                        E_GOV_DEMO_APPROVED_FORBIDDEN,
+                        f"非生产数据（dataOrigin={anchor.get('dataOrigin')!r}）禁止标记为 approved 生产批准状态",
+                        path=path,
+                    )
 
     views = bundle.get("domainViews")
     if views is not None:
@@ -686,6 +695,20 @@ def verify_anchor_bundle(bundle: dict[str, Any]) -> ValidationReport:
                     message,
                     path="$.hashReceipt.inputHashes",
                 )
+        expected_env_sha = receipt.get("envelopeSha256")
+        actual_env_sha = sc_cdm_core.compute_envelope_sha256(bundle)
+        if not isinstance(expected_env_sha, str) or not expected_env_sha:
+            report.add_error(
+                E_ANCHOR_BUNDLE_HASH_MISMATCH,
+                f"缺少包头摘要 envelopeSha256，期望 {actual_env_sha!r}",
+                path="$.hashReceipt.envelopeSha256",
+            )
+        elif expected_env_sha != actual_env_sha:
+            report.add_error(
+                E_ANCHOR_BUNDLE_HASH_MISMATCH,
+                f"包头摘要不匹配：期望 {expected_env_sha!r}，实际 {actual_env_sha!r}（包头、关系或外部映射已变更）",
+                path="$.hashReceipt.envelopeSha256",
+            )
     return report
 
 

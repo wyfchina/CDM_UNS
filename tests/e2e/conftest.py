@@ -64,6 +64,8 @@ def live_app(tmp_path: Path):
 
     yield _start
 
+    # 给予刚关闭页面的 WebSocket 断开帧一点时间，避免 uvicorn shutdown 时触发 InvalidState 竞态警告
+    time.sleep(0.25)
     for server, thread in started:
         server.should_exit = True
     for _, thread in started:
